@@ -145,11 +145,14 @@ JSON 处理流程：
 - 数据模型是 `BookmarkFolder` / `BookmarkLink` 树；根节点 id 为 `root`。数组顺序就是导出顺序，不做自动排序。
 - 重复判定：**URL 和标题都相同**（`bookmarkKey`）；导入时 `analyzeImport` 同时检测与已有书签、以及文件内部重复。
 - 导入弹窗提供「跳过重复项导入」「全部导入」「取消」；跳过时只删除重复项，并移除因此变空的文件夹，源文件本来就空的文件夹会保留。
+- 合并规则由 `mergeFolderChildren` 实现：在同一父级下遇到同名文件夹就递归合并，书签按导入顺序追加到已有文件夹；否则把整个文件夹追加到末尾。不同父级下的同名文件夹互不影响。
+- 旧版本可能已经留下同名兄弟文件夹：`mergeDuplicateSiblingFolders` 在读取本地数据时把同级的同名文件夹合并，保留第一个的位置和 id，并立即写回存储。
+- 新建或重命名文件夹时用 `hasSiblingFolder` 检查同一父级是否已有同名文件夹，有则拒绝并提示；书签与文件夹可以同名。
 - 导出用 `serializeBookmarks` 生成带 `DOCTYPE NETSCAPE-Bookmark-file-1` 的 HTML，文件夹层级、顺序和日期原样输出。
 - 页面 `BookmarksView.vue` 采用文件管理器式导航：面包屑 + 当前文件夹列表；支持新建/重命名/删除文件夹，添加/编辑/删除/移动书签。
 - localStorage 键：`json-toolbox:bookmarks`，保存 `{ version: 1, root }`；读写都包 `try/catch`，容量不足时页面提示。
 - 安全：标题只通过 `{{ }}` 渲染；`javascript:` / `data:` 等链接保留在导出文件中，但页面上不渲染成可点击链接。
-- 修改解析/导出逻辑时同步扩充 `scripts/test-bookmarks.mjs`（嵌套、顺序、转义、重复、移动）。
+- 修改解析/导出逻辑时同步扩充 `scripts/test-bookmarks.mjs`（嵌套、顺序、转义、重复、同名文件夹合并、移动）。
 
 ### JSON 校验器（`src/utils/json.ts`）
 

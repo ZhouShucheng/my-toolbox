@@ -512,6 +512,75 @@ export function moveItem(folder: BookmarkFolder, id: string, targetFolderId: str
   return true
 }
 
+/** 同一个文件夹下是否已有同名子文件夹 */
+export function hasSiblingFolder(
+  parent: BookmarkFolder,
+  title: string,
+  excludeId?: string
+): boolean {
+  const wanted = title.trim()
+  if (!wanted) return false
+
+  return parent.children.some(
+    (item) => item.type === 'folder' && item.id !== excludeId && item.title === wanted
+  )
+}
+
+/**
+ * 把导入内容合并进目标文件夹：
+ * 同名的子文件夹递归合并，其余书签和文件夹按导入顺序追加。
+ */
+export function mergeFolderChildren(target: BookmarkFolder, incoming: BookmarkItem[]): void {
+  for (const item of incoming) {
+    if (item.type === 'bookmark') {
+      target.children.push(item)
+      continue
+    }
+
+    const existing = target.children.find(
+      (child): child is BookmarkFolder => child.type === 'folder' && child.title === item.title
+    )
+
+    if (existing) mergeFolderChildren(existing, item.children)
+    else target.children.push(item)
+  }
+}
+
+/**
+ * 合并同一父级下已经存在的同名文件夹（清理旧版本导入留下的重复结构）。
+ * 保留第一个文件夹的 id、位置和日期，后来者的内容按顺序并入。
+ */
+export function mergeDuplicateSiblingFolders(folder: BookmarkFolder): boolean {
+  const children: BookmarkItem[] = []
+  let changed = false
+
+  for (const item of folder.children) {
+    if (item.type === 'bookmark') {
+      children.push(item)
+      continue
+    }
+
+    const existing = children.find(
+      (child): child is BookmarkFolder => child.type === 'folder' && child.title === item.title
+    )
+
+    if (existing) {
+      mergeFolderChildren(existing, item.children)
+      changed = true
+    } else {
+      children.push(item)
+    }
+  }
+
+  if (changed) folder.children = children
+
+  for (const item of folder.children) {
+    if (item.type === 'folder' && mergeDuplicateSiblingFolders(item)) changed = true
+  }
+
+  return changed
+}
+
 export function hasBookmark(
   folder: BookmarkFolder,
   url: string,

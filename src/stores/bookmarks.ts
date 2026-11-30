@@ -6,6 +6,10 @@ import {
   createRootFolder,
   findFolder,
   findItem,
+  findItemParent,
+  hasSiblingFolder,
+  mergeDuplicateSiblingFolders,
+  mergeFolderChildren,
   moveItem,
   parseStoredBookmarks,
   removeItem,
@@ -15,10 +19,24 @@ import {
 
 export const BOOKMARKS_STORAGE_KEY = 'json-toolbox:bookmarks'
 
+function writeRoot(root: BookmarkFolder): void {
+  localStorage.setItem(BOOKMARKS_STORAGE_KEY, JSON.stringify({ version: 1, root }))
+}
+
 function loadRoot(): BookmarkFolder {
   try {
     const raw = localStorage.getItem(BOOKMARKS_STORAGE_KEY)
-    if (raw) return parseStoredBookmarks(raw) ?? createRootFolder()
+    if (raw) {
+      const root = parseStoredBookmarks(raw) ?? createRootFolder()
+      if (mergeDuplicateSiblingFolders(root)) {
+        try {
+          writeRoot(root)
+        } catch {
+          /* 容量不足时只保留内存中的合并结果 */
+        }
+      }
+      return root
+    }
   } catch {
     /* 忽略读取失败 */
   }
@@ -32,7 +50,7 @@ export const useBookmarksStore = defineStore('bookmarks', () => {
 
   function persist(): boolean {
     try {
-      localStorage.setItem(BOOKMARKS_STORAGE_KEY, JSON.stringify({ version: 1, root: root.value }))
+      writeRoot(root.value)
       saveError.value = ''
       return true
     } catch {
@@ -43,7 +61,7 @@ export const useBookmarksStore = defineStore('bookmarks', () => {
 
   function addFolder(parentId: string, title: string): BookmarkFolder | null {
     const parent = findFolder(root.value, parentId)
-    if (!parent) return null
+    if (!parent || hasSiblingFolder(parent, title)) return null
 
     const folder = createFolder(title)
     parent.children.push(folder)
@@ -65,7 +83,15 @@ export const useBookmarksStore = defineStore('bookmarks', () => {
     const item = findItem(root.value, id)
     if (!item) return false
 
-    item.title = title.trim() || item.title
+    const next = title.trim()
+    if (!next) return false
+
+    if (item.type === 'folder') {
+      const parent = findItemParent(root.value, id)
+      if (!parent || hasSiblingFolder(parent.folder, next, id)) return false
+    }
+
+    item.title = next
     persist()
     return true
   }
@@ -92,8 +118,8 @@ export const useBookmarksStore = defineStore('bookmarks', () => {
     return moved
   }
 
-  function appendChildren(children: BookmarkItem[]): boolean {
-    root.value.children.push(...children)
+  function importChildren(children: BookmarkItem[]): boolean {
+    mergeFolderChildren(root.value, children)
     return persist()
   }
 
@@ -106,6 +132,6 @@ export const useBookmarksStore = defineStore('bookmarks', () => {
     updateBookmark,
     remove,
     move,
-    appendChildren
+    importChildren
   }
 })

@@ -27,6 +27,7 @@ import {
   findFolderPath,
   folderHasDescendant,
   hasBookmark,
+  hasSiblingFolder,
   isSafeBookmarkUrl,
   listFolderOptions,
   normalizeUrl,
@@ -208,6 +209,12 @@ function submitEditor() {
   }
 
   if (editor.value.kind === 'folder') {
+    const excludeId = editor.value.mode === 'edit' ? editor.value.id : undefined
+    if (hasSiblingFolder(currentFolder.value, title, excludeId)) {
+      editor.value.error = '这个位置已经有同名文件夹'
+      return
+    }
+
     if (editor.value.mode === 'create') {
       const folder = store.addFolder(currentFolderId.value, title)
       if (!folder) {
@@ -346,7 +353,7 @@ function finishImport(incoming: BookmarkFolder, analysis: ImportAnalysis, keepDu
   const imported = keepDuplicates ? analysis.totalBookmarkCount : analysis.newBookmarkCount
   const skipped = keepDuplicates ? 0 : analysis.duplicates.length
 
-  store.appendChildren(next.children)
+  store.importChildren(next.children)
   currentFolderId.value = 'root'
   pendingImport.value = null
   importDialogOpen.value = false
@@ -576,8 +583,8 @@ onBeforeUnmount(clearNoticeTimer)
     </div>
 
     <p class="bookmark-footnote">
-      导出会保留文件夹结构和当前排序，可直接导入 Chrome / Edge / Firefox / Safari。共
-      {{ bookmarkTotal }} 个书签 · {{ folderTotal }} 个文件夹。
+      导入时同名文件夹会自动合并；导出会保留文件夹结构和当前排序，可直接导入 Chrome / Edge / Firefox
+      / Safari。共 {{ bookmarkTotal }} 个书签 · {{ folderTotal }} 个文件夹。
     </p>
 
     <input

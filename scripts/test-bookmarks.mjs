@@ -8,7 +8,10 @@ import {
   findFolder,
   findFolderPath,
   hasBookmark,
+  hasSiblingFolder,
   listFolderOptions,
+  mergeDuplicateSiblingFolders,
+  mergeFolderChildren,
   moveItem,
   parseBookmarksHtml,
   parseStoredBookmarks,
@@ -146,6 +149,99 @@ assert.deepEqual(
   ['新书签']
 )
 console.log('✓ 重复检测：跨文件夹、文件内重复、跳过重复后保留顺序')
+
+const mergeTarget = createRootFolder()
+const targetWork = createFolder('工作')
+const targetProject = createFolder('项目')
+targetProject.children.push(createBookmark('旧项目', 'https://example.com/old-project'))
+targetWork.children.push(createBookmark('旧书签', 'https://example.com/old'), targetProject)
+mergeTarget.children.push(targetWork)
+
+const mergeIncoming = createRootFolder()
+const incomingWork = createFolder('工作')
+const incomingProject = createFolder('项目')
+incomingProject.children.push(createBookmark('新项目', 'https://example.com/new-project'))
+const incomingOther = createFolder('其他')
+incomingOther.children.push(createBookmark('其他书签', 'https://example.com/other'))
+incomingWork.children.push(
+  createBookmark('新书签', 'https://example.com/new'),
+  incomingProject,
+  incomingOther
+)
+mergeIncoming.children.push(incomingWork)
+
+mergeFolderChildren(mergeTarget, mergeIncoming.children)
+
+assert.equal(mergeTarget.children.length, 1)
+assert.equal(mergeTarget.children[0].id, targetWork.id)
+assert.deepEqual(
+  targetWork.children.map((item) => item.title),
+  ['旧书签', '项目', '新书签', '其他']
+)
+assert.equal(targetWork.children[1].id, targetProject.id, '同名子文件夹没有复用原 folder')
+assert.deepEqual(
+  targetProject.children.map((item) => item.title),
+  ['旧项目', '新项目']
+)
+console.log('✓ 导入合并：同名文件夹递归合并，保留原文件夹和新内容顺序')
+
+const scopedMerge = createRootFolder()
+const scopedA = createFolder('A')
+scopedA.children.push(createFolder('X'))
+scopedMerge.children.push(scopedA)
+const scopedIncoming = createRootFolder()
+const scopedB = createFolder('B')
+const scopedBX = createFolder('X')
+scopedBX.children.push(createBookmark('B 的 X', 'https://example.com/bx'))
+scopedB.children.push(scopedBX)
+scopedIncoming.children.push(scopedB)
+
+mergeFolderChildren(scopedMerge, scopedIncoming.children)
+assert.equal(scopedMerge.children.length, 2)
+const mergedB = scopedMerge.children[1]
+assert.equal(mergedB.type, 'folder')
+if (mergedB.type !== 'folder') throw new Error('不同父级的同名文件夹被错误合并')
+assert.equal(mergedB.children.length, 1)
+assert.equal(mergedB.children[0].title, 'X')
+assert.equal(scopedMerge.children[0].children.length, 1)
+console.log('✓ 同名文件夹只合并同一父级，不影响其他层级')
+
+const names = createRootFolder()
+names.children.push(createFolder('资料'), createBookmark('资料', 'https://example.com/names'))
+assert.equal(hasSiblingFolder(names, '资料'), true)
+assert.equal(hasSiblingFolder(names, ' 资料 '), true)
+assert.equal(hasSiblingFolder(names, '资料', names.children[0].id), false)
+assert.equal(hasSiblingFolder(names, '书签同名不影响文件夹'), false)
+console.log('✓ 同一父级下的同名文件夹检测（书签不参与）')
+
+const legacy = createRootFolder()
+const legacyFirst = createFolder('工作')
+const legacyProject = createFolder('项目')
+legacyProject.children.push(createBookmark('旧项目', 'https://example.com/legacy-project'))
+legacyFirst.children.push(createBookmark('旧书签', 'https://example.com/legacy-a'), legacyProject)
+const legacySecond = createFolder('工作')
+const legacyProjectAgain = createFolder('项目')
+legacyProjectAgain.children.push(createBookmark('新项目', 'https://example.com/legacy-project-2'))
+legacySecond.children.push(
+  createBookmark('新书签', 'https://example.com/legacy-b'),
+  legacyProjectAgain
+)
+legacy.children.push(legacyFirst, legacySecond)
+
+assert.equal(mergeDuplicateSiblingFolders(legacy), true)
+assert.equal(legacy.children.length, 1)
+assert.equal(legacy.children[0].id, legacyFirst.id)
+assert.deepEqual(
+  legacyFirst.children.map((item) => item.title),
+  ['旧书签', '项目', '新书签']
+)
+assert.equal(legacyFirst.children[1].id, legacyProject.id)
+assert.deepEqual(
+  legacyProject.children.map((item) => item.title),
+  ['旧项目', '新项目']
+)
+assert.equal(mergeDuplicateSiblingFolders(legacy), false)
+console.log('✓ 加载时合并旧数据里的同名文件夹，保留第一个位置并递归合并')
 
 const tree = createRootFolder()
 const folderA = createFolder('A')

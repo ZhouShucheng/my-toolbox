@@ -28,6 +28,7 @@ const BOOKMARKS_WITH_NEW_HTML = `<!DOCTYPE NETSCAPE-Bookmark-file-1>
     <DL><p>
         <DT><A HREF="https://example.com/a">示例 A</A>
         <DT><A HREF="https://example.com/b">示例 B</A>
+        <DT><A HREF="https://example.com/d">示例 D</A>
     </DL><p>
     <DT><A HREF="https://example.com/root">根书签</A>
     <DT><A HREF="https://example.com/c">示例 C</A>
@@ -328,17 +329,24 @@ try {
     importDialogText.includes('发现 3 个重复书签'),
     `重复弹窗数量异常：${textOf(importDialogText)}`
   )
-  assert(importDialogText.includes('还会导入 1 个新书签'), '重复弹窗没有说明新增数量')
+  assert(importDialogText.includes('还会导入 2 个新书签'), '重复弹窗没有说明新增数量')
   console.log('✓ 重复导入弹出提示，列出重复数量')
 
   await importDialog.getByRole('button', { name: '跳过重复项导入' }).click()
-  await page.getByRole('status').filter({ hasText: '已导入 1 个书签，跳过 3 个重复项' }).waitFor()
+  await page.getByRole('status').filter({ hasText: '已导入 2 个书签，跳过 3 个重复项' }).waitFor()
   bookmarkNames = await page.locator('.bookmark-name').allTextContents()
   assert(
     textOf(bookmarkNames) === textOf(['工作', '根书签', '示例 C']),
     `跳过重复后顺序异常：${textOf(bookmarkNames)}`
   )
-  console.log('✓ 跳过重复项导入，新书签追加在正确位置')
+  await page.getByRole('button', { name: /^工作/ }).click()
+  bookmarkNames = await page.locator('.bookmark-name').allTextContents()
+  assert(
+    textOf(bookmarkNames) === textOf(['示例 A', '示例 B', '示例 D']),
+    `同名文件夹没有合并书签：${textOf(bookmarkNames)}`
+  )
+  await page.getByRole('button', { name: '全部书签' }).click()
+  console.log('✓ 跳过重复项导入，同名文件夹合并书签且不重复建文件夹')
 
   const [download] = await Promise.all([
     page.waitForEvent('download'),
@@ -353,7 +361,8 @@ try {
   const exported = await readFile(downloadPath, 'utf8')
   assert(exported.includes('<DT><H3>工作</H3>'), '导出文件缺少文件夹')
   assert(exported.indexOf('示例 A') < exported.indexOf('示例 B'), '导出后书签顺序变化')
-  assert(exported.indexOf('示例 B') < exported.indexOf('根书签'), '导出后根目录顺序变化')
+  assert(exported.indexOf('示例 B') < exported.indexOf('示例 D'), '导出后合并的书签丢失')
+  assert(exported.indexOf('示例 D') < exported.indexOf('根书签'), '导出后根目录顺序变化')
   assert(exported.indexOf('根书签') < exported.indexOf('示例 C'), '导出后新书签顺序变化')
   console.log('✓ 导出 HTML，保留文件夹结构与排序')
 
@@ -383,6 +392,49 @@ try {
   await page.getByRole('status').filter({ hasText: '已删除「手动书签」' }).waitFor()
   assert((await page.getByRole('link', { name: /手动书签/ }).count()) === 0, '删除后书签仍在列表里')
   console.log('✓ 手动添加与删除书签')
+
+  await page.getByRole('button', { name: '新建文件夹', exact: true }).click()
+  const folderDialog = page.getByRole('dialog')
+  await folderDialog.getByLabel('文件夹名称').fill('工作')
+  await folderDialog.getByRole('button', { name: '添加', exact: true }).click()
+  await folderDialog.getByText('这个位置已经有同名文件夹').waitFor()
+  await folderDialog.getByRole('button', { name: '取消' }).click()
+  bookmarkNames = await page.locator('.bookmark-name').allTextContents()
+  assert(
+    textOf(bookmarkNames) === textOf(['工作', '根书签', '示例 C']),
+    `同名文件夹被重复创建：${textOf(bookmarkNames)}`
+  )
+  console.log('✓ 同一父级不能新建同名文件夹')
+
+  await page.evaluate(() => {
+    const key = 'json-toolbox:bookmarks'
+    const stored = JSON.parse(localStorage.getItem(key) ?? '{}')
+    const folder = stored.root.children.find((item) => item.title === '工作')
+    const clone = JSON.parse(JSON.stringify(folder))
+    let counter = 0
+    const reassign = (item) => {
+      counter += 1
+      item.id = `legacy-${counter}`
+      if (item.type === 'folder') item.children.forEach(reassign)
+    }
+    reassign(clone)
+    stored.root.children.push(clone)
+    localStorage.setItem(key, JSON.stringify(stored))
+  })
+  await page.reload({ waitUntil: 'load' })
+  await page.getByRole('heading', { level: 1, name: '书签管理' }).waitFor()
+  bookmarkNames = await page.locator('.bookmark-name').allTextContents()
+  assert(
+    textOf(bookmarkNames) === textOf(['工作', '根书签', '示例 C']),
+    `旧数据里的同名文件夹没有被合并：${textOf(bookmarkNames)}`
+  )
+  await page.getByRole('button', { name: /^工作/ }).click()
+  bookmarkNames = await page.locator('.bookmark-name').allTextContents()
+  assert(
+    textOf(bookmarkNames) === textOf(['示例 A', '示例 B', '示例 D', '示例 A', '示例 B', '示例 D']),
+    `旧同名文件夹内容没有并入：${textOf(bookmarkNames)}`
+  )
+  console.log('✓ 加载时合并旧数据里的同名文件夹')
 
   assert(consoleErrors.length === 0, `浏览器控制台报错：\n${consoleErrors.join('\n')}`)
   console.log('✓ 无控制台报错')
