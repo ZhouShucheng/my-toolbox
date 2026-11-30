@@ -12,10 +12,15 @@ import {
   mergeFolderChildren,
   moveBookmarksToFolder,
   moveItem,
+  normalizeFolderOrder,
   parseStoredBookmarks,
+  removeBookmarks as removeBookmarkItems,
   removeItem,
+  reorderBookmarks as reorderBookmarkItems,
+  sortFolderChildren,
   type BookmarkFolder,
-  type BookmarkItem
+  type BookmarkItem,
+  type BookmarkSortMode
 } from '../utils/bookmarks'
 
 export const BOOKMARKS_STORAGE_KEY = 'json-toolbox:bookmarks'
@@ -29,7 +34,9 @@ function loadRoot(): BookmarkFolder {
     const raw = localStorage.getItem(BOOKMARKS_STORAGE_KEY)
     if (raw) {
       const root = parseStoredBookmarks(raw) ?? createRootFolder()
-      if (mergeDuplicateSiblingFolders(root)) {
+      const merged = mergeDuplicateSiblingFolders(root)
+      const normalized = normalizeFolderOrder(root)
+      if (merged || normalized) {
         try {
           writeRoot(root)
         } catch {
@@ -65,7 +72,9 @@ export const useBookmarksStore = defineStore('bookmarks', () => {
     if (!parent || hasSiblingFolder(parent, title)) return null
 
     const folder = createFolder(title)
-    parent.children.push(folder)
+    let index = parent.children.length
+    while (index > 0 && parent.children[index - 1].type === 'bookmark') index -= 1
+    parent.children.splice(index, 0, folder)
     persist()
     return folder
   }
@@ -125,8 +134,33 @@ export const useBookmarksStore = defineStore('bookmarks', () => {
     return moved
   }
 
+  function removeBookmarks(ids: string[]): number {
+    const removed = removeBookmarkItems(root.value, ids)
+    if (removed > 0) persist()
+    return removed
+  }
+
+  function sortFolder(folderId: string, mode: BookmarkSortMode): boolean {
+    const folder = findFolder(root.value, folderId)
+    if (!folder) return false
+
+    const changed = sortFolderChildren(folder, mode)
+    if (changed) persist()
+    return changed
+  }
+
+  function reorderBookmarks(folderId: string, orderedIds: string[]): boolean {
+    const folder = findFolder(root.value, folderId)
+    if (!folder) return false
+
+    const changed = reorderBookmarkItems(folder, orderedIds)
+    if (changed) persist()
+    return changed
+  }
+
   function importChildren(children: BookmarkItem[]): boolean {
     mergeFolderChildren(root.value, children)
+    normalizeFolderOrder(root.value)
     return persist()
   }
 
@@ -140,6 +174,9 @@ export const useBookmarksStore = defineStore('bookmarks', () => {
     remove,
     move,
     moveBookmarks,
+    removeBookmarks,
+    sortFolder,
+    reorderBookmarks,
     importChildren
   }
 })

@@ -14,11 +14,15 @@ import {
   mergeFolderChildren,
   moveBookmarksToFolder,
   moveItem,
+  normalizeFolderOrder,
   parseBookmarksHtml,
   parseStoredBookmarks,
+  removeBookmarks,
   removeDuplicateBookmarks,
   removeItem,
-  serializeBookmarks
+  reorderBookmarks,
+  serializeBookmarks,
+  sortFolderChildren
 } from '../src/utils/bookmarks.ts'
 
 const SAMPLE = `<!DOCTYPE NETSCAPE-Bookmark-file-1>
@@ -177,9 +181,9 @@ assert.equal(mergeTarget.children.length, 1)
 assert.equal(mergeTarget.children[0].id, targetWork.id)
 assert.deepEqual(
   targetWork.children.map((item) => item.title),
-  ['旧书签', '项目', '新书签', '其他']
+  ['项目', '其他', '旧书签', '新书签']
 )
-assert.equal(targetWork.children[1].id, targetProject.id, '同名子文件夹没有复用原 folder')
+assert.equal(targetWork.children[0].id, targetProject.id, '同名子文件夹没有复用原 folder')
 assert.deepEqual(
   targetProject.children.map((item) => item.title),
   ['旧项目', '新项目']
@@ -234,9 +238,9 @@ assert.equal(legacy.children.length, 1)
 assert.equal(legacy.children[0].id, legacyFirst.id)
 assert.deepEqual(
   legacyFirst.children.map((item) => item.title),
-  ['旧书签', '项目', '新书签']
+  ['项目', '旧书签', '新书签']
 )
-assert.equal(legacyFirst.children[1].id, legacyProject.id)
+assert.equal(legacyFirst.children[0].id, legacyProject.id)
 assert.deepEqual(
   legacyProject.children.map((item) => item.title),
   ['旧项目', '新项目']
@@ -314,6 +318,68 @@ assert.deepEqual(
   ['二', '一']
 )
 console.log('✓ 批量移动书签：跨文件夹、保持树内顺序、忽略文件夹和无效目标')
+
+const sortTree = createRootFolder()
+const folderNewer = createFolder('Folder A', { addDate: 3_000 })
+const folderOlder = createFolder('Folder B', { addDate: 2_000 })
+const linkNewest = createBookmark('Bookmark A', 'https://example.com/sort-a', { addDate: 2_500 })
+const linkOlder = createBookmark('Bookmark B', 'https://example.com/sort-b', { addDate: 2_600 })
+const linkOldest = createBookmark('Bookmark C', 'https://example.com/sort-c', { addDate: 1_000 })
+const linkUndated = createBookmark('Bookmark D', 'https://example.com/sort-d')
+linkUndated.addDate = undefined
+sortTree.children.push(linkOlder, folderOlder, linkOldest, folderNewer, linkNewest, linkUndated)
+
+assert.equal(normalizeFolderOrder(sortTree), true)
+assert.deepEqual(
+  sortTree.children.map((item) => item.title),
+  ['Folder B', 'Folder A', 'Bookmark B', 'Bookmark C', 'Bookmark A', 'Bookmark D']
+)
+assert.equal(normalizeFolderOrder(sortTree), false)
+
+assert.equal(sortFolderChildren(sortTree, 'title'), true)
+assert.deepEqual(
+  sortTree.children.map((item) => item.title),
+  ['Folder A', 'Folder B', 'Bookmark A', 'Bookmark B', 'Bookmark C', 'Bookmark D']
+)
+assert.equal(sortFolderChildren(sortTree, 'newest'), true)
+assert.deepEqual(
+  sortTree.children.map((item) => item.title),
+  ['Folder A', 'Folder B', 'Bookmark B', 'Bookmark A', 'Bookmark C', 'Bookmark D']
+)
+assert.equal(sortFolderChildren(sortTree, 'oldest'), true)
+assert.deepEqual(
+  sortTree.children.map((item) => item.title),
+  ['Folder B', 'Folder A', 'Bookmark C', 'Bookmark A', 'Bookmark B', 'Bookmark D']
+)
+assert.equal(sortFolderChildren(sortTree, 'oldest'), false)
+console.log('✓ 排序：文件夹与书签分组独立排序，文件夹始终置顶，无日期条目排最后')
+
+const orderTree = createRootFolder()
+const orderFolder = createFolder('顺序')
+const orderOne = createBookmark('一', 'https://example.com/order-1')
+const orderTwo = createBookmark('二', 'https://example.com/order-2')
+const orderThree = createBookmark('三', 'https://example.com/order-3')
+orderFolder.children.push(orderOne, orderTwo, orderThree)
+orderTree.children.push(orderFolder)
+
+assert.equal(reorderBookmarks(orderFolder, [orderThree.id, orderOne.id]), true)
+assert.deepEqual(
+  orderFolder.children.map((item) => item.title),
+  ['三', '一', '二']
+)
+assert.equal(reorderBookmarks(orderFolder, [orderThree.id, orderOne.id]), false)
+assert.equal(reorderBookmarks(orderFolder, [orderTwo.id, 'missing-id']), true)
+assert.deepEqual(
+  orderFolder.children.map((item) => item.title),
+  ['二', '三', '一']
+)
+assert.equal(removeBookmarks(orderFolder, [orderTwo.id, 'missing-id']), 1)
+assert.deepEqual(
+  orderFolder.children.map((item) => item.title),
+  ['三', '一']
+)
+assert.equal(removeBookmarks(orderFolder, []), 0)
+console.log('✓ 手动排序与批量删除书签：忽略无效 id，文件夹不参与')
 
 const stored = JSON.stringify({ version: 1, root: parsed.root })
 const restored = parseStoredBookmarks(stored)

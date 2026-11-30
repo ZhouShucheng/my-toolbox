@@ -359,7 +359,7 @@ try {
   const downloadPath = await download.path()
   assert(downloadPath, '导出没有生成文件')
   const exported = await readFile(downloadPath, 'utf8')
-  assert(exported.includes('<DT><H3>工作</H3>'), '导出文件缺少文件夹')
+  assert(exported.includes('>工作</H3>'), '导出文件缺少文件夹')
   assert(exported.indexOf('示例 A') < exported.indexOf('示例 B'), '导出后书签顺序变化')
   assert(exported.indexOf('示例 B') < exported.indexOf('示例 D'), '导出后合并的书签丢失')
   assert(exported.indexOf('示例 D') < exported.indexOf('根书签'), '导出后根目录顺序变化')
@@ -387,11 +387,20 @@ try {
     (await page.getByRole('link', { name: /手动书签/ }).count()) === 1,
     '手动添加的书签没有出现在列表里'
   )
-  await page.getByRole('button', { name: '删除 手动书签' }).click()
-  await page.getByRole('dialog').getByRole('button', { name: '删除', exact: true }).click()
-  await page.getByRole('status').filter({ hasText: '已删除「手动书签」' }).waitFor()
+  assert(
+    (await page.locator('.bookmark-actions').count()) === 0,
+    '普通模式下不应该显示行内操作按钮'
+  )
+  await page.getByRole('button', { name: '管理', exact: true }).click()
+  await page.getByRole('button', { name: '编辑 手动书签' }).waitFor()
+  await page.getByRole('checkbox', { name: '选择 手动书签' }).check()
+  await page.getByRole('button', { name: '删除选中' }).click()
+  const deleteBatchDialog = page.getByRole('dialog')
+  await deleteBatchDialog.getByRole('button', { name: '删除', exact: true }).click()
+  await page.getByRole('status').filter({ hasText: '已删除 1 个书签' }).waitFor()
   assert((await page.getByRole('link', { name: /手动书签/ }).count()) === 0, '删除后书签仍在列表里')
-  console.log('✓ 手动添加与删除书签')
+  await page.getByRole('button', { name: '完成' }).click()
+  console.log('✓ 手动添加，管理模式下编辑并批量删除书签')
 
   await page.getByRole('button', { name: '新建文件夹', exact: true }).click()
   const folderDialog = page.getByRole('dialog')
@@ -437,7 +446,7 @@ try {
   console.log('✓ 加载时合并旧数据里的同名文件夹')
 
   await page.getByRole('button', { name: '全部书签' }).click()
-  await page.getByRole('button', { name: '多选', exact: true }).click()
+  await page.getByRole('button', { name: '管理', exact: true }).click()
   await page.getByRole('checkbox', { name: '选择 根书签' }).check()
   await page.getByText('已选 1 个书签').waitFor()
   await page.getByRole('button', { name: '全选当前文件夹' }).click()
@@ -460,7 +469,136 @@ try {
       textOf(['示例 A', '示例 B', '示例 D', '示例 A', '示例 B', '示例 D', '根书签', '示例 C']),
     `批量移动后的文件夹内容异常：${textOf(bookmarkNames)}`
   )
-  console.log('✓ 多选、全选并批量移动书签')
+  await page.getByRole('button', { name: '完成' }).click()
+  console.log('✓ 管理模式下多选、全选并批量移动书签')
+
+  await page.getByRole('button', { name: '全部书签' }).click()
+
+  const addBookmark = async (title, url) => {
+    await page
+      .locator('.bookmark-tools')
+      .getByRole('button', { name: '添加书签', exact: true })
+      .click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('书签名称').fill(title)
+    await dialog.getByLabel('地址').fill(url)
+    await dialog.getByRole('button', { name: '添加', exact: true }).click()
+    await page
+      .getByRole('status')
+      .filter({ hasText: `已添加「${title}」` })
+      .waitFor()
+    await page.waitForTimeout(40)
+  }
+
+  const addFolder = async (title) => {
+    await page
+      .locator('.bookmark-tools')
+      .getByRole('button', { name: '新建文件夹', exact: true })
+      .click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('文件夹名称').fill(title)
+    await dialog.getByRole('button', { name: '添加', exact: true }).click()
+    await page
+      .getByRole('status')
+      .filter({ hasText: `已新建文件夹「${title}」` })
+      .waitFor()
+    await page.waitForTimeout(40)
+  }
+
+  await addFolder('测试排序')
+  await page.getByRole('button', { name: /^测试排序/ }).click()
+  await addBookmark('B', 'example.com/sort-b')
+  await addBookmark('A', 'example.com/sort-a')
+  await addBookmark('C', 'example.com/sort-c')
+  bookmarkNames = await page.locator('.bookmark-name').allTextContents()
+  assert(
+    textOf(bookmarkNames) === textOf(['B', 'A', 'C']),
+    `添加书签顺序异常：${textOf(bookmarkNames)}`
+  )
+
+  await addFolder('Zeta')
+  await addFolder('Alpha')
+  bookmarkNames = await page.locator('.bookmark-name').allTextContents()
+  assert(
+    textOf(bookmarkNames) === textOf(['Zeta', 'Alpha', 'B', 'A', 'C']),
+    `文件夹没有置顶：${textOf(bookmarkNames)}`
+  )
+
+  const sortSelect = page.locator('.sort-control select')
+  await sortSelect.selectOption('title')
+  bookmarkNames = await page.locator('.bookmark-name').allTextContents()
+  assert(
+    textOf(bookmarkNames) === textOf(['Alpha', 'Zeta', 'A', 'B', 'C']),
+    `名称排序异常：${textOf(bookmarkNames)}`
+  )
+
+  await sortSelect.selectOption('newest')
+  bookmarkNames = await page.locator('.bookmark-name').allTextContents()
+  assert(
+    textOf(bookmarkNames) === textOf(['Alpha', 'Zeta', 'C', 'A', 'B']),
+    `最新优先排序异常：${textOf(bookmarkNames)}`
+  )
+
+  await sortSelect.selectOption('oldest')
+  bookmarkNames = await page.locator('.bookmark-name').allTextContents()
+  assert(
+    textOf(bookmarkNames) === textOf(['Zeta', 'Alpha', 'B', 'A', 'C']),
+    `最旧优先排序异常：${textOf(bookmarkNames)}`
+  )
+  await page.getByRole('button', { name: '关闭提示' }).click()
+  console.log('✓ 文件夹置顶，文件夹与书签分别按名称、新到旧、旧到新排序')
+
+  await page.getByRole('button', { name: '管理', exact: true }).click()
+  await page.getByRole('button', { name: '编辑 Zeta' }).waitFor()
+  assert(
+    (await page.getByRole('button', { name: '移动 Zeta' }).count()) === 1,
+    '管理模式下文件夹缺少移动按钮'
+  )
+  assert(
+    (await page.getByRole('button', { name: '移动 B' }).count()) === 0,
+    '书签不应再显示单独的移动按钮'
+  )
+
+  const cRow = page.locator('.bookmark-row').filter({
+    has: page.locator('.bookmark-name', { hasText: /^C$/ })
+  })
+  const bRow = page.locator('.bookmark-row').filter({
+    has: page.locator('.bookmark-name', { hasText: /^B$/ })
+  })
+  await cRow.scrollIntoViewIfNeeded()
+  await page.waitForTimeout(80)
+  const cBox = await cRow.boundingBox()
+  const bBox = await bRow.boundingBox()
+  assert(cBox && bBox, '找不到用于拖动排序的书签行')
+  await page.mouse.move(cBox.x + cBox.width / 2, cBox.y + cBox.height / 2)
+  await page.mouse.down()
+  await page.waitForTimeout(650)
+  await page.mouse.move(bBox.x + bBox.width / 2, bBox.y + 4, { steps: 6 })
+  await page.waitForTimeout(120)
+  await page.mouse.up()
+  await page.waitForTimeout(120)
+  bookmarkNames = await page.locator('.bookmark-name').allTextContents()
+  assert(
+    textOf(bookmarkNames) === textOf(['Zeta', 'Alpha', 'C', 'B', 'A']),
+    `长按拖动排序异常：${textOf(bookmarkNames)}`
+  )
+
+  await page.getByRole('checkbox', { name: '选择 B' }).check()
+  await page.getByRole('checkbox', { name: '选择 A' }).check()
+  await page.getByText('已选 2 个书签').waitFor()
+  await page.screenshot({ path: `${SHOT_DIR}/smoke-bookmarks-manage.png` })
+  await page.getByRole('button', { name: '删除选中' }).click()
+  const batchDelete = page.getByRole('dialog')
+  await batchDelete.getByRole('button', { name: '删除', exact: true }).click()
+  await page.getByRole('status').filter({ hasText: '已删除 2 个书签' }).waitFor()
+  bookmarkNames = await page.locator('.bookmark-name').allTextContents()
+  assert(
+    textOf(bookmarkNames) === textOf(['Zeta', 'Alpha', 'C']),
+    `批量删除后内容异常：${textOf(bookmarkNames)}`
+  )
+  await page.getByRole('button', { name: '完成' }).click()
+  assert((await page.locator('.bookmark-actions').count()) === 0, '退出管理后仍显示行内操作按钮')
+  console.log('✓ 长按拖动调整顺序，批量删除选中书签')
 
   assert(consoleErrors.length === 0, `浏览器控制台报错：\n${consoleErrors.join('\n')}`)
   console.log('✓ 无控制台报错')

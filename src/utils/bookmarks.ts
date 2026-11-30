@@ -41,6 +41,8 @@ export interface FolderOption {
   label: string
 }
 
+export type BookmarkSortMode = 'newest' | 'oldest' | 'title'
+
 const SAFE_PROTOCOLS = /^(https?|ftp|file|mailto):/i
 const TAG_RE = /<(?:"[^"]*"|'[^']*'|[^'">])*>/g
 
@@ -63,7 +65,7 @@ export function createFolder(title: string, options: NodeOptions = {}): Bookmark
     type: 'folder',
     id: createId(),
     title: title.trim() || '未命名文件夹',
-    addDate: options.addDate,
+    addDate: options.addDate ?? Date.now(),
     lastModified: options.lastModified,
     personalToolbar: options.personalToolbar,
     children: []
@@ -80,7 +82,7 @@ export function createBookmark(
     id: createId(),
     title: title.trim() || url,
     url,
-    addDate: options.addDate,
+    addDate: options.addDate ?? Date.now(),
     lastModified: options.lastModified
   }
 }
@@ -495,6 +497,18 @@ export function removeItem(folder: BookmarkFolder, id: string): boolean {
   return true
 }
 
+/** 文件夹始终排在书签前面；新文件夹插到最后一个文件夹之后 */
+function insertItemGrouped(parent: BookmarkFolder, item: BookmarkItem): void {
+  if (item.type === 'bookmark') {
+    parent.children.push(item)
+    return
+  }
+
+  let index = parent.children.length
+  while (index > 0 && parent.children[index - 1].type === 'bookmark') index -= 1
+  parent.children.splice(index, 0, item)
+}
+
 export function moveItem(folder: BookmarkFolder, id: string, targetFolderId: string): boolean {
   const source = findItemParent(folder, id)
   const target = findFolder(folder, targetFolderId)
@@ -508,8 +522,122 @@ export function moveItem(folder: BookmarkFolder, id: string, targetFolderId: str
   }
 
   source.folder.children.splice(source.index, 1)
-  target.children.push(source.item)
+  insertItemGrouped(target, source.item)
   return true
+}
+
+/**
+ * 统一成「文件夹在前、书签在后」的顺序，递归处理所有子文件夹。
+ * 保留两类内部原有的相对顺序。
+ */
+export function normalizeFolderOrder(folder: BookmarkFolder): boolean {
+  let changed = false
+
+  for (const item of folder.children) {
+    if (item.type === 'folder' && normalizeFolderOrder(item)) changed = true
+  }
+
+  const ordered = [
+    ...folder.children.filter((item) => item.type === 'folder'),
+    ...folder.children.filter((item) => item.type === 'bookmark')
+  ]
+
+  if (ordered.some((item, index) => item !== folder.children[index])) {
+    folder.children = ordered
+    changed = true
+  }
+
+  return changed
+}
+
+const titleCollator = new Intl.Collator('zh-CN', { numeric: true, sensitivity: 'base' })
+
+function sortTimestamp(item: BookmarkItem): number | undefined {
+  return item.addDate ?? item.lastModified
+}
+
+function compareByDate(a: BookmarkItem, b: BookmarkItem, mode: 'newest' | 'oldest'): number {
+  const aTime = sortTimestamp(a)
+  const bTime = sortTimestamp(b)
+
+  // 没有日期的条目在两种日期排序里都放到最后
+  if (aTime === undefined && bTime === undefined) return 0
+  if (aTime === undefined) return 1
+  if (bTime === undefined) return -1
+
+  return mode === 'newest' ? bTime - aTime : aTime - bTime
+}
+
+/**
+ * 排序当前文件夹：文件夹和书签分别在各自分组内排序，文件夹始终排在最前面。
+ * 返回顺序是否发生变化。
+ */
+export function sortFolderChildren(folder: BookmarkFolder, mode: BookmarkSortMode): boolean {
+  const folders = folder.children.filter((item): item is BookmarkFolder => item.type === 'folder')
+  const bookmarks = folder.children.filter((item): item is BookmarkLink => item.type === 'bookmark')
+
+  const compare = (a: BookmarkItem, b: BookmarkItem): number =>
+    mode === 'title' ? titleCollator.compare(a.title, b.title) : compareByDate(a, b, mode)
+
+  folders.sort(compare)
+  bookmarks.sort(compare)
+
+  const ordered: BookmarkItem[] = [...folders, ...bookmarks]
+  const changed = ordered.some((item, index) => item !== folder.children[index])
+  if (changed) folder.children = ordered
+  return changed
+}
+
+/** 按给定顺序重排当前文件夹里的书签；文件夹位置不动，未知 id 忽略，缺失的书签保留原相对顺序 */
+export function reorderBookmarks(folder: BookmarkFolder, orderedIds: string[]): boolean {
+  const folders = folder.children.filter((item): item is BookmarkFolder => item.type === 'folder')
+  const bookmarks = folder.children.filter((item): item is BookmarkLink => item.type === 'bookmark')
+  const byId = new Map(bookmarks.map((bookmark) => [bookmark.id, bookmark]))
+  const ordered: BookmarkLink[] = []
+
+  for (const id of orderedIds) {
+    const bookmark = byId.get(id)
+    if (!bookmark) continue
+    ordered.push(bookmark)
+    byId.delete(id)
+  }
+
+  for (const bookmark of bookmarks) {
+    if (byId.has(bookmark.id)) ordered.push(bookmark)
+  }
+
+  const children: BookmarkItem[] = [...folders, ...ordered]
+  const changed = children.some((item, index) => item !== folder.children[index])
+  if (changed) folder.children = children
+  return changed
+}
+
+/** 批量删除书签，只处理书签，返回实际删除数量 */
+export function removeBookmarks(folder: BookmarkFolder, ids: string[]): number {
+  if (ids.length === 0) return 0
+
+  const wanted = new Set(ids)
+  let removed = 0
+
+  const walk = (parent: BookmarkFolder): void => {
+    const kept: BookmarkItem[] = []
+
+    for (const item of parent.children) {
+      if (item.type === 'bookmark') {
+        if (wanted.has(item.id)) removed += 1
+        else kept.push(item)
+        continue
+      }
+
+      walk(item)
+      kept.push(item)
+    }
+
+    parent.children = kept
+  }
+
+  walk(folder)
+  return removed
 }
 
 /** 同一个文件夹下是否已有同名子文件夹 */
@@ -542,8 +670,10 @@ export function mergeFolderChildren(target: BookmarkFolder, incoming: BookmarkIt
     )
 
     if (existing) mergeFolderChildren(existing, item.children)
-    else target.children.push(item)
+    else insertItemGrouped(target, item)
   }
+
+  normalizeFolderOrder(target)
 }
 
 /**

@@ -17,7 +17,7 @@
 
 - 一个自用的**本地小工具 PWA**：首页用卡片展示工具，纯前端、数据不上传。
 - 目标：手机 / 电脑浏览器可用，可安装到 Android / iOS 主屏幕，离线可用。
-- 当前有 **JSON 格式化** 和 **书签管理** 两个工具；JSON 支持格式化（2/4 空格、键排序）、压缩、校验（行列定位）、文件导入/拖拽、复制/下载、草稿；书签支持导入浏览器 HTML、文件夹管理、重复检测、导出通用 HTML。
+- 当前有 **JSON 格式化** 和 **书签管理** 两个工具；JSON 支持格式化（2/4 空格、键排序）、压缩、校验（行列定位）、文件导入/拖拽、复制/下载、草稿；书签支持导入浏览器 HTML、文件夹管理、重复检测、文件夹置顶与三种排序、管理模式多选/批量移动/批量删除/长按拖动排序、导出通用 HTML。
 - 工具注册表在 `src/tools.ts`，路由在 `src/router/index.ts`；以后加工具补注册表、路由和懒加载页面即可，工具代码不会打进首页主包。
 - 不用后端；数据只存在本机。
 
@@ -142,18 +142,21 @@ JSON 处理流程：
 
 - 统一使用浏览器通用的 **Netscape Bookmark HTML**（Chrome / Edge / Firefox / Safari 都支持导出和导入）。
 - 解析器是自写的标签扫描器（不依赖 DOM）：按 `<DL>` 维护文件夹栈，读取 `<H3>` / `<A>`，解码 HTML 实体，保留 `ADD_DATE`、`LAST_MODIFIED`、`PERSONAL_TOOLBAR_FOLDER`。
-- 数据模型是 `BookmarkFolder` / `BookmarkLink` 树；根节点 id 为 `root`。数组顺序就是导出顺序，不做自动排序。
+- 数据模型是 `BookmarkFolder` / `BookmarkLink` 树；根节点 id 为 `root`。数组顺序就是导出顺序；`normalizeFolderOrder` 在加载、导入和写入路径上保证每个文件夹内**先文件夹、后书签**，同类内部保持原有顺序。
 - 重复判定：**URL 和标题都相同**（`bookmarkKey`）；导入时 `analyzeImport` 同时检测与已有书签、以及文件内部重复。
 - 导入弹窗提供「跳过重复项导入」「全部导入」「取消」；跳过时只删除重复项，并移除因此变空的文件夹，源文件本来就空的文件夹会保留。
-- 合并规则由 `mergeFolderChildren` 实现：在同一父级下遇到同名文件夹就递归合并，书签按导入顺序追加到已有文件夹；否则把整个文件夹追加到末尾。不同父级下的同名文件夹互不影响。
+- 合并规则由 `mergeFolderChildren` 实现：在同一父级下遇到同名文件夹就递归合并，书签按导入顺序追加到已有文件夹；新文件夹插入到最后一个文件夹之后，最后再归一化顺序。不同父级下的同名文件夹互不影响。
 - 旧版本可能已经留下同名兄弟文件夹：`mergeDuplicateSiblingFolders` 在读取本地数据时把同级的同名文件夹合并，保留第一个的位置和 id，并立即写回存储。
 - 新建或重命名文件夹时用 `hasSiblingFolder` 检查同一父级是否已有同名文件夹，有则拒绝并提示；书签与文件夹可以同名。
-- 多选由 `selectMode` + `selectedIds` 控制，只允许勾选当前文件夹的直接书签；支持全选当前文件夹，批量移动调用 `moveBookmarksToFolder`，按书签在树中的顺序收集后追加到目标文件夹末尾。切换文件夹、导入完成和批量移动后会清空选择。
-- 导出用 `serializeBookmarks` 生成带 `DOCTYPE NETSCAPE-Bookmark-file-1` 的 HTML，文件夹层级、顺序和日期原样输出。
-- 页面 `BookmarksView.vue` 采用文件管理器式导航：面包屑 + 当前文件夹列表；支持新建/重命名/删除文件夹，添加/编辑/删除/移动书签。
+- 管理模式由 `manageMode` + `selectedIds` 控制，只允许勾选当前文件夹的直接书签；支持全选当前文件夹、批量移动（`moveBookmarksToFolder`）和批量删除（`removeBookmarks`）。移动/删除后清空选择但保留管理模式；切换文件夹只清空选择；导入完成会退出管理模式。
+- 普通模式不显示行内操作按钮；管理模式才显示编辑按钮，文件夹额外保留移动/删除，书签的移动/删除走批量操作。
+- 排序由 `sortFolderChildren` 实现：`newest` / `oldest` / `title`，文件夹和书签分别排序，文件夹始终最前；`addDate ?? lastModified` 缺省时排最后。新建的文件夹/书签默认写入 `Date.now()` 作为 `addDate`。
+- 手动排序：管理模式中长按书签 450ms 进入拖动，实时重排当前书签预览，松手后调用 `reorderBookmarks` 写回；只调整书签之间的顺序，文件夹不受影响。
+- 导出用 `serializeBookmarks` 生成带 `DOCTYPE NETSCAPE-Bookmark-file-1` 的 HTML，文件夹层级、文件夹置顶后的顺序和日期原样输出。
+- 页面 `BookmarksView.vue` 采用文件管理器式导航：面包屑 + 当前文件夹列表；支持新建/重命名/删除文件夹，添加/编辑/删除/移动书签；工具栏提供排序下拉和管理模式。
 - localStorage 键：`json-toolbox:bookmarks`，保存 `{ version: 1, root }`；读写都包 `try/catch`，容量不足时页面提示。
 - 安全：标题只通过 `{{ }}` 渲染；`javascript:` / `data:` 等链接保留在导出文件中，但页面上不渲染成可点击链接。
-- 修改解析/导出逻辑时同步扩充 `scripts/test-bookmarks.mjs`（嵌套、顺序、转义、重复、同名文件夹合并、移动）。
+- 修改解析/导出逻辑时同步扩充 `scripts/test-bookmarks.mjs`（嵌套、顺序、转义、重复、同名文件夹合并、移动、排序、拖动重排、批量删除）。
 
 ### JSON 校验器（`src/utils/json.ts`）
 
@@ -204,7 +207,7 @@ JSON 处理流程：
 
 - 内容最大宽度 1120px；顶栏内部也限制在 1120px。
 - 首页卡片用 `repeat(auto-fill, minmax(260px, 1fr))`，窄屏自然变成单列。
-- 书签页：列表行在窄屏保留 3 个操作按钮，标题/地址省略号截断；`AppDialog` 在手机上居中、内部滚动，底部按钮自动换行。
+- 书签页：普通模式列表行不显示操作按钮；管理模式下书签显示复选框、拖动把手和编辑，文件夹显示编辑/移动/删除；窄屏按钮保持 36px，标题/地址省略号截断。排序下拉在 560px 以下占满一行。
 - 断点：`820px` 以下编辑区单列；`560px` 以下按钮铺满、隐藏次要提示。
 - 使用 `env(safe-area-inset-*)` 适配刘海和底部手势区。
 - 编辑区固定高度（桌面 360px / 移动 260px，最大 60-70vh）+ 内部滚动，避免大 JSON 把页面撑长。
@@ -218,7 +221,8 @@ JSON 处理流程：
 - 主题按钮有 `aria-label`，缩进按钮和三个动作按钮有 `aria-pressed`，状态条 `role="status"` + `aria-live="polite"`，关闭提示按钮有 `aria-label`。
 - 首页工具卡片是真实 `RouterLink`，可键盘聚焦；工具页有「全部工具」返回链接。
 - `AppDialog`：`role="dialog"` + `aria-modal`，Esc / 遮罩 / 关闭按钮都能关闭，打开时锁定背景滚动、聚焦第一个输入框，并做简单 Tab 焦点循环。
-- 书签行的编辑/移动/删除按钮都有带书签名的 `aria-label`；多选开关有 `aria-pressed`，每个复选框用「选择 + 书签名」作为标签，选中数量用 `aria-live="polite"` 播报。
+- 书签行的编辑/移动/删除按钮都有带书签名的 `aria-label`；管理开关有 `aria-pressed`，每个复选框用「选择 + 书签名」作为标签，选中数量用 `aria-live="polite"` 播报；排序下拉有 `aria-label`，拖动把手仅作视觉提示且 `aria-hidden`。
+- 长按拖动只依赖指针事件，键盘用户仍可通过「最新/最旧/名称」排序调整顺序；触控目标保持 36–42px。
 - 保持 42px 左右的触控目标；不要用 `div` 冒充按钮。
 - 用户输入只通过 `{{ }}` 渲染，**禁止 `v-html`**。
 
@@ -239,8 +243,8 @@ JSON 处理流程：
 - 提交前顺序：`pnpm format` → `pnpm lint` → `pnpm test` → `pnpm build`；只检查不写入用 `pnpm format:check`。
 - `scripts/smoke.mjs`：
   - 自动检测 `127.0.0.1:4173`，没服务就自己起 `vite preview`，退出时关掉。
-  - 检查首页卡片与跳转、JSON 格式化+排序/压缩/错误定位、动作按钮高亮互斥、手机端提示弹窗、书签导入/重复弹窗/跳过重复/同名文件夹合并/文件夹浏览/多选与批量移动/导出下载/持久化/手动增删、Service Worker 激活、手机单列无横向溢出、控制台无报错。
-  - 截图写到 `/tmp/opencode/smoke-home.png`、`smoke-home-mobile.png`、`smoke-desktop.png`、`smoke-mobile.png`、`smoke-bookmarks.png`、`smoke-bookmarks-select.png`，**不要提交**。
+  - 检查首页卡片与跳转、JSON 格式化+排序/压缩/错误定位、动作按钮高亮互斥、手机端提示弹窗、书签导入/重复弹窗/跳过重复/同名文件夹合并/文件夹浏览与置顶/三种排序/管理模式多选/批量移动/批量删除/长按拖动排序/导出下载/持久化/手动增删、Service Worker 激活、手机单列无横向溢出、控制台无报错。
+  - 截图写到 `/tmp/opencode/smoke-home.png`、`smoke-home-mobile.png`、`smoke-desktop.png`、`smoke-mobile.png`、`smoke-bookmarks.png`、`smoke-bookmarks-select.png`、`smoke-bookmarks-manage.png`，**不要提交**。
   - 改 UI 后必须跑 `pnpm build && pnpm smoke`，光看类型检查不够。
 - Playwright 浏览器不在仓库里：新环境要 `pnpm exec playwright install chromium`；缺系统库用 `pnpm exec playwright install-deps chromium`。装完缓存在 `/root/.oc-opencode2/cache/ms-playwright`（OpenCode 环境），删缓存后需重装。
 - 这台机器内存有限：只跑一个 Chromium 实例，脚本结束会关闭 browser。
@@ -291,7 +295,7 @@ curl -I http://127.0.0.1:4173/icons/icon-192.png
 - UI 测试用 Playwright Chromium；浏览器二进制不进仓库，换环境要重装；暂无视觉回归。
 - 目前有 JSON 和书签两个工具；注册表已就绪，加工具只需补 `src/tools.ts`、路由和懒加载视图。
 - 书签工具不保存网站图标和 `<DD>` 描述；导出文件不含图标，浏览器导入后会自行获取。
-- 书签重复判定是「URL + 标题完全相同」；没有搜索、拖拽排序和批量删除，排序保持导入/添加时的顺序（批量移动后会追加到目标文件夹末尾）。
+- 书签重复判定是「URL + 标题完全相同」；没有搜索、跨文件夹拖动和批量删除文件夹。当前文件夹内可以长按拖动书签排序，批量移动后会追加到目标文件夹末尾。
 - 书签数据存 localStorage，未做 IndexedDB；极大书签集可能触发容量限制。
 - manifest 没有 screenshots，安装弹窗较基础。
 - 数据只在本机，导出仅支持下载当前结果，没有完整备份/恢复。

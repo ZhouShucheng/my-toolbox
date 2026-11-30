@@ -1,19 +1,21 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
   AlertCircle,
+  ArrowDownUp,
   ArrowLeft,
   Bookmark,
   BookmarkPlus,
   CheckCircle2,
-  CheckSquare,
   ChevronRight,
   Download,
   Folder,
   FolderInput,
   FolderPlus,
   Globe,
+  GripVertical,
   Pencil,
+  Settings2,
   Trash2,
   Upload,
   X
@@ -38,6 +40,7 @@ import {
   type BookmarkFolder,
   type BookmarkItem,
   type BookmarkLink,
+  type BookmarkSortMode,
   type ImportAnalysis
 } from '../utils/bookmarks'
 
@@ -69,6 +72,12 @@ interface BatchMoveState {
   error: string
 }
 
+interface DragState {
+  folderId: string
+  id: string
+  order: string[]
+}
+
 interface DeleteState {
   open: boolean
   item: BookmarkItem | null
@@ -96,14 +105,22 @@ const editor = ref<EditorState>({
 })
 
 const moveDialog = ref<MoveState>({ open: false, item: null, target: 'root', error: '' })
-const selectMode = ref(false)
+const manageMode = ref(false)
 const selectedIds = ref<string[]>([])
 const batchMove = ref<BatchMoveState>({ open: false, target: 'root', error: '' })
+const batchDeleteOpen = ref(false)
+const dragging = ref<DragState | null>(null)
 const deleteDialog = ref<DeleteState>({ open: false, item: null })
 const importDialogOpen = ref(false)
 const pendingImport = ref<PendingImport | null>(null)
 
 let noticeTimer: number | undefined
+let pressTimer: number | undefined
+let pressPointerId = -1
+let pressStartX = 0
+let pressStartY = 0
+let suppressBookmarkClick = false
+let suppressClickTimer: number | undefined
 
 const currentFolder = computed(() => findFolder(store.root, currentFolderId.value) ?? store.root)
 const breadcrumb = computed(
@@ -120,6 +137,29 @@ const allSelected = computed(
     selectableBookmarks.value.every((bookmark) => selectedIds.value.includes(bookmark.id))
 )
 const batchMoveOptions = computed(() => listFolderOptions(store.root))
+const displayedChildren = computed(() => {
+  const folder = currentFolder.value
+  const state = dragging.value
+  if (!state || state.folderId !== folder.id) return folder.children
+
+  const folders = folder.children.filter((item): item is BookmarkFolder => item.type === 'folder')
+  const bookmarks = folder.children.filter((item): item is BookmarkLink => item.type === 'bookmark')
+  const byId = new Map(bookmarks.map((bookmark) => [bookmark.id, bookmark]))
+  const ordered: BookmarkLink[] = []
+
+  for (const id of state.order) {
+    const bookmark = byId.get(id)
+    if (!bookmark) continue
+    ordered.push(bookmark)
+    byId.delete(id)
+  }
+
+  for (const bookmark of bookmarks) {
+    if (byId.has(bookmark.id)) ordered.push(bookmark)
+  }
+
+  return [...folders, ...ordered]
+})
 
 const editorTitle = computed(() => {
   if (editor.value.kind === 'folder') {
@@ -193,13 +233,19 @@ function enterFolder(id: string) {
   currentFolderId.value = id
 }
 
-function toggleSelectMode() {
-  if (selectMode.value) exitSelectMode()
-  else selectMode.value = true
+function toggleManageMode() {
+  if (manageMode.value) exitManageMode()
+  else manageMode.value = true
 }
 
-function exitSelectMode() {
-  selectMode.value = false
+function exitManageMode() {
+  manageMode.value = false
+  clearSelection()
+  cancelDrag()
+  closeBatchDelete()
+}
+
+function clearSelection() {
   selectedIds.value = []
 }
 
@@ -237,13 +283,185 @@ function confirmBatchMove() {
 
   const target = findFolder(store.root, batchMove.value.target)
   closeBatchMove()
-  exitSelectMode()
+  clearSelection()
   reportSaved(`已移动 ${moved} 个书签到「${target?.title ?? '全部书签'}」`)
 }
 
+function openBatchDelete() {
+  if (selectedIds.value.length === 0) return
+  batchDeleteOpen.value = true
+}
+
+function closeBatchDelete() {
+  batchDeleteOpen.value = false
+}
+
+function confirmBatchDelete() {
+  const removed = store.removeBookmarks(selectedIds.value)
+  closeBatchDelete()
+  if (removed === 0) {
+    showNotice('error', '删除失败，书签可能已被删除')
+    return
+  }
+
+  clearSelection()
+  reportSaved(`已删除 ${removed} 个书签`)
+}
+
+const sortLabels: Record<BookmarkSortMode, string> = {
+  newest: '最新优先',
+  oldest: '最旧优先',
+  title: '名称顺序'
+}
+
+function handleSortChange(event: Event) {
+  const select = event.target as HTMLSelectElement
+  const mode = select.value as BookmarkSortMode
+  select.value = ''
+  if (!(mode in sortLabels)) return
+
+  store.sortFolder(currentFolderId.value, mode)
+  reportSaved(`已按「${sortLabels[mode]}」排序当前文件夹`)
+}
+
+function clearPressTimer() {
+  if (pressTimer !== undefined) {
+    window.clearTimeout(pressTimer)
+    pressTimer = undefined
+  }
+}
+
+function clearSuppressTimer() {
+  if (suppressClickTimer !== undefined) {
+    window.clearTimeout(suppressClickTimer)
+    suppressClickTimer = undefined
+  }
+}
+
+function handleBookmarkClick(event: MouseEvent) {
+  if (!suppressBookmarkClick) return
+  event.preventDefault()
+  event.stopPropagation()
+}
+
+function preventNativeDrag(event: DragEvent) {
+  if (manageMode.value) event.preventDefault()
+}
+
+function handleRowContextMenu(event: MouseEvent) {
+  if (manageMode.value) event.preventDefault()
+}
+
+function handleRowPointerDown(event: PointerEvent, item: BookmarkItem) {
+  if (!manageMode.value || item.type !== 'bookmark') return
+  if (event.pointerType === 'mouse' && event.button !== 0) return
+
+  const target = event.target as HTMLElement
+  if (target.closest('button, input, label, .bookmark-check')) return
+
+  clearPressTimer()
+  pressPointerId = event.pointerId
+  pressStartX = event.clientX
+  pressStartY = event.clientY
+
+  const folderId = currentFolderId.value
+  pressTimer = window.setTimeout(() => {
+    pressTimer = undefined
+    beginDrag(folderId, item)
+  }, 450)
+}
+
+function beginDrag(folderId: string, item: BookmarkLink) {
+  if (!manageMode.value) return
+
+  const folder = findFolder(store.root, folderId)
+  if (!folder) return
+
+  const order = folder.children
+    .filter((child): child is BookmarkLink => child.type === 'bookmark')
+    .map((bookmark) => bookmark.id)
+
+  if (!order.includes(item.id)) return
+  dragging.value = { folderId, id: item.id, order }
+}
+
+function moveDragTo(clientY: number) {
+  const state = dragging.value
+  if (!state) return
+
+  const rows = Array.from(document.querySelectorAll<HTMLElement>('.bookmark-row[data-bookmark-id]'))
+  if (rows.length === 0) return
+
+  let index = rows.length
+  for (let position = 0; position < rows.length; position += 1) {
+    const rect = rows[position].getBoundingClientRect()
+    if (clientY < rect.top + rect.height / 2) {
+      index = position
+      break
+    }
+  }
+
+  const order = state.order.filter((id) => id !== state.id)
+  const clamped = Math.max(0, Math.min(index, order.length))
+  order.splice(clamped, 0, state.id)
+
+  if (order.join('\u0000') !== state.order.join('\u0000')) {
+    dragging.value = { ...state, order }
+  }
+}
+
+function handleWindowPointerMove(event: PointerEvent) {
+  if (event.pointerId !== pressPointerId) return
+
+  if (pressTimer !== undefined) {
+    if (Math.hypot(event.clientX - pressStartX, event.clientY - pressStartY) > 10) {
+      clearPressTimer()
+    }
+    return
+  }
+
+  if (!dragging.value) return
+  event.preventDefault()
+  moveDragTo(event.clientY)
+}
+
+function handleWindowTouchMove(event: TouchEvent) {
+  if (dragging.value) event.preventDefault()
+}
+
+function handleWindowPointerUp(event: PointerEvent) {
+  if (event.pointerId !== pressPointerId) return
+
+  clearPressTimer()
+  pressPointerId = -1
+
+  const state = dragging.value
+  if (!state) return
+
+  dragging.value = null
+  const changed = store.reorderBookmarks(state.folderId, state.order)
+
+  suppressBookmarkClick = true
+  clearSuppressTimer()
+  suppressClickTimer = window.setTimeout(() => {
+    suppressBookmarkClick = false
+    suppressClickTimer = undefined
+  }, 400)
+
+  if (changed) reportSaved('书签顺序已更新')
+}
+
+function cancelDrag() {
+  clearPressTimer()
+  pressPointerId = -1
+  dragging.value = null
+}
+
 watch(currentFolderId, () => {
-  exitSelectMode()
+  clearSelection()
+  cancelDrag()
   closeBatchMove()
+  closeBatchDelete()
 })
 
 function openCreate(kind: 'folder' | 'bookmark') {
@@ -430,7 +648,7 @@ function finishImport(incoming: BookmarkFolder, analysis: ImportAnalysis, keepDu
 
   store.importChildren(next.children)
   currentFolderId.value = 'root'
-  exitSelectMode()
+  exitManageMode()
   pendingImport.value = null
   importDialogOpen.value = false
 
@@ -497,7 +715,23 @@ function handleExport() {
   showNotice('success', `已导出 ${bookmarkTotal.value} 个书签，文件夹结构和排序保持不变`)
 }
 
-onBeforeUnmount(clearNoticeTimer)
+onMounted(() => {
+  window.addEventListener('pointermove', handleWindowPointerMove, { passive: false })
+  window.addEventListener('pointerup', handleWindowPointerUp)
+  window.addEventListener('pointercancel', cancelDrag)
+  window.addEventListener('touchmove', handleWindowTouchMove, { passive: false, capture: true })
+})
+
+onBeforeUnmount(() => {
+  clearNoticeTimer()
+  clearPressTimer()
+  clearSuppressTimer()
+  window.removeEventListener('pointermove', handleWindowPointerMove)
+  window.removeEventListener('pointerup', handleWindowPointerUp)
+  window.removeEventListener('pointercancel', cancelDrag)
+  window.removeEventListener('touchmove', handleWindowTouchMove, { capture: true })
+  dragging.value = null
+})
 </script>
 
 <template>
@@ -549,23 +783,36 @@ onBeforeUnmount(clearNoticeTimer)
           <BookmarkPlus :size="15" />
           添加书签
         </button>
+        <label class="sort-control">
+          <ArrowDownUp :size="14" aria-hidden="true" />
+          <select aria-label="排序当前文件夹" @change="handleSortChange">
+            <option value="" selected disabled>排序…</option>
+            <option value="newest">最新优先</option>
+            <option value="oldest">最旧优先</option>
+            <option value="title">名称顺序</option>
+          </select>
+        </label>
         <button
-          v-if="selectableBookmarks.length > 0 || selectMode"
           class="btn btn-ghost btn-sm"
           type="button"
-          :aria-pressed="selectMode"
-          @click="toggleSelectMode"
+          :aria-pressed="manageMode"
+          @click="toggleManageMode"
         >
-          <CheckSquare :size="15" />
-          {{ selectMode ? '退出多选' : '多选' }}
+          <Settings2 :size="15" />
+          {{ manageMode ? '退出管理' : '管理' }}
         </button>
       </div>
     </div>
 
-    <div v-if="selectMode" class="selection-bar">
+    <div v-if="manageMode" class="selection-bar">
       <span class="selection-count" aria-live="polite">已选 {{ selectedIds.length }} 个书签</span>
       <div class="selection-actions">
-        <button class="btn btn-ghost btn-sm" type="button" @click="toggleSelectAll">
+        <button
+          class="btn btn-ghost btn-sm"
+          type="button"
+          :disabled="selectableBookmarks.length === 0"
+          @click="toggleSelectAll"
+        >
           {{ allSelected ? '取消全选' : '全选当前文件夹' }}
         </button>
         <button
@@ -577,8 +824,18 @@ onBeforeUnmount(clearNoticeTimer)
           <FolderInput :size="15" />
           移动到…
         </button>
-        <button class="btn btn-ghost btn-sm" type="button" @click="exitSelectMode">取消</button>
+        <button
+          class="btn btn-danger btn-sm"
+          type="button"
+          :disabled="selectedIds.length === 0"
+          @click="openBatchDelete"
+        >
+          <Trash2 :size="15" />
+          删除选中
+        </button>
+        <button class="btn btn-ghost btn-sm" type="button" @click="exitManageMode">完成</button>
       </div>
+      <p v-if="selectableBookmarks.length > 1" class="selection-hint">长按书签可上下拖动调整顺序</p>
     </div>
 
     <div
@@ -613,12 +870,19 @@ onBeforeUnmount(clearNoticeTimer)
 
       <ul v-else class="bookmark-list">
         <li
-          v-for="item in currentFolder.children"
+          v-for="item in displayedChildren"
           :key="item.id"
           class="bookmark-row"
-          :class="{ 'is-selected': selectMode && item.type === 'bookmark' && isSelected(item.id) }"
+          :class="{
+            'is-selected': manageMode && item.type === 'bookmark' && isSelected(item.id),
+            'is-manageable': manageMode && item.type === 'bookmark',
+            'is-dragging': dragging?.id === item.id
+          }"
+          :data-bookmark-id="item.type === 'bookmark' ? item.id : undefined"
+          @pointerdown="handleRowPointerDown($event, item)"
+          @contextmenu="handleRowContextMenu"
         >
-          <label v-if="selectMode && item.type === 'bookmark'" class="bookmark-check">
+          <label v-if="manageMode && item.type === 'bookmark'" class="bookmark-check">
             <input
               type="checkbox"
               :checked="isSelected(item.id)"
@@ -650,6 +914,9 @@ onBeforeUnmount(clearNoticeTimer)
             target="_blank"
             rel="noopener noreferrer"
             :title="item.url"
+            :draggable="manageMode ? 'false' : undefined"
+            @click="handleBookmarkClick"
+            @dragstart="preventNativeDrag"
           >
             <span class="bookmark-avatar" aria-hidden="true">
               <Globe :size="16" />
@@ -670,32 +937,47 @@ onBeforeUnmount(clearNoticeTimer)
             </span>
           </span>
 
-          <div class="bookmark-actions">
-            <button
-              type="button"
-              :aria-label="`编辑 ${item.title}`"
-              title="编辑"
-              @click="openEdit(item)"
-            >
-              <Pencil :size="16" />
-            </button>
-            <button
-              type="button"
-              :aria-label="`移动 ${item.title}`"
-              title="移动"
-              @click="openMove(item)"
-            >
-              <FolderInput :size="16" />
-            </button>
-            <button
-              type="button"
-              class="is-danger"
-              :aria-label="`删除 ${item.title}`"
-              title="删除"
-              @click="openDelete(item)"
-            >
-              <Trash2 :size="16" />
-            </button>
+          <div v-if="manageMode" class="bookmark-actions">
+            <template v-if="item.type === 'bookmark'">
+              <span class="bookmark-grip" title="长按可拖动排序" aria-hidden="true">
+                <GripVertical :size="16" />
+              </span>
+              <button
+                type="button"
+                :aria-label="`编辑 ${item.title}`"
+                title="编辑"
+                @click="openEdit(item)"
+              >
+                <Pencil :size="16" />
+              </button>
+            </template>
+            <template v-else>
+              <button
+                type="button"
+                :aria-label="`编辑 ${item.title}`"
+                title="编辑"
+                @click="openEdit(item)"
+              >
+                <Pencil :size="16" />
+              </button>
+              <button
+                type="button"
+                :aria-label="`移动 ${item.title}`"
+                title="移动"
+                @click="openMove(item)"
+              >
+                <FolderInput :size="16" />
+              </button>
+              <button
+                type="button"
+                class="is-danger"
+                :aria-label="`删除 ${item.title}`"
+                title="删除"
+                @click="openDelete(item)"
+              >
+                <Trash2 :size="16" />
+              </button>
+            </template>
           </div>
         </li>
       </ul>
@@ -791,6 +1073,20 @@ onBeforeUnmount(clearNoticeTimer)
         >
           移动
         </button>
+      </template>
+    </AppDialog>
+
+    <AppDialog :open="batchDeleteOpen" title="删除选中的书签" @close="closeBatchDelete">
+      <p class="dialog-desc">
+        确定删除选中的
+        <strong>{{ selectedIds.length }}</strong>
+        个书签吗？
+      </p>
+      <p class="dialog-hint">删除后无法恢复。</p>
+
+      <template #footer>
+        <button class="btn" type="button" @click="closeBatchDelete">取消</button>
+        <button class="btn btn-danger" type="button" @click="confirmBatchDelete">删除</button>
       </template>
     </AppDialog>
 
