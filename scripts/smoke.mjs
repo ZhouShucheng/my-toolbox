@@ -1,10 +1,37 @@
 import { spawn } from 'node:child_process'
-import { mkdir } from 'node:fs/promises'
+import { mkdir, readFile } from 'node:fs/promises'
 import { chromium } from 'playwright'
 
 const BASE_URL = process.env.SMOKE_URL ?? 'http://127.0.0.1:4173'
 const SHOT_DIR = process.env.SMOKE_SHOT_DIR ?? '/tmp/opencode'
 const PREVIEW_PORT = new URL(BASE_URL).port || '4173'
+
+const BOOKMARKS_HTML = `<!DOCTYPE NETSCAPE-Bookmark-file-1>
+<META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">
+<TITLE>Bookmarks</TITLE>
+<H1>Bookmarks</H1>
+<DL><p>
+    <DT><H3>工作</H3>
+    <DL><p>
+        <DT><A HREF="https://example.com/a">示例 A</A>
+        <DT><A HREF="https://example.com/b">示例 B</A>
+    </DL><p>
+    <DT><A HREF="https://example.com/root">根书签</A>
+</DL><p>`
+
+const BOOKMARKS_WITH_NEW_HTML = `<!DOCTYPE NETSCAPE-Bookmark-file-1>
+<META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">
+<TITLE>Bookmarks</TITLE>
+<H1>Bookmarks</H1>
+<DL><p>
+    <DT><H3>工作</H3>
+    <DL><p>
+        <DT><A HREF="https://example.com/a">示例 A</A>
+        <DT><A HREF="https://example.com/b">示例 B</A>
+    </DL><p>
+    <DT><A HREF="https://example.com/root">根书签</A>
+    <DT><A HREF="https://example.com/c">示例 C</A>
+</DL><p>`
 
 let preview = null
 
@@ -65,10 +92,16 @@ try {
   await page.getByRole('heading', { name: '常用小工具，打开即用' }).waitFor()
   assert((await page.title()) === '工具箱', `首页标题异常：${await page.title()}`)
   const jsonCard = page.getByRole('link', { name: /JSON 格式化/ })
+  const bookmarksCard = page.getByRole('link', { name: /书签管理/ })
   assert((await jsonCard.count()) === 1, '首页没有 JSON 工具卡片')
+  assert((await bookmarksCard.count()) === 1, '首页没有书签工具卡片')
   assert(
     (await jsonCard.getAttribute('href')) === '#/json',
-    `工具卡片链接异常：${await jsonCard.getAttribute('href')}`
+    `JSON 卡片链接异常：${await jsonCard.getAttribute('href')}`
+  )
+  assert(
+    (await bookmarksCard.getAttribute('href')) === '#/bookmarks',
+    `书签卡片链接异常：${await bookmarksCard.getAttribute('href')}`
   )
   await page.screenshot({ path: `${SHOT_DIR}/smoke-home.png`, fullPage: true })
   console.log('✓ 首页加载，工具卡片正常')
@@ -251,6 +284,105 @@ try {
   await page.screenshot({ path: `${SHOT_DIR}/smoke-home-mobile.png` })
   console.log('✓ 手机首页卡片无横向溢出')
   console.log(`  手机首页截图：${SHOT_DIR}/smoke-home-mobile.png`)
+
+  await bookmarksCard.click()
+  await page.getByRole('heading', { level: 1, name: '书签管理' }).waitFor()
+  assert((await page.getByText('还没有书签').count()) === 1, '书签页初始状态异常')
+  console.log('✓ 进入书签管理')
+
+  const bookmarksFile = page.locator('.bookmarks-view input[type="file"]')
+  await bookmarksFile.setInputFiles({
+    name: 'bookmarks.html',
+    mimeType: 'text/html',
+    buffer: Buffer.from(BOOKMARKS_HTML)
+  })
+  await page.getByRole('status').filter({ hasText: '已导入 3 个书签' }).waitFor()
+  let bookmarkNames = await page.locator('.bookmark-name').allTextContents()
+  assert(
+    textOf(bookmarkNames) === textOf(['工作', '根书签']),
+    `导入后根目录顺序异常：${textOf(bookmarkNames)}`
+  )
+  console.log('✓ 导入浏览器书签，文件夹与顺序正确')
+
+  await page.getByRole('button', { name: /^工作/ }).click()
+  bookmarkNames = await page.locator('.bookmark-name').allTextContents()
+  assert(
+    textOf(bookmarkNames) === textOf(['示例 A', '示例 B']),
+    `文件夹内容顺序异常：${textOf(bookmarkNames)}`
+  )
+  assert(
+    (await page.getByRole('button', { name: '全部书签' }).count()) === 1,
+    '文件夹里缺少面包屑返回'
+  )
+  console.log('✓ 进入文件夹，面包屑与内容正常')
+
+  await bookmarksFile.setInputFiles({
+    name: 'bookmarks-again.html',
+    mimeType: 'text/html',
+    buffer: Buffer.from(BOOKMARKS_WITH_NEW_HTML)
+  })
+  const importDialog = page.getByRole('dialog')
+  await importDialog.waitFor()
+  const importDialogText = await importDialog.textContent()
+  assert(
+    importDialogText.includes('发现 3 个重复书签'),
+    `重复弹窗数量异常：${textOf(importDialogText)}`
+  )
+  assert(importDialogText.includes('还会导入 1 个新书签'), '重复弹窗没有说明新增数量')
+  console.log('✓ 重复导入弹出提示，列出重复数量')
+
+  await importDialog.getByRole('button', { name: '跳过重复项导入' }).click()
+  await page.getByRole('status').filter({ hasText: '已导入 1 个书签，跳过 3 个重复项' }).waitFor()
+  bookmarkNames = await page.locator('.bookmark-name').allTextContents()
+  assert(
+    textOf(bookmarkNames) === textOf(['工作', '根书签', '示例 C']),
+    `跳过重复后顺序异常：${textOf(bookmarkNames)}`
+  )
+  console.log('✓ 跳过重复项导入，新书签追加在正确位置')
+
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: '导出 HTML' }).click()
+  ])
+  assert(
+    /^bookmarks-\d{4}-\d{2}-\d{2}\.html$/.test(download.suggestedFilename()),
+    `导出文件名异常：${download.suggestedFilename()}`
+  )
+  const downloadPath = await download.path()
+  assert(downloadPath, '导出没有生成文件')
+  const exported = await readFile(downloadPath, 'utf8')
+  assert(exported.includes('<DT><H3>工作</H3>'), '导出文件缺少文件夹')
+  assert(exported.indexOf('示例 A') < exported.indexOf('示例 B'), '导出后书签顺序变化')
+  assert(exported.indexOf('示例 B') < exported.indexOf('根书签'), '导出后根目录顺序变化')
+  assert(exported.indexOf('根书签') < exported.indexOf('示例 C'), '导出后新书签顺序变化')
+  console.log('✓ 导出 HTML，保留文件夹结构与排序')
+
+  await page.reload({ waitUntil: 'load' })
+  await page.getByRole('heading', { level: 1, name: '书签管理' }).waitFor()
+  bookmarkNames = await page.locator('.bookmark-name').allTextContents()
+  assert(
+    textOf(bookmarkNames) === textOf(['工作', '根书签', '示例 C']),
+    `刷新后书签没有恢复：${textOf(bookmarkNames)}`
+  )
+  await page.screenshot({ path: `${SHOT_DIR}/smoke-bookmarks.png` })
+  console.log('✓ 书签数据持久化')
+  console.log(`  书签截图：${SHOT_DIR}/smoke-bookmarks.png`)
+
+  await page.getByRole('button', { name: '添加书签', exact: true }).click()
+  const editorDialog = page.getByRole('dialog')
+  await editorDialog.getByLabel('书签名称').fill('手动书签')
+  await editorDialog.getByLabel('地址').fill('example.com/manual')
+  await editorDialog.getByRole('button', { name: '添加', exact: true }).click()
+  await page.getByRole('status').filter({ hasText: '已添加「手动书签」' }).waitFor()
+  assert(
+    (await page.getByRole('link', { name: /手动书签/ }).count()) === 1,
+    '手动添加的书签没有出现在列表里'
+  )
+  await page.getByRole('button', { name: '删除 手动书签' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: '删除', exact: true }).click()
+  await page.getByRole('status').filter({ hasText: '已删除「手动书签」' }).waitFor()
+  assert((await page.getByRole('link', { name: /手动书签/ }).count()) === 0, '删除后书签仍在列表里')
+  console.log('✓ 手动添加与删除书签')
 
   assert(consoleErrors.length === 0, `浏览器控制台报错：\n${consoleErrors.join('\n')}`)
   console.log('✓ 无控制台报错')

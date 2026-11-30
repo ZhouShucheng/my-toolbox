@@ -1,5 +1,5 @@
 import type { Component } from 'vue'
-import { Braces } from 'lucide-vue-next'
+import { Bookmark, Braces } from 'lucide-vue-next'
 
 export interface ToolDefinition {
   id: string
@@ -19,5 +19,13 @@ export const tools: ToolDefinition[] = [
     to: '/json',
     icon: Braces,
     tags: ['格式化', '压缩', '校验']
+  },
+  {
+    id: 'bookmarks',
+    name: '书签管理',
+    summary: '导入浏览器书签，按文件夹整理，再导出为任何浏览器都能识别的 HTML。',
+    to: '/bookmarks',
+    icon: Bookmark,
+    tags: ['导入', '文件夹', '导出']
   }
 ]

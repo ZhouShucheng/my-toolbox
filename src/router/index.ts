@@ -16,6 +16,12 @@ const router = createRouter({
       meta: { title: 'JSON 格式化' }
     },
     {
+      path: '/bookmarks',
+      name: 'bookmarks',
+      component: () => import('../views/BookmarksView.vue'),
+      meta: { title: '书签管理' }
+    },
+    {
       path: '/:pathMatch(.*)*',
       redirect: '/'
     }

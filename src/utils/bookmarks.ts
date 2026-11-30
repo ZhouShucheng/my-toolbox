@@ -1,0 +1,586 @@
+export interface BookmarkLink {
+  type: 'bookmark'
+  id: string
+  title: string
+  url: string
+  addDate?: number
+  lastModified?: number
+}
+
+export interface BookmarkFolder {
+  type: 'folder'
+  id: string
+  title: string
+  addDate?: number
+  lastModified?: number
+  personalToolbar?: boolean
+  children: BookmarkItem[]
+}
+
+export type BookmarkItem = BookmarkFolder | BookmarkLink
+
+export interface NodeOptions {
+  addDate?: number
+  lastModified?: number
+  personalToolbar?: boolean
+}
+
+export type ParseBookmarksResult =
+  | { ok: true; root: BookmarkFolder; bookmarkCount: number; folderCount: number }
+  | { ok: false; error: string }
+
+export interface ImportAnalysis {
+  duplicateIds: Set<string>
+  duplicates: BookmarkLink[]
+  totalBookmarkCount: number
+  newBookmarkCount: number
+}
+
+export interface FolderOption {
+  id: string
+  label: string
+}
+
+const SAFE_PROTOCOLS = /^(https?|ftp|file|mailto):/i
+const TAG_RE = /<(?:"[^"]*"|'[^']*'|[^'">])*>/g
+
+let fallbackId = 0
+
+function createId(): string {
+  if (typeof globalThis.crypto?.randomUUID === 'function') {
+    return globalThis.crypto.randomUUID()
+  }
+  fallbackId += 1
+  return `bookmark-${Date.now().toString(36)}-${fallbackId}`
+}
+
+export function createRootFolder(): BookmarkFolder {
+  return { type: 'folder', id: 'root', title: '全部书签', children: [] }
+}
+
+export function createFolder(title: string, options: NodeOptions = {}): BookmarkFolder {
+  return {
+    type: 'folder',
+    id: createId(),
+    title: title.trim() || '未命名文件夹',
+    addDate: options.addDate,
+    lastModified: options.lastModified,
+    personalToolbar: options.personalToolbar,
+    children: []
+  }
+}
+
+export function createBookmark(
+  title: string,
+  url: string,
+  options: NodeOptions = {}
+): BookmarkLink {
+  return {
+    type: 'bookmark',
+    id: createId(),
+    title: title.trim() || url,
+    url,
+    addDate: options.addDate,
+    lastModified: options.lastModified
+  }
+}
+
+export function normalizeUrl(input: string): string | null {
+  const value = input.trim()
+  if (!value) return null
+  if (/^(javascript|data|vbscript):/i.test(value)) return null
+  const candidate = /^[a-z][a-z0-9+.-]*:/i.test(value) ? value : `https://${value}`
+  try {
+    return new URL(candidate).href
+  } catch {
+    return null
+  }
+}
+
+export function isSafeBookmarkUrl(url: string): boolean {
+  return SAFE_PROTOCOLS.test(url.trim())
+}
+
+function decodeEntities(value: string): string {
+  const named: Record<string, string> = {
+    amp: '&',
+    lt: '<',
+    gt: '>',
+    quot: '"',
+    apos: "'",
+    nbsp: ' '
+  }
+
+  return value.replace(/&(#x?[0-9a-f]+|[a-z][a-z0-9]*);/gi, (match, entity: string) => {
+    const lower = entity.toLowerCase()
+    if (lower.startsWith('#x')) {
+      const code = Number.parseInt(lower.slice(2), 16)
+      return code >= 0 && code <= 0x10ffff ? String.fromCodePoint(code) : match
+    }
+    if (lower.startsWith('#')) {
+      const code = Number.parseInt(lower.slice(1), 10)
+      return code >= 0 && code <= 0x10ffff ? String.fromCodePoint(code) : match
+    }
+    return named[lower] ?? match
+  })
+}
+
+function parseAttributes(source: string): Record<string, string> {
+  const attributes: Record<string, string> = {}
+  const pattern = /([a-zA-Z_:][-a-zA-Z0-9_:.]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g
+  let match: RegExpExecArray | null
+
+  while ((match = pattern.exec(source))) {
+    const value = match[2] ?? match[3] ?? match[4] ?? ''
+    attributes[match[1].toLowerCase()] = decodeEntities(value)
+  }
+
+  return attributes
+}
+
+function parseTimestamp(value: string | undefined): number | undefined {
+  if (!value) return undefined
+  const parsed = Number.parseInt(value, 10)
+  return Number.isFinite(parsed) ? parsed : undefined
+}
+
+function cleanText(fragment: string): string {
+  return decodeEntities(fragment.replace(/<[^>]*>/g, ''))
+    .replace(/[\r\n\t]+/g, ' ')
+    .trim()
+}
+
+function readElementText(
+  source: string,
+  start: number,
+  tagName: string
+): { text: string; end: number } {
+  const closing = new RegExp(`</${tagName}\\s*>`, 'ig')
+  closing.lastIndex = start
+  const match = closing.exec(source)
+
+  if (!match) {
+    const nextTag = source.indexOf('<', start)
+    const end = nextTag === -1 ? source.length : nextTag
+    return { text: cleanText(source.slice(start, end)), end }
+  }
+
+  return {
+    text: cleanText(source.slice(start, match.index)),
+    end: match.index + match[0].length
+  }
+}
+
+/** 解析 Chrome / Edge / Firefox / Safari 导出的 Netscape 书签 HTML */
+export function parseBookmarksHtml(html: string): ParseBookmarksResult {
+  const root = createRootFolder()
+  const stack: BookmarkFolder[] = [root]
+  const source = html.replace(/<!--[\s\S]*?-->/g, '')
+
+  let pendingFolder: BookmarkFolder | null = null
+  let bookmarkCount = 0
+  let folderCount = 0
+
+  TAG_RE.lastIndex = 0
+  let match: RegExpExecArray | null
+
+  while ((match = TAG_RE.exec(source))) {
+    const tag = match[0]
+    const nameMatch = /^<\s*(\/?)\s*([a-zA-Z][\w:-]*)/.exec(tag)
+    if (!nameMatch) continue
+
+    const closing = nameMatch[1] === '/'
+    const name = nameMatch[2].toLowerCase()
+    const attributeSource = tag.slice(
+      nameMatch[0].length,
+      tag.endsWith('/>') ? tag.length - 2 : tag.length - 1
+    )
+    const attributes = parseAttributes(attributeSource)
+
+    if (name === 'dl') {
+      if (closing) {
+        if (stack.length > 1) stack.pop()
+        pendingFolder = null
+      } else if (pendingFolder) {
+        stack.push(pendingFolder)
+        pendingFolder = null
+      }
+      continue
+    }
+
+    if (closing) continue
+
+    if (name === 'h3') {
+      const { text, end } = readElementText(source, TAG_RE.lastIndex, 'h3')
+      const folder = createFolder(text || '未命名文件夹', {
+        addDate: parseTimestamp(attributes.add_date),
+        lastModified: parseTimestamp(attributes.last_modified),
+        personalToolbar: attributes.personal_toolbar_folder?.toLowerCase() === 'true'
+      })
+      stack[stack.length - 1].children.push(folder)
+      folderCount += 1
+      pendingFolder = folder
+      TAG_RE.lastIndex = end
+      continue
+    }
+
+    if (name === 'a') {
+      const { text, end } = readElementText(source, TAG_RE.lastIndex, 'a')
+      const url = attributes.href?.trim() ?? ''
+      if (url) {
+        stack[stack.length - 1].children.push(
+          createBookmark(text || url, url, {
+            addDate: parseTimestamp(attributes.add_date),
+            lastModified: parseTimestamp(attributes.last_modified)
+          })
+        )
+        bookmarkCount += 1
+      }
+      pendingFolder = null
+      TAG_RE.lastIndex = end
+    }
+  }
+
+  if (bookmarkCount === 0 && folderCount === 0) {
+    return { ok: false, error: '没有找到书签，请确认文件是浏览器导出的 HTML 书签。' }
+  }
+
+  return { ok: true, root, bookmarkCount, folderCount }
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+}
+
+function dateAttribute(name: string, value: number | undefined): string {
+  return value === undefined ? '' : ` ${name}="${value}"`
+}
+
+function writeChildren(children: BookmarkItem[], depth: number, lines: string[]): void {
+  const indent = '    '.repeat(depth)
+
+  for (const item of children) {
+    if (item.type === 'bookmark') {
+      lines.push(
+        `${indent}<DT><A HREF="${escapeHtml(item.url)}"${dateAttribute(
+          'ADD_DATE',
+          item.addDate
+        )}${dateAttribute('LAST_MODIFIED', item.lastModified)}>${escapeHtml(
+          item.title || item.url
+        )}</A>`
+      )
+      continue
+    }
+
+    lines.push(
+      `${indent}<DT><H3${dateAttribute('ADD_DATE', item.addDate)}${dateAttribute(
+        'LAST_MODIFIED',
+        item.lastModified
+      )}${
+        item.personalToolbar ? ' PERSONAL_TOOLBAR_FOLDER="true"' : ''
+      }>${escapeHtml(item.title || '未命名文件夹')}</H3>`
+    )
+    lines.push(`${indent}<DL><p>`)
+    writeChildren(item.children, depth + 1, lines)
+    lines.push(`${indent}</DL><p>`)
+  }
+}
+
+/** 导出浏览器可识别的 Netscape 书签 HTML，保留当前文件夹结构和顺序 */
+export function serializeBookmarks(root: BookmarkFolder): string {
+  const lines = [
+    '<!DOCTYPE NETSCAPE-Bookmark-file-1>',
+    '<!-- This is an automatically generated file.',
+    '     It will be read and overwritten.',
+    '     DO NOT EDIT! -->',
+    '<META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">',
+    '<TITLE>Bookmarks</TITLE>',
+    '<H1>Bookmarks</H1>',
+    '<DL><p>'
+  ]
+
+  writeChildren(root.children, 1, lines)
+  lines.push('</DL><p>')
+
+  return `${lines.join('\n')}\n`
+}
+
+export function bookmarkKey(bookmark: BookmarkLink): string {
+  return `${bookmark.url}\u0000${bookmark.title}`
+}
+
+export function collectBookmarkLinks(folder: BookmarkFolder): BookmarkLink[] {
+  const bookmarks: BookmarkLink[] = []
+
+  for (const item of folder.children) {
+    if (item.type === 'bookmark') bookmarks.push(item)
+    else bookmarks.push(...collectBookmarkLinks(item))
+  }
+
+  return bookmarks
+}
+
+export function countFolders(folder: BookmarkFolder): number {
+  let total = 0
+
+  for (const item of folder.children) {
+    if (item.type === 'folder') total += 1 + countFolders(item)
+  }
+
+  return total
+}
+
+export function analyzeImport(incoming: BookmarkFolder, existing: BookmarkFolder): ImportAnalysis {
+  const existingKeys = new Set(collectBookmarkLinks(existing).map(bookmarkKey))
+  const seenKeys = new Set<string>()
+  const duplicateIds = new Set<string>()
+  const duplicates: BookmarkLink[] = []
+  let totalBookmarkCount = 0
+
+  const walk = (folder: BookmarkFolder) => {
+    for (const item of folder.children) {
+      if (item.type === 'folder') {
+        walk(item)
+        continue
+      }
+
+      totalBookmarkCount += 1
+      const key = bookmarkKey(item)
+      if (existingKeys.has(key) || seenKeys.has(key)) {
+        duplicateIds.add(item.id)
+        duplicates.push(item)
+      } else {
+        seenKeys.add(key)
+      }
+    }
+  }
+
+  walk(incoming)
+
+  return {
+    duplicateIds,
+    duplicates,
+    totalBookmarkCount,
+    newBookmarkCount: totalBookmarkCount - duplicates.length
+  }
+}
+
+function removeDuplicates(
+  folder: BookmarkFolder,
+  duplicateIds: Set<string>
+): { folder: BookmarkFolder; removed: boolean } {
+  const children: BookmarkItem[] = []
+  let removed = false
+
+  for (const item of folder.children) {
+    if (item.type === 'bookmark') {
+      if (duplicateIds.has(item.id)) removed = true
+      else children.push(item)
+      continue
+    }
+
+    const result = removeDuplicates(item, duplicateIds)
+    removed = removed || result.removed
+    if (result.folder.children.length === 0 && result.removed) {
+      // 整个文件夹都是重复项，连同空文件夹一起跳过
+      continue
+    }
+    children.push(result.folder)
+  }
+
+  return { folder: { ...folder, children }, removed }
+}
+
+/** 去掉重复书签；因去重变空的文件夹会被移除，原本就空的文件夹保留 */
+export function removeDuplicateBookmarks(
+  folder: BookmarkFolder,
+  duplicateIds: Set<string>
+): BookmarkFolder {
+  return removeDuplicates(folder, duplicateIds).folder
+}
+
+export function findFolder(folder: BookmarkFolder, id: string): BookmarkFolder | null {
+  if (folder.id === id) return folder
+
+  for (const item of folder.children) {
+    if (item.type === 'folder') {
+      const found = findFolder(item, id)
+      if (found) return found
+    }
+  }
+
+  return null
+}
+
+export function findItem(folder: BookmarkFolder, id: string): BookmarkItem | null {
+  for (const item of folder.children) {
+    if (item.id === id) return item
+    if (item.type === 'folder') {
+      const found = findItem(item, id)
+      if (found) return found
+    }
+  }
+
+  return null
+}
+
+export function findItemParent(
+  folder: BookmarkFolder,
+  id: string
+): { folder: BookmarkFolder; index: number; item: BookmarkItem } | null {
+  for (let index = 0; index < folder.children.length; index += 1) {
+    const item = folder.children[index]
+    if (item.id === id) return { folder, index, item }
+    if (item.type === 'folder') {
+      const found = findItemParent(item, id)
+      if (found) return found
+    }
+  }
+
+  return null
+}
+
+export function findFolderPath(
+  folder: BookmarkFolder,
+  id: string,
+  path: FolderOption[] = []
+): FolderOption[] | null {
+  const nextPath = [...path, { id: folder.id, label: folder.title || '全部书签' }]
+
+  if (folder.id === id) return nextPath
+
+  for (const item of folder.children) {
+    if (item.type === 'folder') {
+      const found = findFolderPath(item, id, nextPath)
+      if (found) return found
+    }
+  }
+
+  return null
+}
+
+export function listFolderOptions(folder: BookmarkFolder): FolderOption[] {
+  const options: FolderOption[] = [{ id: folder.id, label: folder.title || '全部书签' }]
+
+  const walk = (parent: BookmarkFolder, path: string[]) => {
+    for (const item of parent.children) {
+      if (item.type !== 'folder') continue
+      const labels = [...path, item.title]
+      options.push({ id: item.id, label: labels.join(' / ') })
+      walk(item, labels)
+    }
+  }
+
+  walk(folder, [])
+  return options
+}
+
+export function folderHasDescendant(folder: BookmarkFolder, id: string): boolean {
+  for (const item of folder.children) {
+    if (item.type !== 'folder') continue
+    if (item.id === id || folderHasDescendant(item, id)) return true
+  }
+
+  return false
+}
+
+export function removeItem(folder: BookmarkFolder, id: string): boolean {
+  const found = findItemParent(folder, id)
+  if (!found) return false
+  found.folder.children.splice(found.index, 1)
+  return true
+}
+
+export function moveItem(folder: BookmarkFolder, id: string, targetFolderId: string): boolean {
+  const source = findItemParent(folder, id)
+  const target = findFolder(folder, targetFolderId)
+  if (!source || !target) return false
+
+  if (
+    source.item.type === 'folder' &&
+    (source.item.id === target.id || folderHasDescendant(source.item, target.id))
+  ) {
+    return false
+  }
+
+  source.folder.children.splice(source.index, 1)
+  target.children.push(source.item)
+  return true
+}
+
+export function hasBookmark(
+  folder: BookmarkFolder,
+  url: string,
+  title: string,
+  excludeId?: string
+): boolean {
+  for (const item of folder.children) {
+    if (item.type === 'bookmark') {
+      if (item.id !== excludeId && item.url === url && item.title === title) return true
+    } else if (hasBookmark(item, url, title, excludeId)) {
+      return true
+    }
+  }
+
+  return false
+}
+
+function readDate(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) ? value : undefined
+}
+
+function normalizeItem(value: unknown): BookmarkItem | null {
+  if (!value || typeof value !== 'object') return null
+  const record = value as Record<string, unknown>
+
+  if (record.type === 'bookmark') {
+    if (typeof record.title !== 'string' || typeof record.url !== 'string') return null
+    return {
+      type: 'bookmark',
+      id: typeof record.id === 'string' ? record.id : createId(),
+      title: record.title,
+      url: record.url,
+      addDate: readDate(record.addDate),
+      lastModified: readDate(record.lastModified)
+    }
+  }
+
+  if (record.type === 'folder') {
+    if (typeof record.title !== 'string' || !Array.isArray(record.children)) return null
+    const children: BookmarkItem[] = []
+
+    for (const child of record.children) {
+      const normalized = normalizeItem(child)
+      if (!normalized) return null
+      children.push(normalized)
+    }
+
+    return {
+      type: 'folder',
+      id: typeof record.id === 'string' ? record.id : createId(),
+      title: record.title,
+      addDate: readDate(record.addDate),
+      lastModified: readDate(record.lastModified),
+      personalToolbar: record.personalToolbar === true,
+      children
+    }
+  }
+
+  return null
+}
+
+export function parseStoredBookmarks(raw: string): BookmarkFolder | null {
+  try {
+    const data = JSON.parse(raw) as { version?: unknown; root?: unknown }
+    if (!data || data.version !== 1) return null
+    const root = normalizeItem(data.root)
+    if (!root || root.type !== 'folder') return null
+    return { ...root, id: 'root', title: '全部书签' }
+  } catch {
+    return null
+  }
+}

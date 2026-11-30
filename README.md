@@ -1,6 +1,6 @@
 # 工具箱
 
-一个自用的本地小工具 PWA：手机、电脑浏览器都能用，也可以安装到 Android / iOS 主屏幕，离线可用。首页用卡片展示工具，目前包含 JSON 格式化。所有处理都在本机完成，数据不会上传。
+一个自用的本地小工具 PWA：手机、电脑浏览器都能用，也可以安装到 Android / iOS 主屏幕，离线可用。首页用卡片展示工具，目前包含 JSON 格式化和书签管理。所有处理都在本机完成，数据不会上传。
 
 > 开发/维护约定与架构说明见 [AGENTS.md](./AGENTS.md)。
 
@@ -13,9 +13,21 @@
 - 按键名递归排序
 - 导入 `.json` 文件、拖拽文件、下载结果
 - 复制输出、示例数据、自动保存草稿
+- 书签管理：导入 Chrome / Edge / Firefox / Safari 导出的 HTML 书签
+- 导入时检测完全相同（地址和标题都相同）的书签，弹窗提示并可跳过或全部导入
+- 文件夹式管理：新建、重命名、移动、删除、面包屑导航
+- 导出通用书签 HTML，保留文件夹层级和顺序，可再导入任意浏览器
 - 深色模式（跟随系统 / 手动切换）
 - 顶部动作按钮高亮当前操作；手机端状态提示为带遮罩的居中弹窗
 - PWA：可安装、离线可用
+
+## 书签导入 / 导出
+
+- 使用浏览器通用的 **Netscape Bookmark HTML**，Chrome、Edge、Firefox、Safari 都用这个格式导出和导入。
+- 重复判定：书签的 **地址和标题都相同**即视为重复；导入时弹窗列出重复项，可跳过或全部导入。
+- 导出的文件保留文件夹层级、文件夹/书签顺序和 `ADD_DATE` 时间，可直接导入任意浏览器。
+- 不保存网站图标和描述（浏览器重新导入后会自行获取图标）。
+- `javascript:` 等特殊链接会原样保留在导出文件中，但页面上不会变成可点击链接。
 
 ## 技术栈
 
@@ -81,7 +93,7 @@ pnpm build
 pnpm smoke
 ```
 
-`pnpm smoke` 会自动启动 `vite preview`（如果 4173 端口没有服务），用无头 Chromium 检查首页卡片和跳转、格式化、压缩、错误定位、草稿恢复、主题切换、Service Worker 和手机布局。截图保存在 `/tmp/opencode/`，不会进仓库。
+`pnpm smoke` 会自动启动 `vite preview`（如果 4173 端口没有服务），用无头 Chromium 检查首页卡片和跳转、JSON 工具、书签导入和重复弹窗、文件夹浏览、导出下载、持久化、主题切换、Service Worker 和手机布局。截图保存在 `/tmp/opencode/`，不会进仓库。
 
 如果启动时报缺系统库：
 
@@ -142,14 +154,21 @@ my-app/
 ├── scripts/
 │   ├── generate-icons.mjs    # 图标生成脚本
 │   ├── test-json.mjs         # JSON 工具函数测试
+│   ├── test-bookmarks.mjs    # 书签解析 / 导出 / 去重测试
 │   └── smoke.mjs             # Playwright UI 冒烟测试
 ├── src/
+│   ├── components/
+│   │   └── AppDialog.vue     # 通用弹窗
 │   ├── router/
 │   ├── stores/
+│   │   ├── bookmarks.ts      # 书签树 + localStorage
+│   │   └── settings.ts
 │   ├── styles/
 │   ├── utils/
+│   │   ├── bookmarks.ts      # 书签解析、导出、去重、树操作
 │   │   └── json.ts           # 解析、格式化、压缩、错误定位
 │   ├── views/
+│   │   ├── BookmarksView.vue # 书签管理页
 │   │   ├── HomeView.vue      # 首页工具卡片
 │   │   └── JsonToolView.vue  # JSON 工具页
 │   ├── site.ts               # 应用名、副标题

@@ -17,7 +17,7 @@
 
 - 一个自用的**本地小工具 PWA**：首页用卡片展示工具，纯前端、数据不上传。
 - 目标：手机 / 电脑浏览器可用，可安装到 Android / iOS 主屏幕，离线可用。
-- 当前只有 **JSON 格式化** 一个工具，功能包括：格式化（2/4 空格、键排序）、压缩、校验（行列定位）、文件导入/拖拽、复制/下载、草稿、主题切换、PWA 离线。
+- 当前有 **JSON 格式化** 和 **书签管理** 两个工具；JSON 支持格式化（2/4 空格、键排序）、压缩、校验（行列定位）、文件导入/拖拽、复制/下载、草稿；书签支持导入浏览器 HTML、文件夹管理、重复检测、导出通用 HTML。
 - 工具注册表在 `src/tools.ts`，路由在 `src/router/index.ts`；以后加工具补注册表、路由和懒加载页面即可，工具代码不会打进首页主包。
 - 不用后端；数据只存在本机。
 
@@ -79,15 +79,20 @@ my-app/
 ├── scripts/
 │   ├── generate-icons.mjs     # 纯 Node 生成 PNG 图标
 │   ├── test-json.mjs          # JSON 工具函数测试
+│   ├── test-bookmarks.mjs     # 书签解析 / 导出 / 去重测试
 │   └── smoke.mjs              # Playwright UI 冒烟测试
 ├── src/
 │   ├── App.vue                # 应用壳：顶栏、主题按钮、页脚
 │   ├── main.ts                # 挂载 + 生产环境注册 SW
+│   ├── components/AppDialog.vue # 通用弹窗（Esc、遮罩、焦点管理）
 │   ├── router/index.ts        # hash 路由：首页 + 各工具页
 │   ├── site.ts                # 应用名、副标题常量
+│   ├── stores/bookmarks.ts    # 书签树 + localStorage
 │   ├── stores/settings.ts     # 主题 + localStorage
 │   ├── tools.ts               # 工具注册表（首页卡片数据）
+│   ├── utils/bookmarks.ts     # 书签解析、导出、去重、树操作
 │   ├── utils/json.ts          # 解析 / 格式化 / 压缩 / 语法校验
+│   ├── views/BookmarksView.vue # 书签管理页
 │   ├── views/HomeView.vue     # 首页工具卡片
 │   ├── views/JsonToolView.vue # JSON 工具页
 │   └── styles/main.css        # 设计变量、布局、深色模式、响应式
@@ -108,7 +113,7 @@ index.html
         ├─ createApp + Pinia + Router
         └─ 生产环境注册 /sw.js
            └─ App.vue（壳 + 主题）
-              └─ RouterView → HomeView.vue（/）或 JsonToolView.vue（/json）
+              └─ RouterView → HomeView.vue（/）、JsonToolView.vue（/json）或 BookmarksView.vue（/bookmarks）
 ```
 
 JSON 处理流程：
@@ -133,6 +138,19 @@ JSON 处理流程：
 - 页面标题由 `router.afterEach` 统一设置：首页为应用名，工具页为「工具名 · 应用名」。
 - 应用名和副标题统一放在 `src/site.ts`，顶栏与路由共用；改名字时同步 `index.html` 和 manifest。
 
+### 书签管理（`src/utils/bookmarks.ts`）
+
+- 统一使用浏览器通用的 **Netscape Bookmark HTML**（Chrome / Edge / Firefox / Safari 都支持导出和导入）。
+- 解析器是自写的标签扫描器（不依赖 DOM）：按 `<DL>` 维护文件夹栈，读取 `<H3>` / `<A>`，解码 HTML 实体，保留 `ADD_DATE`、`LAST_MODIFIED`、`PERSONAL_TOOLBAR_FOLDER`。
+- 数据模型是 `BookmarkFolder` / `BookmarkLink` 树；根节点 id 为 `root`。数组顺序就是导出顺序，不做自动排序。
+- 重复判定：**URL 和标题都相同**（`bookmarkKey`）；导入时 `analyzeImport` 同时检测与已有书签、以及文件内部重复。
+- 导入弹窗提供「跳过重复项导入」「全部导入」「取消」；跳过时只删除重复项，并移除因此变空的文件夹，源文件本来就空的文件夹会保留。
+- 导出用 `serializeBookmarks` 生成带 `DOCTYPE NETSCAPE-Bookmark-file-1` 的 HTML，文件夹层级、顺序和日期原样输出。
+- 页面 `BookmarksView.vue` 采用文件管理器式导航：面包屑 + 当前文件夹列表；支持新建/重命名/删除文件夹，添加/编辑/删除/移动书签。
+- localStorage 键：`json-toolbox:bookmarks`，保存 `{ version: 1, root }`；读写都包 `try/catch`，容量不足时页面提示。
+- 安全：标题只通过 `{{ }}` 渲染；`javascript:` / `data:` 等链接保留在导出文件中，但页面上不渲染成可点击链接。
+- 修改解析/导出逻辑时同步扩充 `scripts/test-bookmarks.mjs`（嵌套、顺序、转义、重复、移动）。
+
 ### JSON 校验器（`src/utils/json.ts`）
 
 - **为什么不用 `JSON.parse` 的报错**：V8 的错误信息随版本变化，部分错误（如 `Unexpected token '}'`）不带位置。
@@ -153,6 +171,7 @@ JSON 处理流程：
 
 - `json-toolbox:draft`：输入草稿，400ms 防抖，最大 512KB，超出则不保存。
 - `json-toolbox:json-options`：JSON 字符串 `{ indent: 2|4, sortKeys: boolean }`。
+- `json-toolbox:bookmarks`：书签树，JSON `{ version: 1, root }`。
 - 格式化/压缩后记录 `formattedFrom`；输入或选项再变化会清空旧输出，避免复制到过期结果。
 - 所有 localStorage 读写都包 `try/catch`，隐私模式/存储满时不能崩。
 
@@ -172,7 +191,7 @@ JSON 处理流程：
   - 同源静态资源：**缓存优先 + 后台更新**（stale-while-revalidate）。
   - 只处理同源 `GET`。
 - `src/main.ts` 只在 `import.meta.env.PROD` 注册 SW，开发环境不注册。
-- 改动应用壳 URL 或缓存策略时，**必须递增 `CACHE_NAME`**（当前 `toolbox-v2`）。
+- 改动应用壳 URL 或缓存策略时，**必须递增 `CACHE_NAME`**（当前 `toolbox-v3`）。
 - 以后加后端 API：在 `sw.js` 里排除 `/api/` 等路径，不要缓存接口响应。
 - 当前假设部署在域名根路径 `/`。如果改到子路径：同步改 `index.html` 的 manifest 链接、manifest 的 `start_url`/`scope`、SW 注册的 `BASE_URL`。
 - iOS 限制：必须 Safari「添加到主屏幕」；无后台同步/蓝牙等；存储可能被系统回收。
@@ -181,6 +200,7 @@ JSON 处理流程：
 
 - 内容最大宽度 1120px；顶栏内部也限制在 1120px。
 - 首页卡片用 `repeat(auto-fill, minmax(260px, 1fr))`，窄屏自然变成单列。
+- 书签页：列表行在窄屏保留 3 个操作按钮，标题/地址省略号截断；`AppDialog` 在手机上居中、内部滚动，底部按钮自动换行。
 - 断点：`820px` 以下编辑区单列；`560px` 以下按钮铺满、隐藏次要提示。
 - 使用 `env(safe-area-inset-*)` 适配刘海和底部手势区。
 - 编辑区固定高度（桌面 360px / 移动 260px，最大 60-70vh）+ 内部滚动，避免大 JSON 把页面撑长。
@@ -193,6 +213,8 @@ JSON 处理流程：
 
 - 主题按钮有 `aria-label`，缩进按钮和三个动作按钮有 `aria-pressed`，状态条 `role="status"` + `aria-live="polite"`，关闭提示按钮有 `aria-label`。
 - 首页工具卡片是真实 `RouterLink`，可键盘聚焦；工具页有「全部工具」返回链接。
+- `AppDialog`：`role="dialog"` + `aria-modal`，Esc / 遮罩 / 关闭按钮都能关闭，打开时锁定背景滚动、聚焦第一个输入框，并做简单 Tab 焦点循环。
+- 书签行的编辑/移动/删除按钮都有带书签名的 `aria-label`。
 - 保持 42px 左右的触控目标；不要用 `div` 冒充按钮。
 - 用户输入只通过 `{{ }}` 渲染，**禁止 `v-html`**。
 
@@ -213,8 +235,8 @@ JSON 处理流程：
 - 提交前顺序：`pnpm format` → `pnpm lint` → `pnpm test` → `pnpm build`；只检查不写入用 `pnpm format:check`。
 - `scripts/smoke.mjs`：
   - 自动检测 `127.0.0.1:4173`，没服务就自己起 `vite preview`，退出时关掉。
-  - 检查首页卡片与跳转、格式化+排序、压缩、错误定位 3:8、旧输出清空、动作按钮高亮互斥、提示可关闭、手机端提示为居中弹窗且遮罩可关闭、示例、草稿恢复、主题切换、Service Worker 激活、手机单列无横向溢出、控制台无报错。
-  - 截图写到 `/tmp/opencode/smoke-home.png`、`smoke-home-mobile.png`、`smoke-desktop.png`、`smoke-mobile.png`，**不要提交**。
+  - 检查首页卡片与跳转、JSON 格式化+排序/压缩/错误定位、动作按钮高亮互斥、手机端提示弹窗、书签导入/重复弹窗/跳过重复/文件夹浏览/导出下载/持久化/手动增删、Service Worker 激活、手机单列无横向溢出、控制台无报错。
+  - 截图写到 `/tmp/opencode/smoke-home.png`、`smoke-home-mobile.png`、`smoke-desktop.png`、`smoke-mobile.png`、`smoke-bookmarks.png`，**不要提交**。
   - 改 UI 后必须跑 `pnpm build && pnpm smoke`，光看类型检查不够。
 - Playwright 浏览器不在仓库里：新环境要 `pnpm exec playwright install chromium`；缺系统库用 `pnpm exec playwright install-deps chromium`。装完缓存在 `/root/.oc-opencode2/cache/ms-playwright`（OpenCode 环境），删缓存后需重装。
 - 这台机器内存有限：只跑一个 Chromium 实例，脚本结束会关闭 browser。
@@ -263,7 +285,10 @@ curl -I http://127.0.0.1:4173/icons/icon-192.png
 - SW 缓存版本靠手动递增；旧 hash 资源会留在缓存里，暂未做容量清理。
 - 暂无 CI；本地靠 `pnpm lint` / `pnpm format:check` / `pnpm test` / `pnpm build` / `pnpm smoke`。
 - UI 测试用 Playwright Chromium；浏览器二进制不进仓库，换环境要重装；暂无视觉回归。
-- 目前只有 JSON 一个工具；注册表已就绪，加工具只需补 `src/tools.ts`、路由和懒加载视图。
+- 目前有 JSON 和书签两个工具；注册表已就绪，加工具只需补 `src/tools.ts`、路由和懒加载视图。
+- 书签工具不保存网站图标和 `<DD>` 描述；导出文件不含图标，浏览器导入后会自行获取。
+- 书签重复判定是「URL + 标题完全相同」；没有搜索、拖拽排序和批量删除，排序保持导入/添加时的顺序。
+- 书签数据存 localStorage，未做 IndexedDB；极大书签集可能触发容量限制。
 - manifest 没有 screenshots，安装弹窗较基础。
 - 数据只在本机，导出仅支持下载当前结果，没有完整备份/恢复。
 - iOS 状态栏样式固定为 `default`，深色模式下由系统决定。

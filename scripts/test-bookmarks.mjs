@@ -1,0 +1,196 @@
+import assert from 'node:assert/strict'
+import {
+  analyzeImport,
+  collectBookmarkLinks,
+  createBookmark,
+  createFolder,
+  createRootFolder,
+  findFolder,
+  findFolderPath,
+  hasBookmark,
+  listFolderOptions,
+  moveItem,
+  parseBookmarksHtml,
+  parseStoredBookmarks,
+  removeDuplicateBookmarks,
+  removeItem,
+  serializeBookmarks
+} from '../src/utils/bookmarks.ts'
+
+const SAMPLE = `<!DOCTYPE NETSCAPE-Bookmark-file-1>
+<!-- This is an automatically generated file. -->
+<META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">
+<TITLE>Bookmarks</TITLE>
+<H1>Bookmarks</H1>
+<DL><p>
+    <DT><H3 ADD_DATE="1700000000" LAST_MODIFIED="1700000100" PERSONAL_TOOLBAR_FOLDER="true">书签栏</H3>
+    <DL><p>
+        <DT><A HREF="https://example.com/a?x=1&amp;y=2" ADD_DATE="1700000001">示例 &amp; A</A>
+        <DT><A HREF="https://example.com/b">示例 B</A>
+        <DT><H3>子文件夹</H3>
+        <DL><p>
+            <DT><A HREF="https://example.com/c">示例 C</A>
+        </DL><p>
+    </DL><p>
+    <DT><H3>空文件夹</H3>
+    <DL><p>
+    </DL><p>
+    <DT><A HREF="https://example.com/root">根书签</A>
+</DL><p>`
+
+const parsed = parseBookmarksHtml(SAMPLE)
+assert.equal(parsed.ok, true)
+if (!parsed.ok) throw new Error(parsed.error)
+assert.equal(parsed.bookmarkCount, 4)
+assert.equal(parsed.folderCount, 3)
+assert.deepEqual(
+  parsed.root.children.map((item) => item.title),
+  ['书签栏', '空文件夹', '根书签']
+)
+
+const toolbar = parsed.root.children[0]
+assert.equal(toolbar.type, 'folder')
+if (toolbar.type !== 'folder') throw new Error('第一个节点不是文件夹')
+assert.equal(toolbar.personalToolbar, true)
+assert.equal(toolbar.addDate, 1700000000)
+assert.equal(toolbar.lastModified, 1700000100)
+assert.deepEqual(
+  toolbar.children.map((item) => item.title),
+  ['示例 & A', '示例 B', '子文件夹']
+)
+
+const firstLink = toolbar.children[0]
+assert.equal(firstLink.type, 'bookmark')
+if (firstLink.type !== 'bookmark') throw new Error('第一个子节点不是书签')
+assert.equal(firstLink.url, 'https://example.com/a?x=1&y=2')
+assert.equal(firstLink.addDate, 1700000001)
+
+assert.equal(toolbar.children[2].type, 'folder')
+assert.deepEqual(
+  toolbar.children[2].type === 'folder'
+    ? toolbar.children[2].children.map((item) => item.title)
+    : [],
+  ['示例 C']
+)
+console.log('✓ 解析 Netscape 书签：嵌套文件夹、顺序、属性和实体')
+
+const exported = serializeBookmarks(parsed.root)
+assert.ok(exported.startsWith('<!DOCTYPE NETSCAPE-Bookmark-file-1>'))
+assert.ok(exported.includes('PERSONAL_TOOLBAR_FOLDER="true"'))
+assert.ok(exported.includes('示例 &amp; A'))
+assert.ok(exported.includes('x=1&amp;y=2'))
+assert.ok(exported.indexOf('示例 &amp; A') < exported.indexOf('示例 B'))
+assert.ok(exported.indexOf('示例 B') < exported.indexOf('示例 C'))
+
+const reimported = parseBookmarksHtml(exported)
+assert.equal(reimported.ok, true)
+if (!reimported.ok) throw new Error(reimported.error)
+assert.equal(reimported.bookmarkCount, 4)
+assert.equal(reimported.folderCount, 3)
+assert.deepEqual(
+  reimported.root.children.map((item) => item.title),
+  ['书签栏', '空文件夹', '根书签']
+)
+console.log('✓ 导出后再导入，文件夹结构与顺序保持不变')
+
+const special = createRootFolder()
+const specialFolder = createFolder('A & <B> "引号"')
+specialFolder.children.push(
+  createBookmark('标题 & < > "引号"', 'https://example.com/?a=1&b=2', { addDate: 1700000200 })
+)
+special.children.push(specialFolder)
+const specialAgain = parseBookmarksHtml(serializeBookmarks(special))
+assert.equal(specialAgain.ok, true)
+if (!specialAgain.ok) throw new Error(specialAgain.error)
+const specialNode = specialAgain.root.children[0]
+assert.equal(specialNode.type, 'folder')
+if (specialNode.type !== 'folder') throw new Error('特殊字符文件夹丢失')
+assert.equal(specialNode.title, 'A & <B> "引号"')
+const specialLink = specialNode.children[0]
+assert.equal(specialLink.type, 'bookmark')
+if (specialLink.type !== 'bookmark') throw new Error('特殊字符书签丢失')
+assert.equal(specialLink.title, '标题 & < > "引号"')
+assert.equal(specialLink.url, 'https://example.com/?a=1&b=2')
+console.log('✓ HTML 特殊字符转义与还原')
+
+const existing = createRootFolder()
+existing.children.push(createBookmark('重复', 'https://example.com/dup'))
+existing.children.push(createBookmark('保留', 'https://example.com/keep'))
+
+const incoming = createRootFolder()
+const workFolder = createFolder('工作')
+workFolder.children.push(createBookmark('重复', 'https://example.com/dup'))
+workFolder.children.push(createBookmark('新书签', 'https://example.com/new'))
+workFolder.children.push(createBookmark('新书签', 'https://example.com/new'))
+const allDuplicateFolder = createFolder('全是重复')
+allDuplicateFolder.children.push(createBookmark('重复', 'https://example.com/dup'))
+const emptyFolder = createFolder('源文件空文件夹')
+incoming.children.push(workFolder, allDuplicateFolder, emptyFolder)
+
+const analysis = analyzeImport(incoming, existing)
+assert.equal(analysis.totalBookmarkCount, 4)
+assert.equal(analysis.duplicates.length, 3)
+assert.equal(analysis.newBookmarkCount, 1)
+assert.equal(analysis.duplicateIds.size, 3)
+
+const filtered = removeDuplicateBookmarks(incoming, analysis.duplicateIds)
+assert.deepEqual(
+  filtered.children.map((item) => item.title),
+  ['工作', '源文件空文件夹']
+)
+const filteredWork = filtered.children[0]
+assert.equal(filteredWork.type, 'folder')
+if (filteredWork.type !== 'folder') throw new Error('去重后工作文件夹丢失')
+assert.deepEqual(
+  filteredWork.children.map((item) => item.title),
+  ['新书签']
+)
+console.log('✓ 重复检测：跨文件夹、文件内重复、跳过重复后保留顺序')
+
+const tree = createRootFolder()
+const folderA = createFolder('A')
+const folderB = createFolder('B')
+const movable = createBookmark('可移动', 'https://example.com/move')
+folderA.children.push(movable)
+tree.children.push(folderA, folderB)
+
+assert.equal(findFolder(tree, folderB.id)?.title, 'B')
+assert.deepEqual(
+  findFolderPath(tree, folderA.id)?.map((entry) => entry.label),
+  ['全部书签', 'A']
+)
+assert.ok(listFolderOptions(tree).some((option) => option.label === 'B'))
+assert.equal(hasBookmark(tree, movable.url, movable.title), true)
+
+assert.equal(moveItem(tree, movable.id, folderB.id), true)
+assert.equal(folderA.children.length, 0)
+assert.deepEqual(
+  folderB.children.map((item) => item.title),
+  ['可移动']
+)
+assert.equal(moveItem(tree, folderA.id, folderA.id), false)
+assert.equal(removeItem(tree, folderB.id), true)
+assert.equal(findFolder(tree, folderB.id), null)
+console.log('✓ 文件夹查找、路径、移动与删除')
+
+const stored = JSON.stringify({ version: 1, root: parsed.root })
+const restored = parseStoredBookmarks(stored)
+assert.ok(restored)
+assert.deepEqual(
+  collectBookmarkLinks(restored).map((bookmark) => bookmark.url),
+  [
+    'https://example.com/a?x=1&y=2',
+    'https://example.com/b',
+    'https://example.com/c',
+    'https://example.com/root'
+  ]
+)
+assert.equal(parseStoredBookmarks('{"version":2}'), null)
+assert.equal(parseStoredBookmarks('not json'), null)
+console.log('✓ 本地存储的解析与校验')
+
+const empty = parseBookmarksHtml('<html><body><p>不是书签文件</p></body></html>')
+assert.equal(empty.ok, false)
+console.log('✓ 无法识别的内容会给出错误')
+
+console.log('\n书签工具测试全部通过。')
