@@ -7,6 +7,7 @@ import {
   Bookmark,
   BookmarkPlus,
   CheckCircle2,
+  ChevronDown,
   ChevronRight,
   Download,
   Folder,
@@ -783,24 +784,27 @@ onBeforeUnmount(() => {
           <BookmarkPlus :size="15" />
           添加书签
         </button>
-        <label class="sort-control">
-          <ArrowDownUp :size="14" aria-hidden="true" />
-          <select aria-label="排序当前文件夹" @change="handleSortChange">
-            <option value="" selected disabled>排序…</option>
-            <option value="newest">最新优先</option>
-            <option value="oldest">最旧优先</option>
-            <option value="title">名称顺序</option>
-          </select>
-        </label>
-        <button
-          class="btn btn-ghost btn-sm"
-          type="button"
-          :aria-pressed="manageMode"
-          @click="toggleManageMode"
-        >
-          <Settings2 :size="15" />
-          {{ manageMode ? '退出管理' : '管理' }}
-        </button>
+        <div class="sort-group">
+          <label class="sort-control">
+            <ArrowDownUp :size="14" aria-hidden="true" />
+            <select aria-label="排序当前文件夹" @change="handleSortChange">
+              <option value="" selected disabled>排序…</option>
+              <option value="newest">最新优先</option>
+              <option value="oldest">最旧优先</option>
+              <option value="title">名称顺序</option>
+            </select>
+            <ChevronDown :size="14" class="sort-arrow" aria-hidden="true" />
+          </label>
+          <button
+            class="btn btn-ghost btn-sm"
+            type="button"
+            :aria-pressed="manageMode"
+            @click="toggleManageMode"
+          >
+            <Settings2 :size="15" />
+            {{ manageMode ? '退出管理' : '管理' }}
+          </button>
+        </div>
       </div>
     </div>
 
