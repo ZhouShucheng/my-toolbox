@@ -11,7 +11,8 @@ import {
   Minimize2,
   Sparkles,
   Trash2,
-  Wand2
+  Wand2,
+  X
 } from 'lucide-vue-next'
 import {
   byteLength,
@@ -28,6 +29,8 @@ interface Status {
   title?: string
   detail?: string
 }
+
+type Action = 'format' | 'minify' | 'validate'
 
 const DRAFT_KEY = 'json-toolbox:draft'
 const OPTIONS_KEY = 'json-toolbox:json-options'
@@ -49,12 +52,14 @@ const formattedFrom = ref('')
 const indent = ref(savedOptions.indent)
 const sortKeys = ref(savedOptions.sortKeys)
 const status = ref<Status>({ kind: 'idle' })
+const activeAction = ref<Action | null>(null)
 const copied = ref(false)
 const dragging = ref(false)
 const fileInput = ref<HTMLInputElement | null>(null)
 
 let copyTimer: number | undefined
 let draftTimer: number | undefined
+let statusTimer: number | undefined
 
 const inputBytes = computed(() => byteLength(input.value))
 const outputBytes = computed(() => byteLength(output.value))
@@ -64,7 +69,8 @@ const hasOutput = computed(() => output.value.length > 0)
 watch(input, (value) => {
   if (output.value && value !== formattedFrom.value) {
     output.value = ''
-    if (status.value.kind === 'success') status.value = { kind: 'idle' }
+    activeAction.value = null
+    dismissStatus()
   }
 
   window.clearTimeout(draftTimer)
@@ -88,7 +94,8 @@ watch(input, (value) => {
 watch([indent, sortKeys], () => {
   if (output.value) {
     output.value = ''
-    if (status.value.kind === 'success') status.value = { kind: 'idle' }
+    activeAction.value = null
+    dismissStatus()
   }
 
   try {
@@ -104,6 +111,7 @@ watch([indent, sortKeys], () => {
 onBeforeUnmount(() => {
   window.clearTimeout(copyTimer)
   window.clearTimeout(draftTimer)
+  window.clearTimeout(statusTimer)
 })
 
 function readDraft(): string {
@@ -129,11 +137,29 @@ function readOptions(): { indent: number; sortKeys: boolean } {
   }
 }
 
+function clearStatusTimer() {
+  if (statusTimer !== undefined) {
+    window.clearTimeout(statusTimer)
+    statusTimer = undefined
+  }
+}
+
+function dismissStatus() {
+  clearStatusTimer()
+  status.value = { kind: 'idle' }
+}
+
 function setSuccess(title: string, detail: string) {
+  clearStatusTimer()
   status.value = { kind: 'success', title, detail }
+  statusTimer = window.setTimeout(() => {
+    statusTimer = undefined
+    if (status.value.kind === 'success') status.value = { kind: 'idle' }
+  }, 5000)
 }
 
 function setFailure(failure: JsonFailure) {
+  clearStatusTimer()
   const location: string[] = []
   if (failure.line !== undefined && failure.column !== undefined) {
     location.push(`第 ${failure.line} 行第 ${failure.column} 列`)
@@ -146,6 +172,7 @@ function setFailure(failure: JsonFailure) {
 }
 
 function handleFormat() {
+  activeAction.value = 'format'
   const result = formatJson(input.value, indent.value, sortKeys.value)
   if (!result.ok) {
     setFailure(result)
@@ -160,6 +187,7 @@ function handleFormat() {
 }
 
 function handleMinify() {
+  activeAction.value = 'minify'
   const result = minifyJson(input.value)
   if (!result.ok) {
     setFailure(result)
@@ -171,6 +199,7 @@ function handleMinify() {
 }
 
 function handleValidate() {
+  activeAction.value = 'validate'
   const result = parseJson(input.value)
   if (!result.ok) {
     setFailure(result)
@@ -183,7 +212,8 @@ function handleClear() {
   input.value = ''
   output.value = ''
   formattedFrom.value = ''
-  status.value = { kind: 'idle' }
+  activeAction.value = null
+  dismissStatus()
   try {
     localStorage.removeItem(DRAFT_KEY)
   } catch {
@@ -201,6 +231,7 @@ async function handleCopy() {
 
   const ok = await copyText(output.value)
   if (!ok) {
+    clearStatusTimer()
     status.value = {
       kind: 'error',
       title: '复制失败',
@@ -308,15 +339,33 @@ function onKeydown(event: KeyboardEvent) {
       </div>
 
       <div class="tool-actions">
-        <button class="btn btn-primary" type="button" @click="handleFormat">
+        <button
+          class="btn"
+          type="button"
+          :class="{ 'btn-primary': activeAction === 'format' }"
+          :aria-pressed="activeAction === 'format'"
+          @click="handleFormat"
+        >
           <Wand2 :size="17" />
           格式化
         </button>
-        <button class="btn" type="button" @click="handleMinify">
+        <button
+          class="btn"
+          type="button"
+          :class="{ 'btn-primary': activeAction === 'minify' }"
+          :aria-pressed="activeAction === 'minify'"
+          @click="handleMinify"
+        >
           <Minimize2 :size="17" />
           压缩
         </button>
-        <button class="btn" type="button" @click="handleValidate">
+        <button
+          class="btn"
+          type="button"
+          :class="{ 'btn-primary': activeAction === 'validate' }"
+          :aria-pressed="activeAction === 'validate'"
+          @click="handleValidate"
+        >
           <CheckCircle2 :size="17" />
           校验
         </button>
@@ -448,27 +497,46 @@ function onKeydown(event: KeyboardEvent) {
       </div>
     </div>
 
-    <div class="status" :class="`status-${status.kind}`" role="status" aria-live="polite">
-      <template v-if="status.kind === 'idle'">
-        <span class="status-dot" />
-        <span>就绪：所有处理都在本机完成</span>
-      </template>
+    <div class="status-layer">
+      <div
+        v-if="status.kind !== 'idle'"
+        class="status-backdrop"
+        aria-hidden="true"
+        @click="dismissStatus"
+      />
 
-      <template v-else-if="status.kind === 'success'">
-        <CheckCircle2 :size="18" class="status-icon" />
-        <div class="status-text">
-          <strong>{{ status.title }}</strong>
-          <span>{{ status.detail }}</span>
-        </div>
-      </template>
+      <div class="status" :class="`status-${status.kind}`" role="status" aria-live="polite">
+        <template v-if="status.kind === 'idle'">
+          <span class="status-dot" />
+          <span>就绪：所有处理都在本机完成</span>
+        </template>
 
-      <template v-else>
-        <AlertCircle :size="18" class="status-icon" />
-        <div class="status-text">
-          <strong>{{ status.title }}</strong>
-          <span v-if="status.detail">{{ status.detail }}</span>
-        </div>
-      </template>
+        <template v-else-if="status.kind === 'success'">
+          <CheckCircle2 :size="18" class="status-icon" />
+          <div class="status-text">
+            <strong>{{ status.title }}</strong>
+            <span>{{ status.detail }}</span>
+          </div>
+        </template>
+
+        <template v-else>
+          <AlertCircle :size="18" class="status-icon" />
+          <div class="status-text">
+            <strong>{{ status.title }}</strong>
+            <span v-if="status.detail">{{ status.detail }}</span>
+          </div>
+        </template>
+
+        <button
+          v-if="status.kind !== 'idle'"
+          class="status-close"
+          type="button"
+          aria-label="关闭提示"
+          @click="dismissStatus"
+        >
+          <X :size="16" />
+        </button>
+      </div>
     </div>
   </section>
 </template>

@@ -69,10 +69,14 @@ try {
   const input = page.getByLabel('JSON 输入')
   const output = page.getByLabel('JSON 输出')
   const status = page.getByRole('status')
+  const formatButton = page.getByRole('button', { name: '格式化', exact: true })
+  const minifyButton = page.getByRole('button', { name: '压缩', exact: true })
+  const validateButton = page.getByRole('button', { name: '校验', exact: true })
+  const sampleButton = page.getByRole('button', { name: '示例', exact: true })
 
   await input.fill('{"b":2,"a":{"d":4,"c":3}}')
   await page.getByRole('checkbox', { name: '按键名排序' }).check()
-  await page.getByRole('button', { name: '格式化', exact: true }).click()
+  await formatButton.click()
 
   await output.waitFor()
   const formatted = await output.textContent()
@@ -81,21 +85,34 @@ try {
     `格式化/排序结果不正确：${textOf(formatted)}`
   )
   assert((await status.textContent()).includes('格式化完成'), '状态条没有显示格式化完成')
-  console.log('✓ 格式化 + 按键名排序')
+  assert((await formatButton.getAttribute('aria-pressed')) === 'true', '格式化按钮没有高亮')
+  assert((await minifyButton.getAttribute('aria-pressed')) === 'false', '压缩按钮不应高亮')
+  console.log('✓ 格式化 + 按键名排序，格式化按钮高亮')
 
-  await page.getByRole('button', { name: '压缩', exact: true }).click()
+  await minifyButton.click()
   const minified = await output.textContent()
   assert(minified === '{"b":2,"a":{"d":4,"c":3}}', `压缩结果不正确：${textOf(minified)}`)
-  console.log('✓ 压缩')
+  assert((await minifyButton.getAttribute('aria-pressed')) === 'true', '压缩按钮没有高亮')
+  assert((await formatButton.getAttribute('aria-pressed')) === 'false', '格式化按钮不应再高亮')
+  console.log('✓ 压缩，高亮切到压缩')
 
   await input.fill('{\n  "a": 1,\n  "b": }\n')
-  await page.getByRole('button', { name: '校验', exact: true }).click()
+  await validateButton.click()
   const errorStatus = await status.textContent()
   assert(errorStatus.includes('第 3 行第 8 列'), `错误定位不正确：${textOf(errorStatus)}`)
+  assert((await validateButton.getAttribute('aria-pressed')) === 'true', '校验按钮没有高亮')
+  assert((await minifyButton.getAttribute('aria-pressed')) === 'false', '压缩按钮不应再高亮')
   await output.waitFor({ state: 'detached' })
-  console.log('✓ 错误定位 3:8，且旧输出已清空')
+  console.log('✓ 错误定位 3:8，旧输出已清空，高亮切到校验')
 
-  await page.getByRole('button', { name: '示例', exact: true }).click()
+  await page.getByRole('button', { name: '关闭提示' }).click()
+  assert(
+    (await status.getAttribute('class'))?.includes('status-idle'),
+    '关闭提示后状态条没有回到就绪'
+  )
+  console.log('✓ 提示可以关闭')
+
+  await sampleButton.click()
   await output.waitFor()
   const sample = await output.textContent()
   assert(sample.includes('"features"'), '示例内容没有出现在输出区')
@@ -118,7 +135,7 @@ try {
   assert(['light', 'dark'].includes(dataTheme), `data-theme 异常：${textOf(dataTheme)}`)
   console.log(`✓ 主题切换（${beforeTheme} → ${afterTheme}，实际 ${dataTheme}）`)
 
-  await page.getByRole('button', { name: '格式化', exact: true }).click()
+  await formatButton.click()
   await page.getByLabel('JSON 输出').waitFor()
   console.log('✓ 刷新后可重新格式化')
 
@@ -143,6 +160,58 @@ try {
 
   await page.setViewportSize({ width: 390, height: 844 })
   await page.waitForTimeout(300)
+
+  await input.fill('{ "a": }')
+  await validateButton.click()
+  await page.waitForTimeout(200)
+  const popup = await page.evaluate(() => {
+    const layer = document.querySelector('.status-layer')
+    const card = document.querySelector('.status')
+    const backdrop = document.querySelector('.status-backdrop')
+    if (!layer || !card) return null
+    const cardRect = card.getBoundingClientRect()
+    const backdropRect = backdrop?.getBoundingClientRect() ?? null
+    return {
+      layerPosition: getComputedStyle(layer).position,
+      cardDisplay: getComputedStyle(card).display,
+      cardTop: cardRect.top,
+      cardBottom: cardRect.bottom,
+      cardCenter: (cardRect.top + cardRect.bottom) / 2,
+      hasBackdrop: Boolean(backdrop),
+      backdropTop: backdropRect?.top ?? -1,
+      backdropBottom: backdropRect?.bottom ?? -1,
+      viewport: window.innerHeight
+    }
+  })
+  assert(popup?.layerPosition === 'fixed', `手机端提示不是固定弹窗：${textOf(popup)}`)
+  assert(popup?.hasBackdrop, '手机端提示缺少遮罩')
+  assert(popup?.cardDisplay !== 'none', '手机端提示没有显示')
+  assert(
+    popup !== null && popup.cardTop >= 0 && popup.cardBottom <= popup.viewport,
+    '手机端提示超出视口'
+  )
+  assert(
+    popup !== null && Math.abs(popup.cardCenter - popup.viewport / 2) < popup.viewport * 0.12,
+    '手机端提示没有显示在视口中央'
+  )
+  assert(
+    popup !== null && popup.backdropTop <= 0 && popup.backdropBottom >= popup.viewport - 1,
+    '遮罩没有铺满视口'
+  )
+  console.log('✓ 手机端提示为居中弹窗，带遮罩且位于视口内')
+
+  await page.screenshot({ path: `${SHOT_DIR}/smoke-mobile.png` })
+  console.log(`  手机截图：${SHOT_DIR}/smoke-mobile.png`)
+
+  await page.locator('.status-backdrop').click({ position: { x: 8, y: 8 } })
+  await page.waitForTimeout(100)
+  const dismissed = await page.evaluate(() => ({
+    idle: document.querySelector('.status')?.className.includes('status-idle') ?? false,
+    backdrop: Boolean(document.querySelector('.status-backdrop'))
+  }))
+  assert(dismissed.idle && !dismissed.backdrop, '点击遮罩后手机端弹窗没有关闭')
+  console.log('✓ 点击遮罩可关闭手机端弹窗')
+
   const layout = await page.evaluate(() => {
     const editors = document.querySelector('.editors')
     return {
@@ -154,9 +223,6 @@ try {
   assert(layout.columns === 1, `手机宽度下编辑区不是单列：${layout.columns} 列`)
   assert(layout.scrollWidth <= layout.innerWidth + 1, '手机宽度出现横向滚动')
   console.log('✓ 手机宽度单列布局，无横向溢出')
-
-  await page.screenshot({ path: `${SHOT_DIR}/smoke-mobile.png`, fullPage: true })
-  console.log(`  手机截图：${SHOT_DIR}/smoke-mobile.png`)
 
   assert(consoleErrors.length === 0, `浏览器控制台报错：\n${consoleErrors.join('\n')}`)
   console.log('✓ 无控制台报错')

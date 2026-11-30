@@ -144,6 +144,13 @@ JSON 处理流程：
 - 格式化/压缩后记录 `formattedFrom`；输入或选项再变化会清空旧输出，避免复制到过期结果。
 - 所有 localStorage 读写都包 `try/catch`，隐私模式/存储满时不能崩。
 
+### 动作按钮与状态提示
+
+- 顶部三个动作按钮用 `activeAction` 记录最后执行的 `format | minify | validate`，只给当前动作加 `btn-primary` 和 `aria-pressed`。
+- 输入或缩进/排序变化导致旧输出失效时，`activeAction` 一起清空，避免高亮和结果不一致。
+- 状态提示：桌面端保持内联；`820px` 以下改为带遮罩的居中弹窗（`.status-layer` 固定全屏、`.status-backdrop` 点击关闭、避开 safe-area），空闲状态隐藏。
+- 成功提示 5 秒后自动消失；错误提示保留，弹窗和桌面状态条都带「关闭提示」按钮（`dismissStatus`）。新提示会清掉旧定时器，卸载时也清理。
+
 ### PWA
 
 - `public/manifest.webmanifest`：`display: standalone`、`id: "/"`、192/512/maskable 图标。
@@ -166,11 +173,12 @@ JSON 处理流程：
 - 编辑区固定高度（桌面 360px / 移动 260px，最大 60-70vh）+ 内部滚动，避免大 JSON 把页面撑长。
 - 移动端 textarea 字号 16px，避免 iOS 聚焦自动放大。
 - 深色模式通过 `prefers-color-scheme` + 手动切换，`color-scheme` 同步设置。
+- 手机端状态提示是带遮罩的居中弹窗，点击遮罩或关闭按钮都能收起；成功自动消失，错误保留。
 - 动效遵循 `prefers-reduced-motion`。
 
 ### 可访问性
 
-- 主题按钮有 `aria-label`，缩进按钮有 `aria-pressed`，状态条 `role="status"` + `aria-live="polite"`。
+- 主题按钮有 `aria-label`，缩进按钮和三个动作按钮有 `aria-pressed`，状态条 `role="status"` + `aria-live="polite"`，关闭提示按钮有 `aria-label`。
 - 保持 42px 左右的触控目标；不要用 `div` 冒充按钮。
 - 用户输入只通过 `{{ }}` 渲染，**禁止 `v-html`**。
 
@@ -191,7 +199,7 @@ JSON 处理流程：
 - 提交前顺序：`pnpm format` → `pnpm lint` → `pnpm test` → `pnpm build`；只检查不写入用 `pnpm format:check`。
 - `scripts/smoke.mjs`：
   - 自动检测 `127.0.0.1:4173`，没服务就自己起 `vite preview`，退出时关掉。
-  - 检查页面加载、格式化+排序、压缩、错误定位 3:8、旧输出清空、示例、草稿恢复、主题切换、Service Worker 激活、手机单列无横向溢出、控制台无报错。
+  - 检查页面加载、格式化+排序、压缩、错误定位 3:8、旧输出清空、动作按钮高亮互斥、提示可关闭、手机端提示为居中弹窗且遮罩可关闭、示例、草稿恢复、主题切换、Service Worker 激活、手机单列无横向溢出、控制台无报错。
   - 截图写到 `/tmp/opencode/smoke-desktop.png` 和 `smoke-mobile.png`，**不要提交**。
   - 改 UI 后必须跑 `pnpm build && pnpm smoke`，光看类型检查不够。
 - Playwright 浏览器不在仓库里：新环境要 `pnpm exec playwright install chromium`；缺系统库用 `pnpm exec playwright install-deps chromium`。装完缓存在 `/root/.oc-opencode2/cache/ms-playwright`（OpenCode 环境），删缓存后需重装。
