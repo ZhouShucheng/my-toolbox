@@ -310,19 +310,39 @@ function confirmBatchDelete() {
 }
 
 const sortLabels: Record<BookmarkSortMode, string> = {
-  newest: '最新优先',
-  oldest: '最旧优先',
-  title: '名称顺序'
+  newest: '按最新排序',
+  oldest: '按最旧排序',
+  title: '按名称排序'
 }
 
-function handleSortChange(event: Event) {
-  const select = event.target as HTMLSelectElement
-  const mode = select.value as BookmarkSortMode
-  select.value = ''
-  if (!(mode in sortLabels)) return
+const sortMenuOpen = ref(false)
+const sortControlRef = ref<HTMLElement | null>(null)
+const sortLabel = ref('排序方式')
 
+function toggleSortMenu() {
+  sortMenuOpen.value = !sortMenuOpen.value
+}
+
+function closeSortMenu() {
+  sortMenuOpen.value = false
+}
+
+function applySort(mode: BookmarkSortMode) {
+  sortLabel.value = sortLabels[mode]
   store.sortFolder(currentFolderId.value, mode)
+  closeSortMenu()
   reportSaved(`已按「${sortLabels[mode]}」排序当前文件夹`)
+}
+
+function handleSortOutside(event: PointerEvent) {
+  if (!sortMenuOpen.value) return
+  const target = event.target as Node | null
+  if (target && sortControlRef.value?.contains(target)) return
+  closeSortMenu()
+}
+
+function handleSortKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape') closeSortMenu()
 }
 
 function clearPressTimer() {
@@ -721,6 +741,8 @@ onMounted(() => {
   window.addEventListener('pointerup', handleWindowPointerUp)
   window.addEventListener('pointercancel', cancelDrag)
   window.addEventListener('touchmove', handleWindowTouchMove, { passive: false, capture: true })
+  document.addEventListener('pointerdown', handleSortOutside)
+  document.addEventListener('keydown', handleSortKeydown)
 })
 
 onBeforeUnmount(() => {
@@ -731,6 +753,8 @@ onBeforeUnmount(() => {
   window.removeEventListener('pointerup', handleWindowPointerUp)
   window.removeEventListener('pointercancel', cancelDrag)
   window.removeEventListener('touchmove', handleWindowTouchMove, { capture: true })
+  document.removeEventListener('pointerdown', handleSortOutside)
+  document.removeEventListener('keydown', handleSortKeydown)
   dragging.value = null
 })
 </script>
@@ -785,16 +809,24 @@ onBeforeUnmount(() => {
           添加书签
         </button>
         <div class="sort-group">
-          <label class="sort-control">
-            <ArrowDownUp :size="14" aria-hidden="true" />
-            <select aria-label="排序当前文件夹" @change="handleSortChange">
-              <option value="" selected disabled>排序…</option>
-              <option value="newest">最新优先</option>
-              <option value="oldest">最旧优先</option>
-              <option value="title">名称顺序</option>
-            </select>
-            <ChevronDown :size="14" class="sort-arrow" aria-hidden="true" />
-          </label>
+          <div class="sort-control" ref="sortControlRef">
+            <button
+              class="sort-trigger"
+              type="button"
+              aria-haspopup="menu"
+              :aria-expanded="sortMenuOpen"
+              @click="toggleSortMenu"
+            >
+              <ArrowDownUp :size="14" aria-hidden="true" />
+              <span class="sort-label">{{ sortLabel }}</span>
+              <ChevronDown :size="14" class="sort-arrow" aria-hidden="true" />
+            </button>
+            <div v-if="sortMenuOpen" class="sort-menu" role="menu" aria-label="排序当前文件夹">
+              <button type="button" role="menuitem" @click="applySort('newest')">按最新排序</button>
+              <button type="button" role="menuitem" @click="applySort('oldest')">按最旧排序</button>
+              <button type="button" role="menuitem" @click="applySort('title')">按名称排序</button>
+            </div>
+          </div>
           <button
             class="btn btn-ghost btn-sm"
             type="button"

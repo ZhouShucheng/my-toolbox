@@ -524,22 +524,42 @@ try {
     `文件夹没有置顶：${textOf(bookmarkNames)}`
   )
 
-  const sortSelect = page.locator('.sort-control select')
-  await sortSelect.selectOption('title')
+  const sortBox = await page.locator('.sort-control').boundingBox()
+  const manageBox = await page.getByRole('button', { name: '管理', exact: true }).boundingBox()
+  assert(
+    sortBox &&
+      manageBox &&
+      Math.abs(sortBox.width - manageBox.width) < 1 &&
+      Math.abs(sortBox.y - manageBox.y) < 1,
+    `排序控件和管理按钮没有平分同一行：${JSON.stringify({ sortBox, manageBox })}`
+  )
+  assert((await page.locator('.sort-label').innerText()) === '排序方式', '排序控件默认没有显示文字')
+
+  const sortBy = async (label) => {
+    await page.locator('.sort-trigger').click()
+    await page.getByRole('menuitem', { name: label, exact: true }).click()
+    await page.waitForTimeout(40)
+  }
+
+  await sortBy('按名称排序')
+  assert(
+    (await page.locator('.sort-label').innerText()) === '按名称排序',
+    '排序控件没有显示当前排序方式'
+  )
   bookmarkNames = await page.locator('.bookmark-name').allTextContents()
   assert(
     textOf(bookmarkNames) === textOf(['Alpha', 'Zeta', 'A', 'B', 'C']),
     `名称排序异常：${textOf(bookmarkNames)}`
   )
 
-  await sortSelect.selectOption('newest')
+  await sortBy('按最新排序')
   bookmarkNames = await page.locator('.bookmark-name').allTextContents()
   assert(
     textOf(bookmarkNames) === textOf(['Alpha', 'Zeta', 'C', 'A', 'B']),
     `最新优先排序异常：${textOf(bookmarkNames)}`
   )
 
-  await sortSelect.selectOption('oldest')
+  await sortBy('按最旧排序')
   bookmarkNames = await page.locator('.bookmark-name').allTextContents()
   assert(
     textOf(bookmarkNames) === textOf(['Zeta', 'Alpha', 'B', 'A', 'C']),
