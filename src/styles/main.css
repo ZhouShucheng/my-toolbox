@@ -400,7 +400,9 @@ body {
 
 .code-area {
   width: 100%;
-  min-height: 330px;
+  height: 360px;
+  min-height: 240px;
+  max-height: 70vh;
   margin: 0;
   padding: 14px;
   border: 0;
@@ -562,7 +564,9 @@ textarea.code-area {
   }
 
   .code-area {
-    min-height: 240px;
+    height: 260px;
+    min-height: 220px;
+    max-height: 60vh;
     font-size: 16px;
   }
 }

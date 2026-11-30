@@ -147,6 +147,7 @@ JSON 处理流程：
 - 内容最大宽度 1120px；顶栏内部也限制在 1120px。
 - 断点：`820px` 以下编辑区单列；`560px` 以下按钮铺满、隐藏次要提示。
 - 使用 `env(safe-area-inset-*)` 适配刘海和底部手势区。
+- 编辑区固定高度（桌面 360px / 移动 260px，最大 60-70vh）+ 内部滚动，避免大 JSON 把页面撑长。
 - 移动端 textarea 字号 16px，避免 iOS 聚焦自动放大。
 - 深色模式通过 `prefers-color-scheme` + 手动切换，`color-scheme` 同步设置。
 - 动效遵循 `prefers-reduced-motion`。
@@ -223,3 +224,7 @@ curl -I http://127.0.0.1:4173/icons/icon-192.png
   - 添加 `scripts/test-json.mjs`、`pnpm test`、本文件。
   - 顶栏内容居中、缩进按钮 `aria-pressed`、manifest 增加 `id` / `categories`。
   - 建立本地 git 提交（无远程仓库）。
+- **2026-11-30**：收尾优化。
+  - 输入或缩进/排序选项变化时清空旧输出，避免复制过期结果。
+  - 编辑区固定高度 + 内部滚动，避免大 JSON 撑长页面。
+  - `.gitignore` 补充 `.env` / `*.tsbuildinfo` 规则。
