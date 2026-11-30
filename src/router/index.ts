@@ -1,10 +1,16 @@
 import { createRouter, createWebHashHistory } from 'vue-router'
+import { APP_NAME } from '../site'
 
 const router = createRouter({
   history: createWebHashHistory(),
   routes: [
     {
       path: '/',
+      name: 'home',
+      component: () => import('../views/HomeView.vue')
+    },
+    {
+      path: '/json',
       name: 'json-tool',
       component: () => import('../views/JsonToolView.vue'),
       meta: { title: 'JSON 格式化' }
@@ -18,8 +24,8 @@ const router = createRouter({
 })
 
 router.afterEach((to) => {
-  const title = (to.meta.title as string | undefined) ?? 'JSON 工具箱'
-  document.title = title === 'JSON 工具箱' ? title : `${title} · JSON 工具箱`
+  const title = to.meta.title as string | undefined
+  document.title = title ? `${title} · ${APP_NAME}` : APP_NAME
 })
 
 export default router

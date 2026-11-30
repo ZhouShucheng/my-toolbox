@@ -1,5 +1,5 @@
 /* 轻量 service worker：应用壳预缓存 + 页面网络优先 + 静态资源缓存优先 */
-const CACHE_NAME = 'json-toolbox-v1'
+const CACHE_NAME = 'toolbox-v2'
 
 const APP_SHELL = [
   './',

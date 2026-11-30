@@ -1,11 +1,12 @@
-# JSON 工具箱
+# 工具箱
 
-一个自用的 JSON 格式化 PWA：手机浏览器、电脑浏览器都能用，也可以安装到 Android / iOS 主屏幕，离线可用。所有处理都在本机完成，数据不会上传。
+一个自用的本地小工具 PWA：手机、电脑浏览器都能用，也可以安装到 Android / iOS 主屏幕，离线可用。首页用卡片展示工具，目前包含 JSON 格式化。所有处理都在本机完成，数据不会上传。
 
 > 开发/维护约定与架构说明见 [AGENTS.md](./AGENTS.md)。
 
 ## 功能
 
+- 首页工具卡片，点击进入对应工具
 - JSON 格式化（2 / 4 空格缩进）
 - JSON 压缩
 - JSON 校验，错误显示行号、列号和中文提示
@@ -80,7 +81,7 @@ pnpm build
 pnpm smoke
 ```
 
-`pnpm smoke` 会自动启动 `vite preview`（如果 4173 端口没有服务），用无头 Chromium 检查格式化、压缩、错误定位、草稿恢复、主题切换、Service Worker 和手机单列布局。截图保存在 `/tmp/opencode/`，不会进仓库。
+`pnpm smoke` 会自动启动 `vite preview`（如果 4173 端口没有服务），用无头 Chromium 检查首页卡片和跳转、格式化、压缩、错误定位、草稿恢复、主题切换、Service Worker 和手机布局。截图保存在 `/tmp/opencode/`，不会进仓库。
 
 如果启动时报缺系统库：
 
@@ -149,7 +150,10 @@ my-app/
 │   ├── utils/
 │   │   └── json.ts           # 解析、格式化、压缩、错误定位
 │   ├── views/
-│   │   └── JsonToolView.vue
+│   │   ├── HomeView.vue      # 首页工具卡片
+│   │   └── JsonToolView.vue  # JSON 工具页
+│   ├── site.ts               # 应用名、副标题
+│   ├── tools.ts              # 工具注册表
 │   ├── App.vue
 │   └── main.ts
 ├── index.html
@@ -173,10 +177,11 @@ my-app/
 
 ## 后续加工具
 
-当前是单工具版本，结构保持轻量。以后要加第二个工具时：
+工具注册表已经就绪，首页会根据注册表自动渲染卡片。加一个新工具：
 
-1. 新建 `src/tools/<tool-id>/index.vue`。
-2. 抽一个工具注册表，把路由改成 `/tool/:id` 并按需 `import()`。
-3. 首页做工具网格 + 搜索。
+1. 在 `src/views/` 新建工具页面（Vue 组件）。
+2. 在 `src/tools.ts` 加一条 `{ id, name, summary, to, icon, tags }`。
+3. 在 `src/router/index.ts` 加对应路由，继续用 `() => import(...)` 懒加载。
+4. 在 `src/styles/main.css` 补该工具的样式。
 
 这样首屏体积不会随工具数量增长。

@@ -15,10 +15,10 @@
 
 ## 项目概览
 
-- 一个自用的 **JSON 工具 PWA**：格式化、压缩、校验，纯前端、数据不上传。
+- 一个自用的**本地小工具 PWA**：首页用卡片展示工具，纯前端、数据不上传。
 - 目标：手机 / 电脑浏览器可用，可安装到 Android / iOS 主屏幕，离线可用。
 - 当前只有 **JSON 格式化** 一个工具，功能包括：格式化（2/4 空格、键排序）、压缩、校验（行列定位）、文件导入/拖拽、复制/下载、草稿、主题切换、PWA 离线。
-- 后续加第二个工具时再抽「工具注册表 + 懒加载」，不要提前过度设计。
+- 工具注册表在 `src/tools.ts`，路由在 `src/router/index.ts`；以后加工具补注册表、路由和懒加载页面即可，工具代码不会打进首页主包。
 - 不用后端；数据只存在本机。
 
 ## 技术栈
@@ -83,10 +83,13 @@ my-app/
 ├── src/
 │   ├── App.vue                # 应用壳：顶栏、主题按钮、页脚
 │   ├── main.ts                # 挂载 + 生产环境注册 SW
-│   ├── router/index.ts        # hash 路由
+│   ├── router/index.ts        # hash 路由：首页 + 各工具页
+│   ├── site.ts                # 应用名、副标题常量
 │   ├── stores/settings.ts     # 主题 + localStorage
+│   ├── tools.ts               # 工具注册表（首页卡片数据）
 │   ├── utils/json.ts          # 解析 / 格式化 / 压缩 / 语法校验
-│   ├── views/JsonToolView.vue # 唯一工具页面
+│   ├── views/HomeView.vue     # 首页工具卡片
+│   ├── views/JsonToolView.vue # JSON 工具页
 │   └── styles/main.css        # 设计变量、布局、深色模式、响应式
 ├── vite.config.ts
 ├── eslint.config.js           # ESLint flat config
@@ -105,7 +108,7 @@ index.html
         ├─ createApp + Pinia + Router
         └─ 生产环境注册 /sw.js
            └─ App.vue（壳 + 主题）
-              └─ RouterView → JsonToolView.vue
+              └─ RouterView → HomeView.vue（/）或 JsonToolView.vue（/json）
 ```
 
 JSON 处理流程：
@@ -120,6 +123,15 @@ JSON 处理流程：
 ```
 
 ## 关键实现
+
+### 工具注册表与首页
+
+- `src/tools.ts` 导出 `tools` 数组：`id`、`name`、`summary`、`to`（hash 路径）、`icon`、`tags`。
+- `HomeView.vue` 遍历注册表渲染卡片，卡片本身是 `RouterLink`；末尾有一张不可点击的「更多工具」占位卡。
+- 路由：`/` → 首页，`/json` → JSON 工具，未知路径重定向首页；工具页全部用 `() => import(...)` 懒加载。
+- 新增工具：写 `src/views/<Tool>View.vue`，在 `src/tools.ts` 加一条，在 `src/router/index.ts` 加路由和 `meta.title`。
+- 页面标题由 `router.afterEach` 统一设置：首页为应用名，工具页为「工具名 · 应用名」。
+- 应用名和副标题统一放在 `src/site.ts`，顶栏与路由共用；改名字时同步 `index.html` 和 manifest。
 
 ### JSON 校验器（`src/utils/json.ts`）
 
@@ -160,7 +172,7 @@ JSON 处理流程：
   - 同源静态资源：**缓存优先 + 后台更新**（stale-while-revalidate）。
   - 只处理同源 `GET`。
 - `src/main.ts` 只在 `import.meta.env.PROD` 注册 SW，开发环境不注册。
-- 改动应用壳 URL 或缓存策略时，**必须递增 `CACHE_NAME`**（如 `json-toolbox-v2`）。
+- 改动应用壳 URL 或缓存策略时，**必须递增 `CACHE_NAME`**（当前 `toolbox-v2`）。
 - 以后加后端 API：在 `sw.js` 里排除 `/api/` 等路径，不要缓存接口响应。
 - 当前假设部署在域名根路径 `/`。如果改到子路径：同步改 `index.html` 的 manifest 链接、manifest 的 `start_url`/`scope`、SW 注册的 `BASE_URL`。
 - iOS 限制：必须 Safari「添加到主屏幕」；无后台同步/蓝牙等；存储可能被系统回收。
@@ -168,6 +180,7 @@ JSON 处理流程：
 ### 样式与响应式
 
 - 内容最大宽度 1120px；顶栏内部也限制在 1120px。
+- 首页卡片用 `repeat(auto-fill, minmax(260px, 1fr))`，窄屏自然变成单列。
 - 断点：`820px` 以下编辑区单列；`560px` 以下按钮铺满、隐藏次要提示。
 - 使用 `env(safe-area-inset-*)` 适配刘海和底部手势区。
 - 编辑区固定高度（桌面 360px / 移动 260px，最大 60-70vh）+ 内部滚动，避免大 JSON 把页面撑长。
@@ -179,6 +192,7 @@ JSON 处理流程：
 ### 可访问性
 
 - 主题按钮有 `aria-label`，缩进按钮和三个动作按钮有 `aria-pressed`，状态条 `role="status"` + `aria-live="polite"`，关闭提示按钮有 `aria-label`。
+- 首页工具卡片是真实 `RouterLink`，可键盘聚焦；工具页有「全部工具」返回链接。
 - 保持 42px 左右的触控目标；不要用 `div` 冒充按钮。
 - 用户输入只通过 `{{ }}` 渲染，**禁止 `v-html`**。
 
@@ -199,8 +213,8 @@ JSON 处理流程：
 - 提交前顺序：`pnpm format` → `pnpm lint` → `pnpm test` → `pnpm build`；只检查不写入用 `pnpm format:check`。
 - `scripts/smoke.mjs`：
   - 自动检测 `127.0.0.1:4173`，没服务就自己起 `vite preview`，退出时关掉。
-  - 检查页面加载、格式化+排序、压缩、错误定位 3:8、旧输出清空、动作按钮高亮互斥、提示可关闭、手机端提示为居中弹窗且遮罩可关闭、示例、草稿恢复、主题切换、Service Worker 激活、手机单列无横向溢出、控制台无报错。
-  - 截图写到 `/tmp/opencode/smoke-desktop.png` 和 `smoke-mobile.png`，**不要提交**。
+  - 检查首页卡片与跳转、格式化+排序、压缩、错误定位 3:8、旧输出清空、动作按钮高亮互斥、提示可关闭、手机端提示为居中弹窗且遮罩可关闭、示例、草稿恢复、主题切换、Service Worker 激活、手机单列无横向溢出、控制台无报错。
+  - 截图写到 `/tmp/opencode/smoke-home.png`、`smoke-home-mobile.png`、`smoke-desktop.png`、`smoke-mobile.png`，**不要提交**。
   - 改 UI 后必须跑 `pnpm build && pnpm smoke`，光看类型检查不够。
 - Playwright 浏览器不在仓库里：新环境要 `pnpm exec playwright install chromium`；缺系统库用 `pnpm exec playwright install-deps chromium`。装完缓存在 `/root/.oc-opencode2/cache/ms-playwright`（OpenCode 环境），删缓存后需重装。
 - 这台机器内存有限：只跑一个 Chromium 实例，脚本结束会关闭 browser。
@@ -249,7 +263,7 @@ curl -I http://127.0.0.1:4173/icons/icon-192.png
 - SW 缓存版本靠手动递增；旧 hash 资源会留在缓存里，暂未做容量清理。
 - 暂无 CI；本地靠 `pnpm lint` / `pnpm format:check` / `pnpm test` / `pnpm build` / `pnpm smoke`。
 - UI 测试用 Playwright Chromium；浏览器二进制不进仓库，换环境要重装；暂无视觉回归。
-- 只有一个工具，尚未抽工具注册表；加第二个工具时再做。
+- 目前只有 JSON 一个工具；注册表已就绪，加工具只需补 `src/tools.ts`、路由和懒加载视图。
 - manifest 没有 screenshots，安装弹窗较基础。
 - 数据只在本机，导出仅支持下载当前结果，没有完整备份/恢复。
 - iOS 状态栏样式固定为 `default`，深色模式下由系统决定。

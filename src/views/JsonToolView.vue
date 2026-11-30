@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import {
   AlertCircle,
+  ArrowLeft,
   Check,
   CheckCircle2,
   Copy,
@@ -334,6 +335,10 @@ function onKeydown(event: KeyboardEvent) {
   <section class="tool">
     <div class="tool-head">
       <div class="tool-title">
+        <RouterLink class="back-link" to="/">
+          <ArrowLeft :size="14" aria-hidden="true" />
+          全部工具
+        </RouterLink>
         <h1>JSON 格式化</h1>
         <p>粘贴 JSON，一键格式化、压缩或校验。支持键排序与文件导入。</p>
       </div>

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { RouterView } from 'vue-router'
+import { RouterLink, RouterView } from 'vue-router'
 import { Braces, Monitor, Moon, ShieldCheck, Sun } from 'lucide-vue-next'
+import { APP_NAME, APP_TAGLINE } from './site'
 import { useSettingsStore } from './stores/settings'
 
 const settings = useSettingsStore()
@@ -21,15 +22,15 @@ const themeLabel = computed(() => {
   <div class="app">
     <header class="app-header">
       <div class="app-header-inner">
-        <div class="brand">
+        <RouterLink class="brand" to="/">
           <span class="brand-mark" aria-hidden="true">
             <Braces :size="21" :stroke-width="2.2" />
           </span>
-          <div class="brand-text">
-            <strong>JSON 工具箱</strong>
-            <span>格式化 · 压缩 · 校验</span>
-          </div>
-        </div>
+          <span class="brand-text">
+            <strong>{{ APP_NAME }}</strong>
+            <span>{{ APP_TAGLINE }}</span>
+          </span>
+        </RouterLink>
 
         <button
           class="icon-btn"

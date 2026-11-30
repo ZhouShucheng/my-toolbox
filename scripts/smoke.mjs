@@ -62,9 +62,26 @@ page.on('pageerror', (error) => consoleErrors.push(error.message))
 
 try {
   await page.goto(BASE_URL, { waitUntil: 'load' })
-  await page.getByRole('heading', { name: 'JSON 格式化' }).waitFor()
-  assert((await page.title()).includes('JSON'), `页面标题异常：${await page.title()}`)
-  console.log('✓ 页面加载，标题与主标题正常')
+  await page.getByRole('heading', { name: '常用小工具，打开即用' }).waitFor()
+  assert((await page.title()) === '工具箱', `首页标题异常：${await page.title()}`)
+  const jsonCard = page.getByRole('link', { name: /JSON 格式化/ })
+  assert((await jsonCard.count()) === 1, '首页没有 JSON 工具卡片')
+  assert(
+    (await jsonCard.getAttribute('href')) === '#/json',
+    `工具卡片链接异常：${await jsonCard.getAttribute('href')}`
+  )
+  await page.screenshot({ path: `${SHOT_DIR}/smoke-home.png`, fullPage: true })
+  console.log('✓ 首页加载，工具卡片正常')
+  console.log(`  首页截图：${SHOT_DIR}/smoke-home.png`)
+
+  await jsonCard.click()
+  await page.getByRole('heading', { level: 1, name: 'JSON 格式化' }).waitFor()
+  assert((await page.title()).includes('JSON 格式化'), `工具页标题异常：${await page.title()}`)
+  assert(
+    (await page.getByRole('link', { name: '全部工具' }).count()) === 1,
+    '工具页缺少返回首页链接'
+  )
+  console.log('✓ 进入 JSON 工具页')
 
   const input = page.getByLabel('JSON 输入')
   const output = page.getByLabel('JSON 输出')
@@ -223,6 +240,17 @@ try {
   assert(layout.columns === 1, `手机宽度下编辑区不是单列：${layout.columns} 列`)
   assert(layout.scrollWidth <= layout.innerWidth + 1, '手机宽度出现横向滚动')
   console.log('✓ 手机宽度单列布局，无横向溢出')
+
+  await page.locator('.brand').click()
+  await page.getByRole('heading', { level: 1, name: '常用小工具，打开即用' }).waitFor()
+  const homeLayout = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    innerWidth: window.innerWidth
+  }))
+  assert(homeLayout.scrollWidth <= homeLayout.innerWidth + 1, '手机首页出现横向滚动')
+  await page.screenshot({ path: `${SHOT_DIR}/smoke-home-mobile.png` })
+  console.log('✓ 手机首页卡片无横向溢出')
+  console.log(`  手机首页截图：${SHOT_DIR}/smoke-home-mobile.png`)
 
   assert(consoleErrors.length === 0, `浏览器控制台报错：\n${consoleErrors.join('\n')}`)
   console.log('✓ 无控制台报错')
