@@ -22,6 +22,8 @@
 - Pinia
 - 手写 Service Worker + Web App Manifest（无额外依赖）
 - lucide-vue-next 图标
+- ESLint 10（flat config）+ Prettier 3
+- Playwright（Chromium）做 UI 冒烟测试
 
 ## 本地开发
 
@@ -50,6 +52,40 @@ pnpm preview
 ```
 
 产物在 `dist/`。
+
+## 代码检查与格式化
+
+```bash
+pnpm lint          # ESLint
+pnpm lint:fix      # ESLint 自动修复
+pnpm format        # Prettier 写入
+pnpm format:check  # 只检查，不改文件
+```
+
+配置在 `eslint.config.js` 和 `.prettierrc.json`。
+
+## UI 冒烟测试（可选）
+
+先安装一次 Chromium（约 320 MB，含 headless shell）：
+
+```bash
+pnpm exec playwright install chromium
+```
+
+然后：
+
+```bash
+pnpm build
+pnpm smoke
+```
+
+`pnpm smoke` 会自动启动 `vite preview`（如果 4173 端口没有服务），用无头 Chromium 检查格式化、压缩、错误定位、草稿恢复、主题切换、Service Worker 和手机单列布局。截图保存在 `/tmp/opencode/`，不会进仓库。
+
+如果启动时报缺系统库：
+
+```bash
+pnpm exec playwright install-deps chromium
+```
 
 ## 重新生成图标
 
@@ -103,10 +139,9 @@ my-app/
 │   └── icons/                # PWA 图标
 ├── scripts/
 │   ├── generate-icons.mjs    # 图标生成脚本
-│   └── test-json.mjs         # JSON 工具函数测试
+│   ├── test-json.mjs         # JSON 工具函数测试
+│   └── smoke.mjs             # Playwright UI 冒烟测试
 ├── src/
-│   ├── components/           # 预留：通用组件
-│   ├── layouts/              # 预留：布局
 │   ├── router/
 │   ├── stores/
 │   ├── styles/
@@ -118,6 +153,8 @@ my-app/
 │   └── main.ts
 ├── index.html
 ├── vite.config.ts
+├── eslint.config.js
+├── .prettierrc.json
 ├── AGENTS.md
 └── package.json
 ```

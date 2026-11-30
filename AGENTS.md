@@ -19,17 +19,20 @@
 
 ## 技术栈
 
-| 用途 | 选择 |
-|---|---|
-| 框架 | Vue 3 + TypeScript（`<script setup>`） |
-| 构建 | Vite 6 |
-| 路由 | Vue Router 4，**hash 模式** |
-| 状态 | Pinia 3（仅主题） |
-| 图标 | `lucide-vue-next` 0.468（已标记废弃，后续可迁 `@lucide/vue`） |
-| PWA | 手写 `public/sw.js` + `public/manifest.webmanifest` |
-| 样式 | 原生 CSS + CSS 变量，无 UI 库 |
-| 包管理 | pnpm 10.18.3 |
-| Node | >= 22.18（测试脚本直接用 Node 原生 TS 支持） |
+| 用途     | 选择                                                                |
+| -------- | ------------------------------------------------------------------- |
+| 框架     | Vue 3 + TypeScript（`<script setup>`）                              |
+| 构建     | Vite 6                                                              |
+| 路由     | Vue Router 4，**hash 模式**                                         |
+| 状态     | Pinia 3（仅主题）                                                   |
+| 图标     | `lucide-vue-next` 0.468（已标记废弃，后续可迁 `@lucide/vue`）       |
+| PWA      | 手写 `public/sw.js` + `public/manifest.webmanifest`                 |
+| 样式     | 原生 CSS + CSS 变量，无 UI 库                                       |
+| 包管理   | pnpm 10.18.3                                                        |
+| Node     | >= 22.18（测试脚本直接用 Node 原生 TS 支持）                        |
+| 代码检查 | ESLint 10（flat config）+ `typescript-eslint` + `eslint-plugin-vue` |
+| 格式化   | Prettier 3（无分号、单引号、100 列）                                |
+| UI 测试  | Playwright 1.65（Chromium，按需安装）                               |
 
 `lucide-vue-next` 在 `package.json` 里用 tarball URL 锁版本，是因为本机网络对 registry 元数据请求不稳定；不要随意改回 `^0.468.0` 后不验证安装。
 
@@ -39,6 +42,11 @@
 pnpm install        # 安装依赖
 pnpm dev            # 开发服务器
 pnpm test           # JSON 工具函数测试（Node 原生跑 TS）
+pnpm lint           # ESLint 检查
+pnpm lint:fix       # ESLint 自动修复
+pnpm format         # Prettier 写入
+pnpm format:check   # Prettier 只检查，不改文件
+pnpm smoke          # Playwright UI 冒烟测试（需先 pnpm build）
 pnpm build          # vue-tsc 类型检查 + Vite 构建
 pnpm preview        # 预览 dist
 pnpm icons          # 重新生成 PWA 图标
@@ -66,7 +74,8 @@ my-app/
 │   └── icons/                 # 192 / 512 / maskable 图标
 ├── scripts/
 │   ├── generate-icons.mjs     # 纯 Node 生成 PNG 图标
-│   └── test-json.mjs          # JSON 工具函数测试
+│   ├── test-json.mjs          # JSON 工具函数测试
+│   └── smoke.mjs              # Playwright UI 冒烟测试
 ├── src/
 │   ├── App.vue                # 应用壳：顶栏、主题按钮、页脚
 │   ├── main.ts                # 挂载 + 生产环境注册 SW
@@ -76,6 +85,9 @@ my-app/
 │   ├── views/JsonToolView.vue # 唯一工具页面
 │   └── styles/main.css        # 设计变量、布局、深色模式、响应式
 ├── vite.config.ts
+├── eslint.config.js           # ESLint flat config
+├── .prettierrc.json           # Prettier 选项
+├── .prettierignore
 ├── tsconfig.json
 └── package.json
 ```
@@ -168,11 +180,24 @@ JSON 处理流程：
 - 新增依赖前先确认必要性；自用项目优先零依赖/轻依赖。
 - 错误提示要可操作：能定位就给行/列，不能定位就说清楚下一步。
 
+## 代码检查与 UI 测试
+
+- `eslint.config.js` 用 flat config：忽略 `dist` / `node_modules`；启用 `js.configs.recommended`、`typescript-eslint` recommended、`eslint-plugin-vue` flat/essential，最后用 `eslint-config-prettier` 关掉与格式冲突的规则。
+- `scripts/smoke.mjs` 里 `page.evaluate` 的回调在浏览器上下文执行，所以该文件在 ESLint 里同时给了 Node 和浏览器全局变量。
+- 提交前顺序：`pnpm format` → `pnpm lint` → `pnpm test` → `pnpm build`；只检查不写入用 `pnpm format:check`。
+- `scripts/smoke.mjs`：
+  - 自动检测 `127.0.0.1:4173`，没服务就自己起 `vite preview`，退出时关掉。
+  - 检查页面加载、格式化+排序、压缩、错误定位 3:8、旧输出清空、示例、草稿恢复、主题切换、Service Worker 激活、手机单列无横向溢出、控制台无报错。
+  - 截图写到 `/tmp/opencode/smoke-desktop.png` 和 `smoke-mobile.png`，**不要提交**。
+  - 改 UI 后必须跑 `pnpm build && pnpm smoke`，光看类型检查不够。
+- Playwright 浏览器不在仓库里：新环境要 `pnpm exec playwright install chromium`；缺系统库用 `pnpm exec playwright install-deps chromium`。装完缓存在 `/root/.oc-opencode2/cache/ms-playwright`（OpenCode 环境），删缓存后需重装。
+- 这台机器内存有限：只跑一个 Chromium 实例，脚本结束会关闭 browser。
+
 ## 本机环境注意（OpenCode Mobile）
 
-- 运行在 Android 手机上的 Ubuntu，无显示器、无 Chromium。
+- 运行在 Android 手机上的 Ubuntu，无显示器；已装 Playwright 的 headless Chromium，可做 UI 自动化验证。
 - Node 的 DNS 会同时返回 IPv6；本机 IPv6 不通，表现为 npm/pnpm 请求超时。安装依赖时用上面的 `NODE_OPTIONS` + 单连接。
-- 没有无头浏览器，UI 交互无法自动化点测；以类型检查、构建、函数测试、`curl` 静态资源验证为主。改动 UI 后要说清楚哪些没在浏览器里验证。
+- UI 用 `pnpm smoke` 真实验证（截图可读）；内存/CPU 有限，只跑一个浏览器实例，不要并行多开。
 - 不要在手机上跑 Gradle / Android SDK / 大型构建；这个项目只做 Web/PWA。
 - 本地服务器只绑定 `127.0.0.1`。
 
@@ -181,9 +206,13 @@ JSON 处理流程：
 每次改完至少执行：
 
 ```bash
+pnpm format:check
+pnpm lint
 pnpm test
 pnpm build
 ```
+
+改动 UI 后还要跑 `pnpm smoke`（会自动起预览、用真实 Chromium 检查交互并截图）。
 
 涉及 PWA / 部署时再执行：
 
@@ -195,21 +224,19 @@ curl -I http://127.0.0.1:4173/sw.js
 curl -I http://127.0.0.1:4173/icons/icon-192.png
 ```
 
-手动验证项（有浏览器时）：
+自动化覆盖不到的手工验证项：
 
-- 格式化 / 压缩 / 校验 / 错误行列号
-- 复制、下载、导入、拖拽
-- 刷新后草稿还在；输入变化后旧输出被清空
-- 主题三态切换；刷新不闪
-- 手机宽度单列布局；桌面双列
+- 复制、下载、导入、拖拽（`pnpm smoke` 未覆盖）
+- 主题三态循环；刷新不闪（smoke 只测了切换）
 - 安装到主屏幕；断网后重新打开仍可用
+- 深色模式对比度、iOS 真机字体与安全区
 
 ## 已知限制 / 待办
 
 - `lucide-vue-next` 已废弃，后续迁移到 `@lucide/vue`（需同步改 import）。
 - SW 缓存版本靠手动递增；旧 hash 资源会留在缓存里，暂未做容量清理。
-- 没有 ESLint / Prettier；靠 `vue-tsc` 和约定。
-- 没有无头浏览器 UI 测试。
+- 已有 ESLint 10 + Prettier 3；暂未接 CI，靠本地 `pnpm lint` / `pnpm format:check`。
+- UI 测试用 Playwright Chromium；浏览器二进制不进仓库，换环境要重装；暂无视觉回归。
 - 只有一个工具，尚未抽工具注册表；加第二个工具时再做。
 - manifest 没有 screenshots，安装弹窗较基础。
 - 数据只在本机，导出仅支持下载当前结果，没有完整备份/恢复。
@@ -228,3 +255,7 @@ curl -I http://127.0.0.1:4173/icons/icon-192.png
   - 输入或缩进/排序选项变化时清空旧输出，避免复制过期结果。
   - 编辑区固定高度 + 内部滚动，避免大 JSON 撑长页面。
   - `.gitignore` 补充 `.env` / `*.tsbuildinfo` 规则。
+- **2026-11-30**：接入代码质量与 UI 自动化工具。
+  - 新增 ESLint 10（flat config）+ Prettier 3，以及 `lint` / `lint:fix` / `format` / `format:check` 脚本与配置文件。
+  - 安装 Playwright 1.65 + Chromium（含系统依赖）；新增 `scripts/smoke.mjs` 与 `pnpm smoke`：自动起预览，验证格式化、压缩、错误定位、旧输出清空、示例、草稿恢复、主题切换、Service Worker、手机单列布局和控制台无报错，并输出桌面/手机截图。
+  - README / AGENTS.md 同步命令、浏览器缓存目录、验证清单、手工验证项与已知限制。

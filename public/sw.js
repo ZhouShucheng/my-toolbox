@@ -55,11 +55,7 @@ async function networkFirst(request) {
     if (fresh.ok) await cache.put(request, fresh.clone())
     return fresh
   } catch {
-    return (
-      (await cache.match(request)) ||
-      (await cache.match('./index.html')) ||
-      Response.error()
-    )
+    return (await cache.match(request)) || (await cache.match('./index.html')) || Response.error()
   }
 }
 

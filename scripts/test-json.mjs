@@ -11,10 +11,7 @@ import {
 // 格式化 + 递归按键排序
 const formatted = formatJson('{"b":2,"a":{"d":4,"c":3}}', 2, true)
 assert.equal(formatted.ok, true)
-assert.equal(
-  formatted.text,
-  '{\n  "a": {\n    "c": 3,\n    "d": 4\n  },\n  "b": 2\n}'
-)
+assert.equal(formatted.text, '{\n  "a": {\n    "c": 3,\n    "d": 4\n  },\n  "b": 2\n}')
 console.log('✓ 格式化 + 键排序')
 
 // 压缩

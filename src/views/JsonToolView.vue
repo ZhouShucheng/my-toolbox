@@ -153,7 +153,10 @@ function handleFormat() {
   }
   formattedFrom.value = input.value
   output.value = result.text
-  setSuccess('格式化完成', `${describeJson(result.value)} · ${formatBytes(byteLength(result.text))}`)
+  setSuccess(
+    '格式化完成',
+    `${describeJson(result.value)} · ${formatBytes(byteLength(result.text))}`
+  )
 }
 
 function handleMinify() {
@@ -430,7 +433,9 @@ function onKeydown(event: KeyboardEvent) {
           </div>
         </div>
 
-        <pre v-if="hasOutput" class="code-area output-area" aria-label="JSON 输出">{{ output }}</pre>
+        <pre v-if="hasOutput" class="code-area output-area" aria-label="JSON 输出">{{
+          output
+        }}</pre>
         <div v-else class="code-area output-empty">
           <FileJson :size="28" />
           <span>格式化结果会显示在这里</span>

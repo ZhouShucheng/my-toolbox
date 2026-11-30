@@ -11,7 +11,7 @@
   --danger: #dc2626;
   --shadow: 0 1px 2px rgba(15, 23, 42, 0.05), 0 10px 30px rgba(15, 23, 42, 0.06);
   --radius: 14px;
-  --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
   color-scheme: light;
 }
 
@@ -47,20 +47,21 @@ body {
   font-family:
     system-ui,
     -apple-system,
-    "Segoe UI",
+    'Segoe UI',
     Roboto,
-    "PingFang SC",
-    "Hiragino Sans GB",
-    "Noto Sans SC",
-    "Microsoft YaHei",
+    'PingFang SC',
+    'Hiragino Sans GB',
+    'Noto Sans SC',
+    'Microsoft YaHei',
     sans-serif;
   font-size: 16px;
   line-height: 1.5;
   color: var(--text);
   background:
-    radial-gradient(1000px 520px at 12% -8%, var(--primary-soft), transparent 62%),
-    var(--bg);
-  transition: background-color 0.2s ease, color 0.2s ease;
+    radial-gradient(1000px 520px at 12% -8%, var(--primary-soft), transparent 62%), var(--bg);
+  transition:
+    background-color 0.2s ease,
+    color 0.2s ease;
 }
 
 #app {
@@ -160,7 +161,10 @@ body {
   background: var(--surface);
   color: var(--text);
   cursor: pointer;
-  transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+  transition:
+    border-color 0.15s ease,
+    color 0.15s ease,
+    background-color 0.15s ease;
 }
 
 .icon-btn:hover {
@@ -175,8 +179,7 @@ body {
   width: 100%;
   max-width: 1120px;
   margin: 0 auto;
-  padding: 22px max(16px, env(safe-area-inset-right)) 28px
-    max(16px, env(safe-area-inset-left));
+  padding: 22px max(16px, env(safe-area-inset-right)) 28px max(16px, env(safe-area-inset-left));
 }
 
 .tool-head {
@@ -367,7 +370,9 @@ body {
   border-radius: var(--radius);
   background: var(--surface);
   box-shadow: var(--shadow);
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
 }
 
 .panel.dragging {

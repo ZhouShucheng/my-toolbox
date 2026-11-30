@@ -178,8 +178,7 @@ const targets = [
 ]
 
 for (const [name, size, scale] of targets) {
-  const target =
-    name === 'apple-touch-icon.png' ? join(root, 'public', name) : join(iconsDir, name)
+  const target = name === 'apple-touch-icon.png' ? join(root, 'public', name) : join(iconsDir, name)
   writeFileSync(target, encodePng(size, render(size, scale)))
   console.log(`generated ${target} (${size}x${size})`)
 }
