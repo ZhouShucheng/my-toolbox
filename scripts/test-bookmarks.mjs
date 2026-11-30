@@ -12,6 +12,7 @@ import {
   listFolderOptions,
   mergeDuplicateSiblingFolders,
   mergeFolderChildren,
+  moveBookmarksToFolder,
   moveItem,
   parseBookmarksHtml,
   parseStoredBookmarks,
@@ -268,6 +269,51 @@ assert.equal(moveItem(tree, folderA.id, folderA.id), false)
 assert.equal(removeItem(tree, folderB.id), true)
 assert.equal(findFolder(tree, folderB.id), null)
 console.log('✓ 文件夹查找、路径、移动与删除')
+
+const moveTree = createRootFolder()
+const moveFolderA = createFolder('A')
+const moveFolderB = createFolder('B')
+const moveBookmarkOne = createBookmark('一', 'https://example.com/1')
+const moveBookmarkTwo = createBookmark('二', 'https://example.com/2')
+const moveBookmarkThree = createBookmark('三', 'https://example.com/3')
+const moveBookmarkFour = createBookmark('四', 'https://example.com/4')
+const nestedMoveFolder = createFolder('嵌套')
+nestedMoveFolder.children.push(moveBookmarkFour)
+moveFolderA.children.push(moveBookmarkOne, nestedMoveFolder)
+moveFolderB.children.push(moveBookmarkTwo, moveBookmarkThree)
+moveTree.children.push(moveFolderA, moveFolderB)
+
+assert.equal(
+  moveBookmarksToFolder(
+    moveTree,
+    [moveBookmarkThree.id, moveBookmarkOne.id, nestedMoveFolder.id],
+    moveFolderB.id
+  ),
+  2
+)
+assert.deepEqual(
+  moveFolderB.children.map((item) => item.title),
+  ['二', '一', '三']
+)
+assert.equal(findFolder(moveTree, nestedMoveFolder.id)?.title, '嵌套')
+assert.equal(moveFolderA.children.length, 1)
+
+assert.equal(
+  moveBookmarksToFolder(moveTree, [moveBookmarkThree.id, moveBookmarkFour.id], moveFolderA.id),
+  2
+)
+assert.deepEqual(
+  moveFolderA.children.map((item) => item.title),
+  ['嵌套', '四', '三']
+)
+assert.equal(moveBookmarksToFolder(moveTree, [moveBookmarkOne.id], 'missing-folder'), 0)
+assert.equal(moveBookmarksToFolder(moveTree, [], moveFolderA.id), 0)
+assert.equal(moveBookmarksToFolder(moveTree, [moveBookmarkOne.id], moveFolderB.id), 1)
+assert.deepEqual(
+  moveFolderB.children.map((item) => item.title),
+  ['二', '一']
+)
+console.log('✓ 批量移动书签：跨文件夹、保持树内顺序、忽略文件夹和无效目标')
 
 const stored = JSON.stringify({ version: 1, root: parsed.root })
 const restored = parseStoredBookmarks(stored)

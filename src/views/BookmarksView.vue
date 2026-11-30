@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import {
   AlertCircle,
   ArrowLeft,
   Bookmark,
   BookmarkPlus,
   CheckCircle2,
+  CheckSquare,
   ChevronRight,
   Download,
   Folder,
@@ -36,6 +37,7 @@ import {
   serializeBookmarks,
   type BookmarkFolder,
   type BookmarkItem,
+  type BookmarkLink,
   type ImportAnalysis
 } from '../utils/bookmarks'
 
@@ -57,6 +59,12 @@ interface EditorState {
 interface MoveState {
   open: boolean
   item: BookmarkItem | null
+  target: string
+  error: string
+}
+
+interface BatchMoveState {
+  open: boolean
   target: string
   error: string
 }
@@ -88,6 +96,9 @@ const editor = ref<EditorState>({
 })
 
 const moveDialog = ref<MoveState>({ open: false, item: null, target: 'root', error: '' })
+const selectMode = ref(false)
+const selectedIds = ref<string[]>([])
+const batchMove = ref<BatchMoveState>({ open: false, target: 'root', error: '' })
 const deleteDialog = ref<DeleteState>({ open: false, item: null })
 const importDialogOpen = ref(false)
 const pendingImport = ref<PendingImport | null>(null)
@@ -100,6 +111,15 @@ const breadcrumb = computed(
 )
 const bookmarkTotal = computed(() => collectBookmarkLinks(store.root).length)
 const folderTotal = computed(() => countFolders(store.root))
+const selectableBookmarks = computed(() =>
+  currentFolder.value.children.filter((item): item is BookmarkLink => item.type === 'bookmark')
+)
+const allSelected = computed(
+  () =>
+    selectableBookmarks.value.length > 0 &&
+    selectableBookmarks.value.every((bookmark) => selectedIds.value.includes(bookmark.id))
+)
+const batchMoveOptions = computed(() => listFolderOptions(store.root))
 
 const editorTitle = computed(() => {
   if (editor.value.kind === 'folder') {
@@ -172,6 +192,59 @@ function displayUrl(url: string): string {
 function enterFolder(id: string) {
   currentFolderId.value = id
 }
+
+function toggleSelectMode() {
+  if (selectMode.value) exitSelectMode()
+  else selectMode.value = true
+}
+
+function exitSelectMode() {
+  selectMode.value = false
+  selectedIds.value = []
+}
+
+function isSelected(id: string): boolean {
+  return selectedIds.value.includes(id)
+}
+
+function toggleSelected(id: string) {
+  selectedIds.value = isSelected(id)
+    ? selectedIds.value.filter((value) => value !== id)
+    : [...selectedIds.value, id]
+}
+
+function toggleSelectAll() {
+  selectedIds.value = allSelected.value
+    ? []
+    : selectableBookmarks.value.map((bookmark) => bookmark.id)
+}
+
+function openBatchMove() {
+  if (selectedIds.value.length === 0) return
+  batchMove.value = { open: true, target: currentFolderId.value, error: '' }
+}
+
+function closeBatchMove() {
+  batchMove.value = { open: false, target: 'root', error: '' }
+}
+
+function confirmBatchMove() {
+  const moved = store.moveBookmarks(selectedIds.value, batchMove.value.target)
+  if (moved === 0) {
+    batchMove.value.error = '移动失败，书签可能已被删除'
+    return
+  }
+
+  const target = findFolder(store.root, batchMove.value.target)
+  closeBatchMove()
+  exitSelectMode()
+  reportSaved(`已移动 ${moved} 个书签到「${target?.title ?? '全部书签'}」`)
+}
+
+watch(currentFolderId, () => {
+  exitSelectMode()
+  closeBatchMove()
+})
 
 function openCreate(kind: 'folder' | 'bookmark') {
   editor.value = {
@@ -288,6 +361,7 @@ function confirmMove() {
   }
 
   closeMove()
+  selectedIds.value = selectedIds.value.filter((id) => id !== item.id)
   reportSaved(`已移动「${item.title}」`)
 }
 
@@ -310,6 +384,7 @@ function confirmDelete() {
   }
 
   closeDelete()
+  selectedIds.value = selectedIds.value.filter((id) => id !== item.id)
   reportSaved(`已删除「${item.title}」`)
 }
 
@@ -355,6 +430,7 @@ function finishImport(incoming: BookmarkFolder, analysis: ImportAnalysis, keepDu
 
   store.importChildren(next.children)
   currentFolderId.value = 'root'
+  exitSelectMode()
   pendingImport.value = null
   importDialogOpen.value = false
 
@@ -473,6 +549,35 @@ onBeforeUnmount(clearNoticeTimer)
           <BookmarkPlus :size="15" />
           添加书签
         </button>
+        <button
+          v-if="selectableBookmarks.length > 0 || selectMode"
+          class="btn btn-ghost btn-sm"
+          type="button"
+          :aria-pressed="selectMode"
+          @click="toggleSelectMode"
+        >
+          <CheckSquare :size="15" />
+          {{ selectMode ? '退出多选' : '多选' }}
+        </button>
+      </div>
+    </div>
+
+    <div v-if="selectMode" class="selection-bar">
+      <span class="selection-count" aria-live="polite">已选 {{ selectedIds.length }} 个书签</span>
+      <div class="selection-actions">
+        <button class="btn btn-ghost btn-sm" type="button" @click="toggleSelectAll">
+          {{ allSelected ? '取消全选' : '全选当前文件夹' }}
+        </button>
+        <button
+          class="btn btn-primary btn-sm"
+          type="button"
+          :disabled="selectedIds.length === 0"
+          @click="openBatchMove"
+        >
+          <FolderInput :size="15" />
+          移动到…
+        </button>
+        <button class="btn btn-ghost btn-sm" type="button" @click="exitSelectMode">取消</button>
       </div>
     </div>
 
@@ -507,7 +612,21 @@ onBeforeUnmount(clearNoticeTimer)
       </div>
 
       <ul v-else class="bookmark-list">
-        <li v-for="item in currentFolder.children" :key="item.id" class="bookmark-row">
+        <li
+          v-for="item in currentFolder.children"
+          :key="item.id"
+          class="bookmark-row"
+          :class="{ 'is-selected': selectMode && item.type === 'bookmark' && isSelected(item.id) }"
+        >
+          <label v-if="selectMode && item.type === 'bookmark'" class="bookmark-check">
+            <input
+              type="checkbox"
+              :checked="isSelected(item.id)"
+              :aria-label="`选择 ${item.title}`"
+              @change="toggleSelected(item.id)"
+            />
+          </label>
+
           <button
             v-if="item.type === 'folder'"
             class="bookmark-main"
@@ -641,6 +760,37 @@ onBeforeUnmount(clearNoticeTimer)
       <template #footer>
         <button class="btn" type="button" @click="closeMove">取消</button>
         <button class="btn btn-primary" type="button" @click="confirmMove">移动</button>
+      </template>
+    </AppDialog>
+
+    <AppDialog :open="batchMove.open" title="批量移动书签" @close="closeBatchMove">
+      <p class="dialog-desc">
+        把选中的
+        <strong>{{ selectedIds.length }}</strong>
+        个书签移动到：
+      </p>
+
+      <label class="form-field">
+        <span>目标文件夹</span>
+        <select v-model="batchMove.target">
+          <option v-for="option in batchMoveOptions" :key="option.id" :value="option.id">
+            {{ option.label }}
+          </option>
+        </select>
+      </label>
+
+      <p v-if="batchMove.error" class="form-error">{{ batchMove.error }}</p>
+
+      <template #footer>
+        <button class="btn" type="button" @click="closeBatchMove">取消</button>
+        <button
+          class="btn btn-primary"
+          type="button"
+          :disabled="selectedIds.length === 0"
+          @click="confirmBatchMove"
+        >
+          移动
+        </button>
       </template>
     </AppDialog>
 

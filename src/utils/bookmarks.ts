@@ -581,6 +581,45 @@ export function mergeDuplicateSiblingFolders(folder: BookmarkFolder): boolean {
   return changed
 }
 
+/**
+ * 批量移动书签（只处理书签，忽略文件夹和无效 id）。
+ * 按书签在树中的原有顺序收集，再追加到目标文件夹末尾，返回实际移动数量。
+ */
+export function moveBookmarksToFolder(
+  folder: BookmarkFolder,
+  ids: string[],
+  targetFolderId: string
+): number {
+  if (ids.length === 0) return 0
+
+  const target = findFolder(folder, targetFolderId)
+  if (!target) return 0
+
+  const wanted = new Set(ids)
+  const moved: BookmarkLink[] = []
+
+  const walk = (parent: BookmarkFolder): void => {
+    const kept: BookmarkItem[] = []
+
+    for (const item of parent.children) {
+      if (item.type === 'bookmark') {
+        if (wanted.has(item.id)) moved.push(item)
+        else kept.push(item)
+        continue
+      }
+
+      walk(item)
+      kept.push(item)
+    }
+
+    parent.children = kept
+  }
+
+  walk(folder)
+  target.children.push(...moved)
+  return moved.length
+}
+
 export function hasBookmark(
   folder: BookmarkFolder,
   url: string,

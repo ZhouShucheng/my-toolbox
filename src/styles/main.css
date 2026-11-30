@@ -404,6 +404,56 @@ body {
   gap: 8px;
 }
 
+.selection-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 10px;
+  margin-bottom: 12px;
+  padding: 8px 10px 8px 14px;
+  border: 1px solid color-mix(in srgb, var(--primary) 30%, var(--border));
+  border-radius: 12px;
+  background: var(--primary-soft);
+}
+
+.selection-count {
+  color: var(--primary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.selection-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.bookmark-check {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 38px;
+  cursor: pointer;
+}
+
+.bookmark-check input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+
+.bookmark-row.is-selected {
+  background: color-mix(in srgb, var(--primary) 7%, var(--surface));
+}
+
+.bookmark-row.is-selected:hover {
+  background: color-mix(in srgb, var(--primary) 10%, var(--surface));
+}
+
 .bookmark-notice {
   display: flex;
   align-items: flex-start;
@@ -1318,6 +1368,19 @@ textarea.code-area {
   }
 
   .bookmark-tools .btn {
+    flex: 1;
+  }
+
+  .selection-bar {
+    align-items: stretch;
+    padding: 10px;
+  }
+
+  .selection-actions {
+    width: 100%;
+  }
+
+  .selection-actions .btn {
     flex: 1;
   }
 

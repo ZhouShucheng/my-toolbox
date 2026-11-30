@@ -436,6 +436,32 @@ try {
   )
   console.log('✓ 加载时合并旧数据里的同名文件夹')
 
+  await page.getByRole('button', { name: '全部书签' }).click()
+  await page.getByRole('button', { name: '多选', exact: true }).click()
+  await page.getByRole('checkbox', { name: '选择 根书签' }).check()
+  await page.getByText('已选 1 个书签').waitFor()
+  await page.getByRole('button', { name: '全选当前文件夹' }).click()
+  await page.getByText('已选 2 个书签').waitFor()
+  await page.screenshot({ path: `${SHOT_DIR}/smoke-bookmarks-select.png` })
+  await page.getByRole('button', { name: '移动到…' }).click()
+  const batchDialog = page.getByRole('dialog')
+  await batchDialog.getByLabel('目标文件夹').selectOption({ label: '工作' })
+  await batchDialog.getByRole('button', { name: '移动', exact: true }).click()
+  await page.getByRole('status').filter({ hasText: '已移动 2 个书签到「工作」' }).waitFor()
+  bookmarkNames = await page.locator('.bookmark-name').allTextContents()
+  assert(
+    textOf(bookmarkNames) === textOf(['工作']),
+    `批量移动后根目录异常：${textOf(bookmarkNames)}`
+  )
+  await page.getByRole('button', { name: /^工作/ }).click()
+  bookmarkNames = await page.locator('.bookmark-name').allTextContents()
+  assert(
+    textOf(bookmarkNames) ===
+      textOf(['示例 A', '示例 B', '示例 D', '示例 A', '示例 B', '示例 D', '根书签', '示例 C']),
+    `批量移动后的文件夹内容异常：${textOf(bookmarkNames)}`
+  )
+  console.log('✓ 多选、全选并批量移动书签')
+
   assert(consoleErrors.length === 0, `浏览器控制台报错：\n${consoleErrors.join('\n')}`)
   console.log('✓ 无控制台报错')
 

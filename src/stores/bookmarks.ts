@@ -10,6 +10,7 @@ import {
   hasSiblingFolder,
   mergeDuplicateSiblingFolders,
   mergeFolderChildren,
+  moveBookmarksToFolder,
   moveItem,
   parseStoredBookmarks,
   removeItem,
@@ -118,6 +119,12 @@ export const useBookmarksStore = defineStore('bookmarks', () => {
     return moved
   }
 
+  function moveBookmarks(ids: string[], targetFolderId: string): number {
+    const moved = moveBookmarksToFolder(root.value, ids, targetFolderId)
+    if (moved > 0) persist()
+    return moved
+  }
+
   function importChildren(children: BookmarkItem[]): boolean {
     mergeFolderChildren(root.value, children)
     return persist()
@@ -132,6 +139,7 @@ export const useBookmarksStore = defineStore('bookmarks', () => {
     updateBookmark,
     remove,
     move,
+    moveBookmarks,
     importChildren
   }
 })
