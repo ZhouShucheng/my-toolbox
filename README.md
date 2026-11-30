@@ -1,0 +1,144 @@
+# JSON 工具箱
+
+一个自用的 JSON 格式化 PWA：手机浏览器、电脑浏览器都能用，也可以安装到 Android / iOS 主屏幕，离线可用。所有处理都在本机完成，数据不会上传。
+
+> 开发/维护约定与架构说明见 [AGENTS.md](./AGENTS.md)。
+
+## 功能
+
+- JSON 格式化（2 / 4 空格缩进）
+- JSON 压缩
+- JSON 校验，错误显示行号、列号和中文提示
+- 按键名递归排序
+- 导入 `.json` 文件、拖拽文件、下载结果
+- 复制输出、示例数据、自动保存草稿
+- 深色模式（跟随系统 / 手动切换）
+- PWA：可安装、离线可用
+
+## 技术栈
+
+- Vue 3 + TypeScript + Vite
+- Vue Router（hash 模式）
+- Pinia
+- 手写 Service Worker + Web App Manifest（无额外依赖）
+- lucide-vue-next 图标
+
+## 本地开发
+
+需要 Node.js 22.18+，推荐用 pnpm。
+
+```bash
+pnpm install
+pnpm dev
+```
+
+打开终端里显示的地址（默认 `http://localhost:5173`）。
+
+> 本机（OpenCode Mobile）网络对 Node 的 IPv6 连接不稳定。如果 `pnpm install` 卡住或超时，用：
+>
+> ```bash
+> NODE_OPTIONS="--dns-result-order=ipv4first --no-network-family-autoselection" \
+>   pnpm install --network-concurrency=1
+> ```
+
+## 构建
+
+```bash
+pnpm test
+pnpm build
+pnpm preview
+```
+
+产物在 `dist/`。
+
+## 重新生成图标
+
+图标由脚本生成（纯 Node，无额外依赖）：
+
+```bash
+pnpm icons
+```
+
+会生成：
+
+- `public/icons/icon-192.png`
+- `public/icons/icon-512.png`
+- `public/icons/icon-maskable-512.png`
+- `public/apple-touch-icon.png`
+
+## 部署到 Cloudflare Pages（免费）
+
+1. 把项目推到 GitHub 仓库。
+2. 打开 Cloudflare Dashboard → **Workers & Pages** → **Create** → **Pages** → **Connect to Git**。
+3. 选择仓库，构建配置填：
+   - Framework preset：`Vue`（或 None）
+   - Build command：`pnpm build`
+   - Build output directory：`dist`
+4. 保存并部署，会得到一个 `https://<项目名>.pages.dev` 地址。
+5. 之后每次 push 到主分支都会自动重新部署。
+
+> PWA 的 service worker 要求 HTTPS；`*.pages.dev` 默认满足。
+
+## 安装到手机
+
+### Android（Chrome / Edge）
+
+打开站点 → 浏览器菜单 → **安装应用** / **添加到主屏幕**。
+
+### iOS（必须用 Safari）
+
+打开站点 → 底部 **分享** → **添加到主屏幕** → 添加。
+
+iOS 16.4+ 且已添加到主屏幕的 PWA 支持推送；本项目暂未使用推送。
+
+## 目录结构
+
+```
+my-app/
+├── public/
+│   ├── favicon.svg
+│   ├── apple-touch-icon.png
+│   ├── manifest.webmanifest  # PWA 清单
+│   ├── sw.js                 # 手写 service worker
+│   └── icons/                # PWA 图标
+├── scripts/
+│   ├── generate-icons.mjs    # 图标生成脚本
+│   └── test-json.mjs         # JSON 工具函数测试
+├── src/
+│   ├── components/           # 预留：通用组件
+│   ├── layouts/              # 预留：布局
+│   ├── router/
+│   ├── stores/
+│   ├── styles/
+│   ├── utils/
+│   │   └── json.ts           # 解析、格式化、压缩、错误定位
+│   ├── views/
+│   │   └── JsonToolView.vue
+│   ├── App.vue
+│   └── main.ts
+├── index.html
+├── vite.config.ts
+├── AGENTS.md
+└── package.json
+```
+
+## Service Worker 策略
+
+`public/sw.js` 很简单，够自用：
+
+- 安装时预缓存应用壳（首页、manifest、图标）。
+- 页面导航：网络优先，失败时回退到缓存的 `index.html`。
+- 静态资源（JS/CSS/图片）：缓存优先，同时后台更新。
+- 每次部署后首次在线打开会自动更新缓存。
+
+没有用 Workbox，避免额外依赖和构建复杂度。
+
+## 后续加工具
+
+当前是单工具版本，结构保持轻量。以后要加第二个工具时：
+
+1. 新建 `src/tools/<tool-id>/index.vue`。
+2. 抽一个工具注册表，把路由改成 `/tool/:id` 并按需 `import()`。
+3. 首页做工具网格 + 搜索。
+
+这样首屏体积不会随工具数量增长。
