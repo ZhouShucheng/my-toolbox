@@ -36,6 +36,7 @@ pnpm build && pnpm smoke
   - 三种排序各自记忆 / 新建项按当前排序插入 / 切换排序不弹提示。
   - 管理模式勾选文件夹和书签 / 全选 / 批量移动 / 批量删除文件夹和书签。
   - 管理工具栏和路径整体滚动吸顶 / 桌面端路径紧贴列表第一项并单独吸顶。
+  - 进入短文件夹仍保持吸顶 / 返回父目录恢复滚动位置 / 子目录滚动不影响父目录 / 从顶部进入从第一项开始 / 桌面端短文件夹同样吸顶。
   - 书签提示固定在顶栏上、水平居中，出现和消失都不改变页面高度。
   - 长按拖动文件夹和书签 / 刷新后顺序保持 / 导出下载 / 持久化 / 手动增删。
   - Service Worker 激活、手机单列无横向溢出、控制台无报错。
@@ -45,6 +46,7 @@ pnpm build && pnpm smoke
   - `smoke-bookmarks.png`、`smoke-bookmarks-select.png`、`smoke-bookmarks-manage.png`
   - `smoke-bookmarks-mobile-manage.png`、`smoke-bookmarks-sticky.png`
   - `smoke-bookmarks-sticky-plain.png`（桌面端路径吸顶）、`smoke-bookmarks-notice.png`（顶栏悬浮提示）
+  - `smoke-bookmarks-short-folder.png`（短文件夹进入后保持吸顶）
 
 ## Playwright
 
@@ -60,7 +62,7 @@ pnpm build && pnpm smoke
 - 主题三态循环；刷新不闪（冒烟只测切换）。
 - 安装到主屏幕；断网后重新打开仍可用。
 - 深色模式对比度、iOS 真机字体与安全区。
-- 路径位置、管理工具栏整体吸顶、顶栏悬浮提示这类视觉细节，以截图为准。
+- 路径位置、管理工具栏整体吸顶、短文件夹补白、顶栏悬浮提示这类视觉细节，以截图为准。
 
 ## PWA / 部署检查
 

@@ -360,6 +360,10 @@ body {
   margin-bottom: 12px;
 }
 
+.bookmark-body {
+  padding-bottom: var(--bookmark-tail-space, 0px);
+}
+
 .bookmark-sticky {
   position: sticky;
   top: var(--app-header-height, 0px);

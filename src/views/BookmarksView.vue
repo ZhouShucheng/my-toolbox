@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
   AlertCircle,
   ArrowDownUp,
@@ -102,7 +102,10 @@ const dragging = ref<DragState | null>(null)
 const importDialogOpen = ref(false)
 const pendingImport = ref<PendingImport | null>(null)
 const appHeaderHeight = ref(0)
+const tailSpace = ref(0)
+const folderScrollPositions = new Map<string, number>()
 
+let navigationToken = 0
 let noticeTimer: number | undefined
 let pressTimer: number | undefined
 let pressPointerId = -1
@@ -219,8 +222,65 @@ function displayUrl(url: string): string {
   }
 }
 
-function enterFolder(id: string) {
+function currentHeaderHeight(): number {
+  const header = document.querySelector<HTMLElement>('.app-header')
+  return header?.offsetHeight ?? appHeaderHeight.value
+}
+
+function stickyDocumentTop(): number | null {
+  const sticky = document.querySelector<HTMLElement>('.bookmark-sticky')
+  if (!sticky) return null
+  const previousPosition = sticky.style.position
+  sticky.style.position = 'static'
+  const top = sticky.getBoundingClientRect().top + window.scrollY
+  sticky.style.position = previousPosition
+  return top
+}
+
+function isStickyPinned(): boolean {
+  const sticky = document.querySelector<HTMLElement>('.bookmark-sticky')
+  if (!sticky) return false
+  return sticky.getBoundingClientRect().top <= currentHeaderHeight() + 0.5
+}
+
+async function navigateToFolder(id: string, options: { forceTop?: boolean } = {}) {
+  if (id === currentFolderId.value && !options.forceTop) return
+
+  const token = ++navigationToken
+  const previousId = currentFolderId.value
+  const previousPath = findFolderPath(store.root, previousId) ?? []
+  const returningToAncestor = previousPath.some((entry) => entry.id === id)
+  const savedScroll = folderScrollPositions.get(id)
+  const wasPinned = isStickyPinned()
+  folderScrollPositions.set(previousId, window.scrollY)
+
+  tailSpace.value = 0
   currentFolderId.value = id
+  await nextTick()
+  if (token !== navigationToken) return
+
+  const stickyTop = stickyDocumentTop()
+  const targetScroll = stickyTop === null ? 0 : Math.max(0, stickyTop - currentHeaderHeight())
+  let desiredScroll = 0
+
+  if (!options.forceTop) {
+    if (returningToAncestor && savedScroll !== undefined) desiredScroll = savedScroll
+    else if (wasPinned) desiredScroll = targetScroll
+  }
+
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight)
+    if (maxScroll >= desiredScroll) break
+    tailSpace.value += desiredScroll - maxScroll + 1
+    await nextTick()
+    if (token !== navigationToken) return
+  }
+
+  window.scrollTo(0, desiredScroll)
+}
+
+function enterFolder(id: string) {
+  void navigateToFolder(id)
 }
 
 function toggleManageMode() {
@@ -638,7 +698,7 @@ function finishImport(incoming: BookmarkFolder, analysis: ImportAnalysis, keepDu
   const skipped = keepDuplicates ? 0 : analysis.duplicates.length
 
   store.importChildren(next.children)
-  currentFolderId.value = 'root'
+  void navigateToFolder('root', { forceTop: true })
   exitManageMode()
   pendingImport.value = null
   importDialogOpen.value = false
@@ -780,7 +840,13 @@ onBeforeUnmount(() => {
       </button>
     </div>
 
-    <div class="bookmark-body" :style="{ '--app-header-height': `${appHeaderHeight}px` }">
+    <div
+      class="bookmark-body"
+      :style="{
+        '--app-header-height': `${appHeaderHeight}px`,
+        '--bookmark-tail-space': `${tailSpace}px`
+      }"
+    >
       <div class="bookmark-tools">
         <button class="btn btn-ghost btn-sm" type="button" @click="openCreate('folder')">
           <FolderPlus :size="15" />
@@ -892,7 +958,7 @@ onBeforeUnmount(() => {
               v-if="index < breadcrumb.length - 1"
               class="crumb"
               type="button"
-              @click="currentFolderId = entry.id"
+              @click="enterFolder(entry.id)"
             >
               {{ entry.label }}
             </button>

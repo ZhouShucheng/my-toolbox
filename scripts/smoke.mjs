@@ -919,6 +919,158 @@ try {
   assert((await page.getByText('这个文件夹还是空的').count()) === 1, '删除文件夹后空文件夹状态异常')
   console.log('✓ 管理模式勾选文件夹并批量删除，连同内容一起删除')
 
+  await page.evaluate(() => {
+    const link = (id, title) => ({
+      type: 'bookmark',
+      id,
+      title,
+      url: `https://example.com/${id}`,
+      addDate: 1_700_000_000_000
+    })
+    const rootChildren = [
+      {
+        type: 'folder',
+        id: 'many',
+        title: '多条目',
+        addDate: 1_700_000_000_001,
+        children: Array.from({ length: 15 }, (_, index) => link(`m${index}`, `多 ${index}`))
+      },
+      {
+        type: 'folder',
+        id: 'few',
+        title: '少条目',
+        addDate: 1_700_000_000_002,
+        children: [link('f0', '少 0')]
+      },
+      ...Array.from({ length: 18 }, (_, index) => link(`r${index}`, `根条目 ${index}`))
+    ]
+    const root = { type: 'folder', id: 'root', title: '全部书签', children: rootChildren }
+    localStorage.setItem('json-toolbox:bookmarks', JSON.stringify({ version: 1, root }))
+  })
+  await page.reload({ waitUntil: 'load' })
+  await page.getByRole('heading', { level: 1, name: '书签管理' }).waitFor()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.waitForTimeout(200)
+
+  const pinScroll = () =>
+    page.evaluate(() => {
+      const sticky = document.querySelector('.bookmark-sticky')
+      const header = document.querySelector('.app-header')
+      if (!sticky || !header) return 0
+      sticky.style.position = 'static'
+      const top = sticky.getBoundingClientRect().top + window.scrollY
+      sticky.style.position = ''
+      return Math.max(0, Math.ceil(top - header.offsetHeight))
+    })
+
+  const readSticky = () =>
+    page.evaluate(() => {
+      const rectOf = (selector) => {
+        const el = document.querySelector(selector)
+        return el ? el.getBoundingClientRect() : null
+      }
+      const body = document.querySelector('.bookmark-body')
+      return {
+        scrollY: window.scrollY,
+        headerBottom: rectOf('.app-header')?.bottom ?? 0,
+        stickyTop: rectOf('.bookmark-sticky')?.top ?? 0,
+        breadcrumbBottom: rectOf('.breadcrumb')?.bottom ?? 0,
+        firstTop: rectOf('.bookmark-row')?.top ?? 0,
+        tailSpace: body ? Number.parseFloat(getComputedStyle(body).paddingBottom) : 0
+      }
+    })
+
+  const folderRow = (title) =>
+    page.locator('.bookmark-row').filter({
+      has: page.locator('.bookmark-name', { hasText: new RegExp(`^${title}$`) })
+    })
+
+  await page.evaluate(() => window.scrollTo(0, 0))
+  await page.waitForTimeout(120)
+  const rootPinY = await pinScroll()
+  await page.evaluate((y) => window.scrollTo(0, y), rootPinY)
+  await page.waitForTimeout(150)
+  let navState = await readSticky()
+  assert(
+    Math.abs(navState.stickyTop - navState.headerBottom) < 2,
+    `根目录滚动后没有吸顶：${textOf(navState)}`
+  )
+
+  await folderRow('少条目').locator('.bookmark-main').click()
+  await page.waitForTimeout(300)
+  navState = await readSticky()
+  assert(
+    Math.abs(navState.stickyTop - navState.headerBottom) < 2,
+    `进入短文件夹后路径没有保持吸顶：${textOf(navState)}`
+  )
+  assert(
+    navState.firstTop >= navState.breadcrumbBottom - 1 &&
+      navState.firstTop <= navState.headerBottom + 120,
+    `短文件夹第一个条目没有紧贴路径下方：${textOf(navState)}`
+  )
+  assert(navState.tailSpace > 0, `短文件夹没有补足留白，无法保持吸顶：${textOf(navState)}`)
+  await page.screenshot({ path: `${SHOT_DIR}/smoke-bookmarks-short-folder.png` })
+
+  await page.getByRole('button', { name: '全部书签' }).click()
+  await page.waitForTimeout(300)
+  navState = await readSticky()
+  assert(
+    Math.abs(navState.scrollY - rootPinY) < 2,
+    `返回根目录后没有恢复原来的滚动位置：${textOf(navState)}`
+  )
+  assert(
+    Math.abs(navState.stickyTop - navState.headerBottom) < 2,
+    `返回根目录后吸顶状态没有恢复：${textOf(navState)}`
+  )
+  assert(navState.tailSpace === 0, `返回根目录后仍保留多余留白：${textOf(navState)}`)
+  console.log('✓ 进入短文件夹仍保持吸顶，返回父目录恢复滚动位置')
+
+  await folderRow('多条目').locator('.bookmark-main').click()
+  await page.waitForTimeout(300)
+  await page.evaluate(() => window.scrollTo(0, 500))
+  await page.waitForTimeout(150)
+  await page.getByRole('button', { name: '全部书签' }).click()
+  await page.waitForTimeout(300)
+  navState = await readSticky()
+  assert(
+    Math.abs(navState.scrollY - rootPinY) < 2,
+    `子文件夹里的滚动影响了父目录的显示位置：${textOf(navState)}`
+  )
+  assert(
+    Math.abs(navState.stickyTop - navState.headerBottom) < 2,
+    `子文件夹滚动后返回父目录，吸顶状态异常：${textOf(navState)}`
+  )
+  console.log('✓ 子文件夹滚动不影响父目录的显示位置')
+
+  await page.evaluate(() => window.scrollTo(0, 0))
+  await page.waitForTimeout(150)
+  await folderRow('少条目').locator('.bookmark-main').click()
+  await page.waitForTimeout(300)
+  navState = await readSticky()
+  assert(navState.scrollY === 0, `从顶部进入子文件夹没有从第一项开始：${textOf(navState)}`)
+  assert(
+    navState.headerBottom <= navState.firstTop,
+    `从顶部进入子文件夹，第一个条目被顶栏遮住：${textOf(navState)}`
+  )
+  assert(navState.tailSpace === 0, `从顶部进入子文件夹时多留了空白：${textOf(navState)}`)
+
+  await page.getByRole('button', { name: '全部书签' }).click()
+  await page.waitForTimeout(300)
+  await page.setViewportSize({ width: 1280, height: 500 })
+  await page.waitForTimeout(200)
+  await page.evaluate(() => window.scrollTo(0, 0))
+  const desktopPinY = await pinScroll()
+  await page.evaluate((y) => window.scrollTo(0, y), desktopPinY)
+  await page.waitForTimeout(150)
+  await folderRow('少条目').locator('.bookmark-main').click()
+  await page.waitForTimeout(300)
+  navState = await readSticky()
+  assert(
+    Math.abs(navState.stickyTop - navState.headerBottom) < 2,
+    `桌面端进入短文件夹后路径没有保持吸顶：${textOf(navState)}`
+  )
+  console.log('✓ 桌面端进入短文件夹同样保持路径吸顶')
+
   assert(consoleErrors.length === 0, `浏览器控制台报错：\n${consoleErrors.join('\n')}`)
   console.log('✓ 无控制台报错')
 
