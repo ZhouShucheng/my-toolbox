@@ -1327,7 +1327,8 @@ try {
         folder('proj', '项目 A', [link('deep', '深层书签', 'https://example.com/deep?x=1')]),
         link('weekly', '周报', 'https://work.example.com/weekly')
       ]),
-      link('life', '生活书签', 'https://life.example.com')
+      link('life', '生活书签', 'https://life.example.com'),
+      link('note', '项目笔记', 'https://note.example.com')
     ])
     localStorage.setItem('json-toolbox:bookmarks', JSON.stringify({ version: 1, root }))
   })
@@ -1534,6 +1535,11 @@ try {
   searchDialog = await openSearchDialog()
   await searchDialog.getByLabel('搜索书签').fill('项目')
   await page.waitForTimeout(120)
+  assert(
+    textOf(await page.locator('.search-result-title').allTextContents()) ===
+      textOf(['项目 A', '项目笔记']),
+    `搜索结果没有把文件夹排在书签前面：${textOf(await page.locator('.search-result-title').allTextContents())}`
+  )
   await searchRow('项目 A').locator('.search-result-main').click()
   assert(
     ((await page.locator('.search-jump-path').innerText()) ?? '').includes(
@@ -1620,11 +1626,207 @@ try {
   console.log('✓ 搜索弹窗匹配文件夹、书签名和链接，结果可跳转并复用三点菜单')
   console.log('✓ 从搜索打开修改 / 移动 / 删除，完成或取消后仍回到原来的搜索页')
 
-  await page.getByRole('button', { name: '回收站', exact: true }).click()
-  await page.getByRole('status').filter({ hasText: '回收站功能即将上线' }).waitFor()
-  await page.getByRole('button', { name: '关闭提示' }).click()
-  await page.waitForTimeout(120)
-  console.log('✓ 回收站按钮显示即将上线提示')
+  await page.getByRole('button', { name: '全部书签' }).click()
+  await page.waitForTimeout(300)
+
+  const openTrashDialog = async () => {
+    await page.getByRole('button', { name: '回收站', exact: true }).click()
+    const dialog = page.getByRole('dialog', { name: '回收站' })
+    await dialog.waitFor()
+    await page.waitForTimeout(250)
+    return dialog
+  }
+  const trashRow = (title) =>
+    page.locator('.trash-row').filter({
+      has: page.locator('.trash-title', {
+        hasText: new RegExp(`^${escapeRegExp(title)}$`)
+      })
+    })
+  const deleteRow = async (title) => {
+    await folderRow(title).locator('.bookmark-more').click()
+    await page.getByRole('menuitem', { name: '删除' }).click()
+    await page
+      .getByRole('dialog', { name: '删除项目' })
+      .getByRole('button', { name: '删除', exact: true })
+      .click()
+    await page.waitForTimeout(350)
+  }
+
+  let trashDialog = await openTrashDialog()
+  assert(
+    (await trashRow('生活书签').count()) === 1 &&
+      ((await trashRow('生活书签').innerText()) ?? '').includes('全部书签') &&
+      ((await trashRow('生活书签').locator('.trash-expiry').innerText()) ?? '').includes('30 天'),
+    '删除的书签没有进入回收站，或原路径 / 默认保留期限异常'
+  )
+  await page.screenshot({ path: `${SHOT_DIR}/smoke-bookmarks-trash.png` })
+
+  const retentionInput = page.getByLabel('回收站保留天数')
+  await retentionInput.fill('7')
+  await retentionInput.dispatchEvent('change')
+  await page.waitForTimeout(250)
+  assert(
+    ((await page.locator('.trash-status').innerText()) ?? '').includes('7 天') &&
+      ((await trashRow('生活书签').locator('.trash-expiry').innerText()) ?? '').includes('30 天'),
+    '修改保留期限没有生效，或影响了已经删除的条目'
+  )
+
+  await trashRow('生活书签').getByRole('button', { name: '恢复' }).click()
+  await page.waitForTimeout(350)
+  assert(
+    ((await page.locator('.trash-status').innerText()) ?? '').includes('已恢复 1 项') &&
+      (await trashRow('生活书签').count()) === 0,
+    '从回收站恢复后条目仍在回收站或状态异常'
+  )
+  await trashDialog.getByRole('button', { name: '关闭', exact: true }).click()
+  await page.waitForTimeout(300)
+  assert(
+    (await page.locator('.bookmark-name').allTextContents()).includes('生活书签'),
+    '恢复的书签没有回到全部书签'
+  )
+
+  // 清掉之前测试里删除、还留在回收站的条目
+  trashDialog = await openTrashDialog()
+  const remainingTrash = await page.locator('.trash-row').count()
+  assert(remainingTrash >= 1, '清空回收站前应该还有之前删除的条目')
+  await trashDialog.getByRole('button', { name: '清空', exact: true }).click()
+  await page.waitForTimeout(250)
+  const clearDialog = page.getByRole('dialog', { name: '清空回收站' })
+  assert(
+    ((await clearDialog.innerText()) ?? '').includes(`全部 ${remainingTrash} 项`),
+    '清空回收站确认数量异常'
+  )
+  await clearDialog.getByRole('button', { name: '清空', exact: true }).click()
+  await page.waitForTimeout(300)
+  assert(
+    (await page.locator('.trash-empty').count()) === 1 &&
+      ((await page.locator('.trash-status').innerText()) ?? '').includes(
+        `已永久删除 ${remainingTrash} 项`
+      ),
+    '清空回收站后仍有条目'
+  )
+  await page.screenshot({ path: `${SHOT_DIR}/smoke-bookmarks-trash-empty.png` })
+  await trashDialog.getByRole('button', { name: '关闭', exact: true }).click()
+  await page.waitForTimeout(250)
+
+  await deleteRow('职业')
+  trashDialog = await openTrashDialog()
+  assert(
+    (await trashRow('职业').count()) === 1 &&
+      ((await trashRow('职业').innerText()) ?? '').includes('文件夹 · 1 个书签') &&
+      ((await trashRow('职业').innerText()) ?? '').includes('全部书签'),
+    '删除的文件夹没有连同内容一起进入回收站'
+  )
+  assert(
+    ((await trashRow('职业').locator('.trash-expiry').innerText()) ?? '').includes('7 天'),
+    '之后删除的条目没有使用新的保留期限'
+  )
+  await trashRow('职业').getByRole('button', { name: '恢复' }).click()
+  await page.waitForTimeout(350)
+  assert(
+    ((await page.locator('.trash-status').innerText()) ?? '').includes('已恢复 1 项') &&
+      (await trashRow('职业').count()) === 0,
+    '从回收站恢复文件夹失败'
+  )
+  await trashDialog.getByRole('button', { name: '关闭', exact: true }).click()
+  await page.waitForTimeout(300)
+  await folderRow('职业').locator('.bookmark-main').click()
+  await page.waitForTimeout(300)
+  assert(
+    (await page.locator('.bookmark-name').allTextContents()).includes('项目 A'),
+    '恢复文件夹后丢失了子文件夹'
+  )
+
+  await folderRow('项目 A').locator('.bookmark-main').click()
+  await page.waitForTimeout(300)
+  await folderRow('深层书签').locator('.bookmark-more').click()
+  await page.getByRole('menuitem', { name: '删除' }).click()
+  const deleteDialog = page.getByRole('dialog', { name: '删除项目' })
+  assert(
+    ((await deleteDialog.innerText()) ?? '').includes('回收站'),
+    '删除确认没有说明可以到回收站恢复'
+  )
+  await deleteDialog.getByRole('button', { name: '删除', exact: true }).click()
+  await page.waitForTimeout(350)
+
+  await page.getByRole('button', { name: '全部书签' }).click()
+  await page.waitForTimeout(300)
+  await deleteRow('职业')
+
+  trashDialog = await openTrashDialog()
+  assert(
+    (await trashRow('深层书签').count()) === 1 &&
+      ((await trashRow('深层书签').innerText()) ?? '').includes('全部书签 / 职业 / 项目 A'),
+    '删除的书签没有记录原路径'
+  )
+  await trashRow('深层书签').getByRole('button', { name: '恢复' }).click()
+  await page.waitForTimeout(350)
+  assert(
+    ((await page.locator('.trash-status').innerText()) ?? '').includes('原文件夹已不存在'),
+    '原文件夹已删除时恢复没有提示回到全部书签'
+  )
+  await trashDialog.getByRole('button', { name: '关闭', exact: true }).click()
+  await page.waitForTimeout(300)
+  assert(
+    (await page.locator('.bookmark-name').allTextContents()).includes('深层书签'),
+    '原文件夹已删除时书签没有恢复到全部书签'
+  )
+
+  trashDialog = await openTrashDialog()
+  await trashRow('职业').getByRole('button', { name: '永久删除' }).click()
+  await page.waitForTimeout(250)
+  const purgeDialog = page.getByRole('dialog', { name: '永久删除' })
+  assert(
+    ((await purgeDialog.innerText()) ?? '').includes('无法恢复'),
+    '永久删除确认没有提示无法恢复'
+  )
+  await purgeDialog.getByRole('button', { name: '永久删除', exact: true }).click()
+  await page.waitForTimeout(300)
+  assert(
+    (await trashRow('职业').count()) === 0 &&
+      ((await page.locator('.trash-status').innerText()) ?? '').includes('已永久删除 1 项'),
+    '永久删除后条目仍在回收站'
+  )
+  await trashDialog.getByRole('button', { name: '关闭', exact: true }).click()
+  await page.waitForTimeout(250)
+
+  await page.evaluate(() => {
+    const day = 86_400_000
+    localStorage.setItem(
+      'json-toolbox:bookmark-trash',
+      JSON.stringify({
+        version: 1,
+        retentionDays: 7,
+        entries: [
+          {
+            id: 'expired',
+            item: {
+              type: 'bookmark',
+              id: 'expired',
+              title: '过期书签',
+              url: 'https://expired.example.com'
+            },
+            parentId: 'root',
+            path: ['全部书签'],
+            deletedAt: Date.now() - 10 * day,
+            expiresAt: Date.now() - day
+          }
+        ]
+      })
+    )
+  })
+  await page.reload({ waitUntil: 'load' })
+  await page.getByRole('heading', { level: 1, name: '书签管理' }).waitFor()
+  await page.waitForTimeout(300)
+  trashDialog = await openTrashDialog()
+  assert(
+    (await page.locator('.trash-empty').count()) === 1 &&
+      (await page.locator('.trash-expiry').count()) === 0,
+    '启动时没有自动清理过期条目'
+  )
+  await trashDialog.getByRole('button', { name: '关闭', exact: true }).click()
+  await page.waitForTimeout(200)
+  console.log('✓ 删除进入回收站，可恢复、永久删除、清空，修改期限只影响新条目，过期自动清理')
 
   assert(consoleErrors.length === 0, `浏览器控制台报错：\n${consoleErrors.join('\n')}`)
   console.log('✓ 无控制台报错')

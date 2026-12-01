@@ -41,8 +41,8 @@ index.html
 - `src/router/index.ts`：hash 路由；未知路径重定向首页。
 - `src/views/`：首页和两个工具页。
 - `src/utils/`：JSON 校验、书签解析/导出/树操作等纯函数。
-- `src/stores/`：书签树、主题和 localStorage 持久化。
-- `src/components/`：通用弹窗 `AppDialog.vue`。
+- `src/stores/`：书签树 / 回收站、主题和 localStorage 持久化。
+- `src/components/`：通用弹窗 `AppDialog.vue`，以及书签页的回收站弹窗 `BookmarkTrash.vue`。
 - `src/styles/main.css`：设计变量、布局、深色模式、响应式。
 - `scripts/`：单元测试、冒烟测试、图标生成。
 - `public/`：manifest、Service Worker、图标等静态资源。
@@ -92,7 +92,7 @@ index.html
 
 - 主题按钮有 `aria-label`，缩进按钮和 JSON 动作按钮有 `aria-pressed`，状态条 `role="status"` + `aria-live="polite"`，关闭提示按钮有 `aria-label`。
 - 首页工具卡片是真实 `RouterLink`，可键盘聚焦；工具页有「全部工具」返回链接。
-- `AppDialog`：`role="dialog"` + `aria-modal`，Esc / 遮罩 / 关闭按钮都能关闭，打开时锁定背景滚动、聚焦第一个输入框，并做简单 Tab 焦点循环；可选 `tall` 属性给需要大面积的弹窗（如移动目标树），只改高度上限，宽度不变。多个弹窗可以叠加：模块级栈记录打开顺序，只有最上层响应 Esc 和 Tab，下层设为 `inert` / `aria-hidden`；滚动锁按打开数量计数，全部关闭后才恢复页面滚动。
+- `AppDialog`：`role="dialog"` + `aria-modal`，Esc / 遮罩 / 关闭按钮都能关闭，打开时锁定背景滚动、聚焦第一个输入框，并做简单 Tab 焦点循环；可选 `tall` 属性给需要大面积的弹窗（如移动目标树、回收站），只改高度上限，宽度不变。多个弹窗可以叠加：模块级栈记录打开顺序，只有最上层响应 Esc 和 Tab，下层设为 `inert` / `aria-hidden`；滚动锁按打开数量计数，全部关闭后才恢复页面滚动。
 - 保持 42px 左右的触控目标；不要用 `div` 冒充按钮。
 - 用户输入只通过 `{{ }}` 渲染，**禁止 `v-html`**。
 

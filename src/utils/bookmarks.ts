@@ -537,7 +537,10 @@ export function searchBookmarks(folder: BookmarkFolder, query: string): Bookmark
   }
 
   walk(folder, [])
-  return results
+  return [
+    ...results.filter((result) => result.item.type === 'folder'),
+    ...results.filter((result) => result.item.type === 'bookmark')
+  ]
 }
 
 export function folderHasDescendant(folder: BookmarkFolder, id: string): boolean {
@@ -557,7 +560,7 @@ export function removeItem(folder: BookmarkFolder, id: string): boolean {
 }
 
 /** 文件夹始终排在书签前面；新文件夹插到最后一个文件夹之后 */
-function insertItemGrouped(parent: BookmarkFolder, item: BookmarkItem): void {
+export function insertItemGrouped(parent: BookmarkFolder, item: BookmarkItem): void {
   if (item.type === 'bookmark') {
     parent.children.push(item)
     return

@@ -22,6 +22,7 @@ import {
   X
 } from 'lucide-vue-next'
 import AppDialog from '../components/AppDialog.vue'
+import BookmarkTrash from '../components/BookmarkTrash.vue'
 import { useBookmarksStore } from '../stores/bookmarks'
 import { copyText } from '../utils/clipboard'
 import {
@@ -132,6 +133,7 @@ const locatedId = ref('')
 const dragging = ref<DragState | null>(null)
 const importDialogOpen = ref(false)
 const pendingImport = ref<PendingImport | null>(null)
+const trashOpen = ref(false)
 const appHeaderHeight = ref(0)
 const tailSpace = ref(0)
 const folderScrollPositions = new Map<string, number>()
@@ -266,7 +268,9 @@ const duplicateRemaining = computed(() =>
 const newBookmarkCount = computed(() => pendingImport.value?.analysis.newBookmarkCount ?? 0)
 const batchDeleteHint = computed(() => {
   const hasFolder = actionIds.value.some((id) => findItem(store.root, id)?.type === 'folder')
-  return hasFolder ? '文件夹会连同里面的内容一起删除，删除后无法恢复。' : '删除后无法恢复。'
+  return hasFolder
+    ? '文件夹会连同里面的内容一起移到回收站，之后可以在回收站恢复。'
+    : '删除后会移到回收站，之后可以恢复。'
 })
 
 function clearNoticeTimer() {
@@ -687,6 +691,17 @@ function closeSearch() {
   searchOpen.value = false
   searchStatus.value = null
   clearSearchStatusTimer()
+}
+
+function openTrash() {
+  closeRowMenu()
+  closeSortMenu()
+  store.pruneTrash()
+  trashOpen.value = true
+}
+
+function handleVisibilityChange() {
+  if (document.visibilityState === 'visible') store.pruneTrash()
 }
 
 function selectSearchResult(result: BookmarkSearchResult) {
@@ -1117,6 +1132,7 @@ onMounted(() => {
   document.addEventListener('keydown', handleSortKeydown, true)
   window.addEventListener('scroll', handleRowMenuViewportChange, true)
   window.addEventListener('resize', handleRowMenuViewportChange)
+  document.addEventListener('visibilitychange', handleVisibilityChange)
 
   measureAppHeader()
   const header = document.querySelector<HTMLElement>('.app-header')
@@ -1143,6 +1159,7 @@ onBeforeUnmount(() => {
   document.removeEventListener('keydown', handleSortKeydown, true)
   window.removeEventListener('scroll', handleRowMenuViewportChange, true)
   window.removeEventListener('resize', handleRowMenuViewportChange)
+  document.removeEventListener('visibilitychange', handleVisibilityChange)
   dragging.value = null
 })
 </script>
@@ -1245,11 +1262,7 @@ onBeforeUnmount(() => {
             </button>
           </div>
         </div>
-        <button
-          class="btn btn-ghost btn-sm"
-          type="button"
-          @click="showNotice('success', '回收站功能即将上线')"
-        >
+        <button class="btn btn-ghost btn-sm" type="button" @click="openTrash">
           <Trash2 :size="15" />
           回收站
         </button>
@@ -1733,5 +1746,7 @@ onBeforeUnmount(() => {
         </button>
       </template>
     </AppDialog>
+
+    <BookmarkTrash :open="trashOpen" @close="trashOpen = false" />
   </section>
 </template>

@@ -26,6 +26,16 @@ import {
   searchBookmarks,
   serializeBookmarks
 } from '../src/utils/bookmarks.ts'
+import {
+  MAX_TRASH_RETENTION_DAYS,
+  MIN_TRASH_RETENTION_DAYS,
+  TRASH_DAY_MS,
+  clampTrashRetentionDays,
+  collectTrashEntries,
+  pruneExpiredTrash,
+  restoreTrashEntry,
+  trashRemainingDays
+} from '../src/utils/trash.ts'
 
 const SAMPLE = `<!DOCTYPE NETSCAPE-Bookmark-file-1>
 <!-- This is an automatically generated file. -->
@@ -528,7 +538,8 @@ const searchWeekly = createBookmark('周报', 'https://work.example.com/weekly')
 searchProject.children.push(searchDeep)
 searchWork.children.push(searchProject, searchWeekly)
 const searchLife = createBookmark('生活书签', 'https://life.example.com')
-searchRoot.children.push(searchWork, searchLife)
+const searchNote = createBookmark('项目笔记', 'https://note.example.com')
+searchRoot.children.push(searchWork, searchLife, searchNote)
 
 assert.deepEqual(
   collectFolderIds(searchRoot),
@@ -564,6 +575,128 @@ assert.deepEqual(
 )
 assert.deepEqual(searchBookmarks(searchRoot, '   '), [], '空查询不应返回结果')
 assert.deepEqual(searchBookmarks(searchRoot, '不存在xyz'), [], '无匹配时不应返回结果')
-console.log('✓ 搜索匹配文件夹名、书签名和链接，并返回所在路径')
+
+const mixedResults = searchBookmarks(searchRoot, '项目')
+assert.deepEqual(
+  mixedResults.map((result) => result.item.type),
+  ['folder', 'bookmark'],
+  '搜索结果没有把文件夹排在书签前面'
+)
+assert.deepEqual(
+  mixedResults.map((result) => result.item.title),
+  ['项目 A', '项目笔记'],
+  '文件夹置顶后同一类型内的顺序异常'
+)
+console.log('✓ 搜索匹配文件夹名、书签名和链接，并返回所在路径，文件夹排在书签前面')
+
+// 回收站
+const trashNow = 1_700_000_000_000
+assert.equal(clampTrashRetentionDays(0), MIN_TRASH_RETENTION_DAYS)
+assert.equal(clampTrashRetentionDays(400), MAX_TRASH_RETENTION_DAYS)
+assert.equal(clampTrashRetentionDays('7'), 7)
+assert.equal(clampTrashRetentionDays(Number.NaN), 30)
+
+const makeTrashRoot = () => {
+  const root = createRootFolder()
+  const work = createFolder('工作')
+  const project = createFolder('项目 A')
+  const deep = createBookmark('深层书签', 'https://example.com/deep?x=1')
+  const weekly = createBookmark('周报', 'https://work.example.com/weekly')
+  project.children.push(deep)
+  work.children.push(project, weekly)
+  root.children.push(work)
+  return { root, work, project, deep, weekly }
+}
+
+const first = makeTrashRoot()
+const folderEntry = collectTrashEntries(first.root, [first.project.id], 30, trashNow)[0]
+assert.equal(folderEntry.parentId, first.work.id)
+assert.deepEqual(folderEntry.path, ['全部书签', '工作'])
+assert.equal(folderEntry.expiresAt, trashNow + 30 * TRASH_DAY_MS)
+assert.equal(trashRemainingDays(folderEntry, trashNow), 30)
+assert.equal(trashRemainingDays(folderEntry, trashNow + 29.2 * TRASH_DAY_MS), 1)
+console.log('✓ 回收站记录删除前位置、路径和到期时间')
+
+const expired = [folderEntry, { ...folderEntry, id: 'old', expiresAt: trashNow - 1 }]
+assert.deepEqual(
+  pruneExpiredTrash(expired, trashNow).map((entry) => entry.id),
+  [folderEntry.id],
+  '过期条目没有被清理'
+)
+console.log('✓ 回收站自动过滤到期条目')
+
+const second = makeTrashRoot()
+const weeklyEntry = collectTrashEntries(second.root, [second.weekly.id], 30, trashNow)[0]
+removeItems(second.root, [second.weekly.id])
+const weeklyRestore = restoreTrashEntry(second.root, weeklyEntry)
+assert.equal(weeklyRestore.restored, true)
+assert.equal(weeklyRestore.relocated, false)
+assert.deepEqual(
+  second.work.children.map((item) => item.title),
+  ['项目 A', '周报'],
+  '书签没有恢复到原来的文件夹'
+)
+
+const projectEntry = collectTrashEntries(second.root, [second.project.id], 30, trashNow)[0]
+removeItems(second.root, [second.project.id])
+const projectRestore = restoreTrashEntry(second.root, projectEntry)
+assert.equal(projectRestore.restored, true)
+assert.deepEqual(
+  second.work.children.map((item) => item.title),
+  ['项目 A', '周报'],
+  '文件夹没有恢复到原来的位置'
+)
+assert.equal(second.project.children[0].title, '深层书签', '文件夹恢复后丢失了子内容')
+console.log('✓ 恢复书签和文件夹到原位置，文件夹保留子内容')
+
+const third = makeTrashRoot()
+const orphanEntry = collectTrashEntries(third.root, [third.weekly.id], 30, trashNow)[0]
+removeItems(third.root, [third.weekly.id, third.work.id])
+const orphanRestore = restoreTrashEntry(third.root, orphanEntry)
+assert.equal(orphanRestore.relocated, true)
+assert.deepEqual(
+  third.root.children.map((item) => item.title),
+  ['周报'],
+  '原文件夹不存在时没有恢复到全部书签'
+)
+console.log('✓ 原文件夹不存在时恢复到全部书签')
+
+const fourth = makeTrashRoot()
+const mergeEntry = {
+  ...collectTrashEntries(fourth.root, [fourth.project.id], 30, trashNow)[0],
+  parentId: fourth.root.id
+}
+removeItems(fourth.root, [fourth.project.id])
+// 目标目录已有同名文件夹，恢复时应该合并进去
+const existingProject = createFolder('项目 A')
+existingProject.children.push(createBookmark('已有书签', 'https://existing.example.com'))
+fourth.root.children.push(existingProject)
+const mergedRestore = restoreTrashEntry(fourth.root, mergeEntry)
+assert.equal(mergedRestore.merged, true)
+assert.deepEqual(
+  fourth.root.children.map((item) => item.title),
+  ['工作', '项目 A'],
+  '同名文件夹没有合并恢复'
+)
+assert.deepEqual(
+  fourth.root.children[1].children.map((item) => item.title),
+  ['已有书签', '深层书签'],
+  '合并恢复时丢失了文件夹内容'
+)
+
+const fifth = makeTrashRoot()
+const duplicateEntry = {
+  ...collectTrashEntries(fifth.root, [fifth.weekly.id], 30, trashNow)[0],
+  parentId: fifth.work.id
+}
+const skipped = restoreTrashEntry(fifth.root, duplicateEntry)
+assert.equal(skipped.skipped, true)
+assert.equal(skipped.restored, false)
+assert.equal(
+  fifth.work.children.filter((item) => item.title === '周报').length,
+  1,
+  '恢复重复书签时没有跳过'
+)
+console.log('✓ 文件夹同名合并、重复书签跳过')
 
 console.log('\n书签工具测试全部通过。')
