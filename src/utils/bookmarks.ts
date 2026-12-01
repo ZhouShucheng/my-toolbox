@@ -7,6 +7,12 @@ export interface BookmarkLink {
   lastModified?: number
 }
 
+export type BookmarkSortMode = 'newest' | 'oldest' | 'title'
+
+export type BookmarkOrder = Partial<Record<BookmarkSortMode, string[]>>
+
+export const BOOKMARK_SORT_MODES: BookmarkSortMode[] = ['newest', 'oldest', 'title']
+
 export interface BookmarkFolder {
   type: 'folder'
   id: string
@@ -14,6 +20,8 @@ export interface BookmarkFolder {
   addDate?: number
   lastModified?: number
   personalToolbar?: boolean
+  /** 每种排序方式各自记住的完整顺序（文件夹在前、书签在后） */
+  orders?: BookmarkOrder
   children: BookmarkItem[]
 }
 
@@ -41,8 +49,6 @@ export interface FolderOption {
   label: string
 }
 
-export type BookmarkSortMode = 'newest' | 'oldest' | 'title'
-
 const SAFE_PROTOCOLS = /^(https?|ftp|file|mailto):/i
 const TAG_RE = /<(?:"[^"]*"|'[^']*'|[^'">])*>/g
 
@@ -65,7 +71,7 @@ export function createFolder(title: string, options: NodeOptions = {}): Bookmark
     type: 'folder',
     id: createId(),
     title: title.trim() || '未命名文件夹',
-    addDate: options.addDate ?? Date.now(),
+    addDate: options.addDate,
     lastModified: options.lastModified,
     personalToolbar: options.personalToolbar,
     children: []
@@ -82,7 +88,7 @@ export function createBookmark(
     id: createId(),
     title: title.trim() || url,
     url,
-    addDate: options.addDate ?? Date.now(),
+    addDate: options.addDate,
     lastModified: options.lastModified
   }
 }
@@ -262,8 +268,14 @@ function dateAttribute(name: string, value: number | undefined): string {
   return value === undefined ? '' : ` ${name}="${value}"`
 }
 
-function writeChildren(children: BookmarkItem[], depth: number, lines: string[]): void {
+function writeChildren(
+  folder: BookmarkFolder,
+  depth: number,
+  lines: string[],
+  mode?: BookmarkSortMode
+): void {
   const indent = '    '.repeat(depth)
+  const children = mode ? orderChildren(folder, mode) : folder.children
 
   for (const item of children) {
     if (item.type === 'bookmark') {
@@ -287,13 +299,13 @@ function writeChildren(children: BookmarkItem[], depth: number, lines: string[])
       }>${escapeHtml(item.title || '未命名文件夹')}</H3>`
     )
     lines.push(`${indent}<DL><p>`)
-    writeChildren(item.children, depth + 1, lines)
+    writeChildren(item, depth + 1, lines, mode)
     lines.push(`${indent}</DL><p>`)
   }
 }
 
-/** 导出浏览器可识别的 Netscape 书签 HTML，保留当前文件夹结构和顺序 */
-export function serializeBookmarks(root: BookmarkFolder): string {
+/** 导出浏览器可识别的 Netscape 书签 HTML，保留文件夹结构和当前排序 */
+export function serializeBookmarks(root: BookmarkFolder, mode?: BookmarkSortMode): string {
   const lines = [
     '<!DOCTYPE NETSCAPE-Bookmark-file-1>',
     '<!-- This is an automatically generated file.',
@@ -305,7 +317,7 @@ export function serializeBookmarks(root: BookmarkFolder): string {
     '<DL><p>'
   ]
 
-  writeChildren(root.children, 1, lines)
+  writeChildren(root, 1, lines, mode)
   lines.push('</DL><p>')
 
   return `${lines.join('\n')}\n`
@@ -569,47 +581,88 @@ function compareByDate(a: BookmarkItem, b: BookmarkItem, mode: 'newest' | 'oldes
 }
 
 /**
- * 排序当前文件夹：文件夹和书签分别在各自分组内排序，文件夹始终排在最前面。
- * 返回顺序是否发生变化。
+ * 按排序方式计算文件夹的展示顺序：文件夹始终在前，书签在后。
+ * 如果该方式保存过顺序，就沿用保存的顺序；新条目按当前排序规则插入。
  */
-export function sortFolderChildren(folder: BookmarkFolder, mode: BookmarkSortMode): boolean {
+export function orderChildren(folder: BookmarkFolder, mode: BookmarkSortMode): BookmarkItem[] {
+  const storedIds = folder.orders?.[mode]
   const folders = folder.children.filter((item): item is BookmarkFolder => item.type === 'folder')
   const bookmarks = folder.children.filter((item): item is BookmarkLink => item.type === 'bookmark')
 
-  const compare = (a: BookmarkItem, b: BookmarkItem): number =>
-    mode === 'title' ? titleCollator.compare(a.title, b.title) : compareByDate(a, b, mode)
-
-  folders.sort(compare)
-  bookmarks.sort(compare)
-
-  const ordered: BookmarkItem[] = [...folders, ...bookmarks]
-  const changed = ordered.some((item, index) => item !== folder.children[index])
-  if (changed) folder.children = ordered
-  return changed
+  return [...orderGroup(folders, storedIds, mode), ...orderGroup(bookmarks, storedIds, mode)]
 }
 
-/** 按给定顺序重排当前文件夹里的书签；文件夹位置不动，未知 id 忽略，缺失的书签保留原相对顺序 */
-export function reorderBookmarks(folder: BookmarkFolder, orderedIds: string[]): boolean {
-  const folders = folder.children.filter((item): item is BookmarkFolder => item.type === 'folder')
-  const bookmarks = folder.children.filter((item): item is BookmarkLink => item.type === 'bookmark')
-  const byId = new Map(bookmarks.map((bookmark) => [bookmark.id, bookmark]))
-  const ordered: BookmarkLink[] = []
+function compareItems(a: BookmarkItem, b: BookmarkItem, mode: BookmarkSortMode): number {
+  return mode === 'title' ? titleCollator.compare(a.title, b.title) : compareByDate(a, b, mode)
+}
+
+function orderGroup(
+  items: BookmarkItem[],
+  storedIds: string[] | undefined,
+  mode: BookmarkSortMode
+): BookmarkItem[] {
+  const byComparator = (a: BookmarkItem, b: BookmarkItem) => compareItems(a, b, mode)
+  if (!storedIds || storedIds.length === 0) return [...items].sort(byComparator)
+
+  const byId = new Map(items.map((item) => [item.id, item]))
+  const ordered: BookmarkItem[] = []
+  const used = new Set<string>()
+
+  for (const id of storedIds) {
+    const item = byId.get(id)
+    if (!item || used.has(id)) continue
+    ordered.push(item)
+    used.add(id)
+  }
+
+  const missing = items.filter((item) => !used.has(item.id)).sort(byComparator)
+  for (const item of missing) {
+    const index = ordered.findIndex((existing) => byComparator(item, existing) < 0)
+    if (index === -1) ordered.push(item)
+    else ordered.splice(index, 0, item)
+  }
+
+  return ordered
+}
+
+/**
+ * 把某一类（文件夹或书签）的新顺序写进当前排序方式的记忆。
+ * 另一种类的位置和顺序保持不变，文件夹仍然在书签前面。
+ */
+export function reorderFolderItems(
+  folder: BookmarkFolder,
+  mode: BookmarkSortMode,
+  type: BookmarkItem['type'],
+  orderedIds: string[]
+): boolean {
+  const current = orderChildren(folder, mode)
+  const folders = current.filter((item): item is BookmarkFolder => item.type === 'folder')
+  const bookmarks = current.filter((item): item is BookmarkLink => item.type === 'bookmark')
+  const group = type === 'folder' ? folders : bookmarks
+  const byId = new Map(group.map((item) => [item.id, item]))
+  const reordered: BookmarkItem[] = []
 
   for (const id of orderedIds) {
-    const bookmark = byId.get(id)
-    if (!bookmark) continue
-    ordered.push(bookmark)
+    const item = byId.get(id)
+    if (!item) continue
+    reordered.push(item)
     byId.delete(id)
   }
 
-  for (const bookmark of bookmarks) {
-    if (byId.has(bookmark.id)) ordered.push(bookmark)
+  for (const item of group) {
+    if (byId.has(item.id)) reordered.push(item)
   }
 
-  const children: BookmarkItem[] = [...folders, ...ordered]
-  const changed = children.some((item, index) => item !== folder.children[index])
-  if (changed) folder.children = children
-  return changed
+  const next = type === 'folder' ? [...reordered, ...bookmarks] : [...folders, ...reordered]
+  const nextIds = next.map((item) => item.id)
+  const previous = folder.orders?.[mode]
+  if (previous && previous.length === nextIds.length) {
+    const same = previous.every((id, index) => id === nextIds[index])
+    if (same) return false
+  }
+
+  folder.orders = { ...folder.orders, [mode]: nextIds }
+  return true
 }
 
 /** 批量删除书签，只处理书签，返回实际删除数量 */
@@ -771,6 +824,21 @@ function readDate(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isFinite(value) ? value : undefined
 }
 
+function readOrders(value: unknown): BookmarkOrder | undefined {
+  if (!value || typeof value !== 'object') return undefined
+  const record = value as Record<string, unknown>
+  const orders: BookmarkOrder = {}
+
+  for (const mode of BOOKMARK_SORT_MODES) {
+    const list = record[mode]
+    if (!Array.isArray(list)) continue
+    const ids = list.filter((id): id is string => typeof id === 'string')
+    if (ids.length > 0) orders[mode] = ids
+  }
+
+  return Object.keys(orders).length > 0 ? orders : undefined
+}
+
 function normalizeItem(value: unknown): BookmarkItem | null {
   if (!value || typeof value !== 'object') return null
   const record = value as Record<string, unknown>
@@ -804,6 +872,7 @@ function normalizeItem(value: unknown): BookmarkItem | null {
       addDate: readDate(record.addDate),
       lastModified: readDate(record.lastModified),
       personalToolbar: record.personalToolbar === true,
+      orders: readOrders(record.orders),
       children
     }
   }

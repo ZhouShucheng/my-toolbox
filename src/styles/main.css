@@ -458,6 +458,11 @@ body {
   color: var(--primary);
 }
 
+.sort-menu button.is-active {
+  color: var(--primary);
+  font-weight: 600;
+}
+
 .selection-bar {
   display: flex;
   flex-wrap: wrap;

@@ -16,8 +16,7 @@ import {
   parseStoredBookmarks,
   removeBookmarks as removeBookmarkItems,
   removeItem,
-  reorderBookmarks as reorderBookmarkItems,
-  sortFolderChildren,
+  reorderFolderItems,
   type BookmarkFolder,
   type BookmarkItem,
   type BookmarkSortMode
@@ -71,7 +70,7 @@ export const useBookmarksStore = defineStore('bookmarks', () => {
     const parent = findFolder(root.value, parentId)
     if (!parent || hasSiblingFolder(parent, title)) return null
 
-    const folder = createFolder(title)
+    const folder = createFolder(title, { addDate: Date.now() })
     let index = parent.children.length
     while (index > 0 && parent.children[index - 1].type === 'bookmark') index -= 1
     parent.children.splice(index, 0, folder)
@@ -83,7 +82,7 @@ export const useBookmarksStore = defineStore('bookmarks', () => {
     const parent = findFolder(root.value, parentId)
     if (!parent) return null
 
-    const bookmark = createBookmark(title, url)
+    const bookmark = createBookmark(title, url, { addDate: Date.now() })
     parent.children.push(bookmark)
     persist()
     return bookmark
@@ -140,20 +139,16 @@ export const useBookmarksStore = defineStore('bookmarks', () => {
     return removed
   }
 
-  function sortFolder(folderId: string, mode: BookmarkSortMode): boolean {
+  function reorderItems(
+    folderId: string,
+    mode: BookmarkSortMode,
+    type: BookmarkItem['type'],
+    orderedIds: string[]
+  ): boolean {
     const folder = findFolder(root.value, folderId)
     if (!folder) return false
 
-    const changed = sortFolderChildren(folder, mode)
-    if (changed) persist()
-    return changed
-  }
-
-  function reorderBookmarks(folderId: string, orderedIds: string[]): boolean {
-    const folder = findFolder(root.value, folderId)
-    if (!folder) return false
-
-    const changed = reorderBookmarkItems(folder, orderedIds)
+    const changed = reorderFolderItems(folder, mode, type, orderedIds)
     if (changed) persist()
     return changed
   }
@@ -175,8 +170,7 @@ export const useBookmarksStore = defineStore('bookmarks', () => {
     move,
     moveBookmarks,
     removeBookmarks,
-    sortFolder,
-    reorderBookmarks,
+    reorderItems,
     importChildren
   }
 })

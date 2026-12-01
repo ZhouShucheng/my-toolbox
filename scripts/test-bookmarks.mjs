@@ -15,14 +15,14 @@ import {
   moveBookmarksToFolder,
   moveItem,
   normalizeFolderOrder,
+  orderChildren,
   parseBookmarksHtml,
   parseStoredBookmarks,
   removeBookmarks,
   removeDuplicateBookmarks,
   removeItem,
-  reorderBookmarks,
-  serializeBookmarks,
-  sortFolderChildren
+  reorderFolderItems,
+  serializeBookmarks
 } from '../src/utils/bookmarks.ts'
 
 const SAMPLE = `<!DOCTYPE NETSCAPE-Bookmark-file-1>
@@ -330,56 +330,116 @@ linkUndated.addDate = undefined
 sortTree.children.push(linkOlder, folderOlder, linkOldest, folderNewer, linkNewest, linkUndated)
 
 assert.equal(normalizeFolderOrder(sortTree), true)
+const groupedOrder = [
+  'Folder B',
+  'Folder A',
+  'Bookmark B',
+  'Bookmark C',
+  'Bookmark A',
+  'Bookmark D'
+]
 assert.deepEqual(
   sortTree.children.map((item) => item.title),
-  ['Folder B', 'Folder A', 'Bookmark B', 'Bookmark C', 'Bookmark A', 'Bookmark D']
+  groupedOrder
 )
 assert.equal(normalizeFolderOrder(sortTree), false)
 
-assert.equal(sortFolderChildren(sortTree, 'title'), true)
 assert.deepEqual(
-  sortTree.children.map((item) => item.title),
+  orderChildren(sortTree, 'title').map((item) => item.title),
   ['Folder A', 'Folder B', 'Bookmark A', 'Bookmark B', 'Bookmark C', 'Bookmark D']
 )
-assert.equal(sortFolderChildren(sortTree, 'newest'), true)
 assert.deepEqual(
-  sortTree.children.map((item) => item.title),
+  orderChildren(sortTree, 'newest').map((item) => item.title),
   ['Folder A', 'Folder B', 'Bookmark B', 'Bookmark A', 'Bookmark C', 'Bookmark D']
 )
-assert.equal(sortFolderChildren(sortTree, 'oldest'), true)
 assert.deepEqual(
-  sortTree.children.map((item) => item.title),
+  orderChildren(sortTree, 'oldest').map((item) => item.title),
   ['Folder B', 'Folder A', 'Bookmark C', 'Bookmark A', 'Bookmark B', 'Bookmark D']
 )
-assert.equal(sortFolderChildren(sortTree, 'oldest'), false)
+assert.deepEqual(
+  sortTree.children.map((item) => item.title),
+  groupedOrder,
+  '计算展示顺序不能改动 children 本身'
+)
 console.log('✓ 排序：文件夹与书签分组独立排序，文件夹始终置顶，无日期条目排最后')
 
-const orderTree = createRootFolder()
-const orderFolder = createFolder('顺序')
-const orderOne = createBookmark('一', 'https://example.com/order-1')
-const orderTwo = createBookmark('二', 'https://example.com/order-2')
-const orderThree = createBookmark('三', 'https://example.com/order-3')
-orderFolder.children.push(orderOne, orderTwo, orderThree)
-orderTree.children.push(orderFolder)
+const memory = createRootFolder()
+const memFolderNew = createFolder('新文件夹', { addDate: 5_000 })
+const memFolderOld = createFolder('旧文件夹', { addDate: 1_000 })
+const memOne = createBookmark('一', 'https://example.com/mem-1', { addDate: 2_000 })
+const memTwo = createBookmark('二', 'https://example.com/mem-2', { addDate: 3_000 })
+const memThree = createBookmark('三', 'https://example.com/mem-3', { addDate: 4_000 })
+memory.children.push(memFolderNew, memFolderOld, memOne, memTwo, memThree)
 
-assert.equal(reorderBookmarks(orderFolder, [orderThree.id, orderOne.id]), true)
-assert.deepEqual(
-  orderFolder.children.map((item) => item.title),
-  ['三', '一', '二']
+assert.equal(reorderFolderItems(memory, 'oldest', 'bookmark', [memThree.id, memOne.id]), true)
+assert.equal(
+  reorderFolderItems(memory, 'oldest', 'folder', [memFolderNew.id, memFolderOld.id]),
+  true
 )
-assert.equal(reorderBookmarks(orderFolder, [orderThree.id, orderOne.id]), false)
-assert.equal(reorderBookmarks(orderFolder, [orderTwo.id, 'missing-id']), true)
 assert.deepEqual(
-  orderFolder.children.map((item) => item.title),
-  ['二', '三', '一']
+  orderChildren(memory, 'oldest').map((item) => item.title),
+  ['新文件夹', '旧文件夹', '三', '一', '二']
 )
-assert.equal(removeBookmarks(orderFolder, [orderTwo.id, 'missing-id']), 1)
 assert.deepEqual(
-  orderFolder.children.map((item) => item.title),
-  ['三', '一']
+  orderChildren(memory, 'newest').map((item) => item.title),
+  ['新文件夹', '旧文件夹', '三', '二', '一'],
+  '拖动最旧排序不应影响最新排序'
 )
-assert.equal(removeBookmarks(orderFolder, []), 0)
-console.log('✓ 手动排序与批量删除书签：忽略无效 id，文件夹不参与')
+assert.equal(reorderFolderItems(memory, 'oldest', 'bookmark', [memThree.id, memOne.id]), false)
+assert.equal(reorderFolderItems(memory, 'oldest', 'bookmark', [memOne.id, 'missing-id']), true)
+assert.deepEqual(
+  orderChildren(memory, 'oldest').map((item) => item.title),
+  ['新文件夹', '旧文件夹', '一', '三', '二']
+)
+
+const memLate = createBookmark('新来的', 'https://example.com/mem-late', { addDate: 9_000 })
+const memEarlyFolder = createFolder('更早的文件夹', { addDate: 500 })
+memory.children.push(memLate, memEarlyFolder)
+assert.deepEqual(
+  orderChildren(memory, 'oldest').map((item) => item.title),
+  ['更早的文件夹', '新文件夹', '旧文件夹', '一', '三', '二', '新来的'],
+  '新条目要按当前排序方式插入到记住的顺序里'
+)
+assert.deepEqual(
+  orderChildren(memory, 'newest').map((item) => item.title),
+  ['新文件夹', '旧文件夹', '更早的文件夹', '新来的', '三', '二', '一']
+)
+
+const memoryStored = parseStoredBookmarks(JSON.stringify({ version: 1, root: memory }))
+assert.ok(memoryStored, '带排序记忆的数据无法解析')
+assert.deepEqual(
+  orderChildren(memoryStored, 'oldest').map((item) => item.title),
+  ['更早的文件夹', '新文件夹', '旧文件夹', '一', '三', '二', '新来的'],
+  '刷新后没有恢复排序记忆'
+)
+console.log('✓ 三种排序各自记住顺序，新条目按当前排序插入，刷新后不丢失')
+
+const exportModeRoot = createRootFolder()
+const exportFolder = createFolder('导出文件夹')
+exportFolder.children.push(
+  createBookmark('旧', 'https://example.com/old', { addDate: 1_000 }),
+  createBookmark('新', 'https://example.com/new', { addDate: 2_000 })
+)
+exportModeRoot.children.push(exportFolder)
+const exportedOldest = serializeBookmarks(exportModeRoot, 'oldest')
+assert(
+  exportedOldest.indexOf('>旧</A>') < exportedOldest.indexOf('>新</A>'),
+  '按最旧导出时顺序错误'
+)
+const exportedNewest = serializeBookmarks(exportModeRoot, 'newest')
+assert(
+  exportedNewest.indexOf('>新</A>') < exportedNewest.indexOf('>旧</A>'),
+  '按最新导出时顺序错误'
+)
+console.log('✓ 导出使用当前排序方式的顺序')
+
+assert.equal(removeBookmarks(memory, [memOne.id, 'missing-id']), 1)
+assert.deepEqual(
+  orderChildren(memory, 'oldest').map((item) => item.title),
+  ['更早的文件夹', '新文件夹', '旧文件夹', '三', '二', '新来的']
+)
+assert.equal(removeBookmarks(memory, []), 0)
+console.log('✓ 批量删除书签：忽略无效 id')
 
 const stored = JSON.stringify({ version: 1, root: parsed.root })
 const restored = parseStoredBookmarks(stored)

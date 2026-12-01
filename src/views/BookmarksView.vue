@@ -34,6 +34,7 @@ import {
   isSafeBookmarkUrl,
   listFolderOptions,
   normalizeUrl,
+  orderChildren,
   parseBookmarksHtml,
   removeDuplicateBookmarks,
   serializeBookmarks,
@@ -75,6 +76,7 @@ interface BatchMoveState {
 interface DragState {
   folderId: string
   id: string
+  type: BookmarkItem['type']
   order: string[]
 }
 
@@ -119,7 +121,7 @@ let pressTimer: number | undefined
 let pressPointerId = -1
 let pressStartX = 0
 let pressStartY = 0
-let suppressBookmarkClick = false
+let suppressRowClick = false
 let suppressClickTimer: number | undefined
 
 const currentFolder = computed(() => findFolder(store.root, currentFolderId.value) ?? store.root)
@@ -139,26 +141,28 @@ const allSelected = computed(
 const batchMoveOptions = computed(() => listFolderOptions(store.root))
 const displayedChildren = computed(() => {
   const folder = currentFolder.value
+  const ordered = orderChildren(folder, sortMode.value)
   const state = dragging.value
-  if (!state || state.folderId !== folder.id) return folder.children
+  if (!state || state.folderId !== folder.id) return ordered
 
-  const folders = folder.children.filter((item): item is BookmarkFolder => item.type === 'folder')
-  const bookmarks = folder.children.filter((item): item is BookmarkLink => item.type === 'bookmark')
-  const byId = new Map(bookmarks.map((bookmark) => [bookmark.id, bookmark]))
-  const ordered: BookmarkLink[] = []
+  const folders = ordered.filter((item): item is BookmarkFolder => item.type === 'folder')
+  const bookmarks = ordered.filter((item): item is BookmarkLink => item.type === 'bookmark')
+  const group = state.type === 'folder' ? folders : bookmarks
+  const byId = new Map(group.map((item) => [item.id, item]))
+  const preview: BookmarkItem[] = []
 
   for (const id of state.order) {
-    const bookmark = byId.get(id)
-    if (!bookmark) continue
-    ordered.push(bookmark)
+    const item = byId.get(id)
+    if (!item) continue
+    preview.push(item)
     byId.delete(id)
   }
 
-  for (const bookmark of bookmarks) {
-    if (byId.has(bookmark.id)) ordered.push(bookmark)
+  for (const item of group) {
+    if (byId.has(item.id)) preview.push(item)
   }
 
-  return [...folders, ...ordered]
+  return state.type === 'folder' ? [...preview, ...bookmarks] : [...folders, ...preview]
 })
 
 const editorTitle = computed(() => {
@@ -314,9 +318,22 @@ const sortLabels: Record<BookmarkSortMode, string> = {
   title: '按名称排序'
 }
 
+const SORT_MODE_STORAGE_KEY = 'json-toolbox:bookmark-sort-mode'
+
+function readSortMode(): BookmarkSortMode {
+  try {
+    const stored = localStorage.getItem(SORT_MODE_STORAGE_KEY)
+    if (stored && stored in sortLabels) return stored as BookmarkSortMode
+  } catch {
+    /* 忽略读取失败 */
+  }
+  return 'newest'
+}
+
+const sortMode = ref<BookmarkSortMode>(readSortMode())
 const sortMenuOpen = ref(false)
 const sortControlRef = ref<HTMLElement | null>(null)
-const sortLabel = ref('排序方式')
+const sortLabel = computed(() => sortLabels[sortMode.value])
 
 function toggleSortMenu() {
   sortMenuOpen.value = !sortMenuOpen.value
@@ -327,10 +344,14 @@ function closeSortMenu() {
 }
 
 function applySort(mode: BookmarkSortMode) {
-  sortLabel.value = sortLabels[mode]
-  store.sortFolder(currentFolderId.value, mode)
+  sortMode.value = mode
+  try {
+    localStorage.setItem(SORT_MODE_STORAGE_KEY, mode)
+  } catch {
+    /* 忽略写入失败 */
+  }
   closeSortMenu()
-  reportSaved(`已按「${sortLabels[mode]}」排序当前文件夹`)
+  reportSaved(`已切换到「${sortLabels[mode]}」`)
 }
 
 function handleSortOutside(event: PointerEvent) {
@@ -359,9 +380,14 @@ function clearSuppressTimer() {
 }
 
 function handleBookmarkClick(event: MouseEvent) {
-  if (!suppressBookmarkClick) return
+  if (!suppressRowClick) return
   event.preventDefault()
   event.stopPropagation()
+}
+
+function handleFolderClick(id: string) {
+  if (suppressRowClick) return
+  enterFolder(id)
 }
 
 function preventNativeDrag(event: DragEvent) {
@@ -373,11 +399,12 @@ function handleRowContextMenu(event: MouseEvent) {
 }
 
 function handleRowPointerDown(event: PointerEvent, item: BookmarkItem) {
-  if (!manageMode.value || item.type !== 'bookmark') return
+  if (!manageMode.value) return
   if (event.pointerType === 'mouse' && event.button !== 0) return
 
   const target = event.target as HTMLElement
-  if (target.closest('button, input, label, .bookmark-check')) return
+  const interactive = target.closest('button, input, label, a')
+  if (interactive && !interactive.classList.contains('bookmark-main')) return
 
   clearPressTimer()
   pressPointerId = event.pointerId
@@ -391,25 +418,27 @@ function handleRowPointerDown(event: PointerEvent, item: BookmarkItem) {
   }, 450)
 }
 
-function beginDrag(folderId: string, item: BookmarkLink) {
+function beginDrag(folderId: string, item: BookmarkItem) {
   if (!manageMode.value) return
 
   const folder = findFolder(store.root, folderId)
   if (!folder) return
 
-  const order = folder.children
-    .filter((child): child is BookmarkLink => child.type === 'bookmark')
-    .map((bookmark) => bookmark.id)
+  const order = orderChildren(folder, sortMode.value)
+    .filter((child) => child.type === item.type)
+    .map((child) => child.id)
 
   if (!order.includes(item.id)) return
-  dragging.value = { folderId, id: item.id, order }
+  dragging.value = { folderId, id: item.id, type: item.type, order }
 }
 
 function moveDragTo(clientY: number) {
   const state = dragging.value
   if (!state) return
 
-  const rows = Array.from(document.querySelectorAll<HTMLElement>('.bookmark-row[data-bookmark-id]'))
+  const rows = Array.from(
+    document.querySelectorAll<HTMLElement>(`.bookmark-row[data-drag-type="${state.type}"]`)
+  )
   if (rows.length === 0) return
 
   let index = rows.length
@@ -459,16 +488,16 @@ function handleWindowPointerUp(event: PointerEvent) {
   if (!state) return
 
   dragging.value = null
-  const changed = store.reorderBookmarks(state.folderId, state.order)
+  const changed = store.reorderItems(state.folderId, sortMode.value, state.type, state.order)
 
-  suppressBookmarkClick = true
+  suppressRowClick = true
   clearSuppressTimer()
   suppressClickTimer = window.setTimeout(() => {
-    suppressBookmarkClick = false
+    suppressRowClick = false
     suppressClickTimer = undefined
   }, 400)
 
-  if (changed) reportSaved('书签顺序已更新')
+  if (changed) reportSaved(state.type === 'folder' ? '文件夹顺序已更新' : '书签顺序已更新')
 }
 
 function cancelDrag() {
@@ -721,7 +750,7 @@ function handleExport() {
     return
   }
 
-  const html = serializeBookmarks(store.root)
+  const html = serializeBookmarks(store.root, sortMode.value)
   const blob = new Blob([html], { type: 'text/html;charset=utf-8' })
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
@@ -820,9 +849,33 @@ onBeforeUnmount(() => {
               <span class="sort-label">{{ sortLabel }}</span>
             </button>
             <div v-if="sortMenuOpen" class="sort-menu" role="menu" aria-label="排序当前文件夹">
-              <button type="button" role="menuitem" @click="applySort('newest')">按最新排序</button>
-              <button type="button" role="menuitem" @click="applySort('oldest')">按最旧排序</button>
-              <button type="button" role="menuitem" @click="applySort('title')">按名称排序</button>
+              <button
+                type="button"
+                role="menuitem"
+                :class="{ 'is-active': sortMode === 'newest' }"
+                :aria-current="sortMode === 'newest' ? 'true' : undefined"
+                @click="applySort('newest')"
+              >
+                按最新排序
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                :class="{ 'is-active': sortMode === 'oldest' }"
+                :aria-current="sortMode === 'oldest' ? 'true' : undefined"
+                @click="applySort('oldest')"
+              >
+                按最旧排序
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                :class="{ 'is-active': sortMode === 'title' }"
+                :aria-current="sortMode === 'title' ? 'true' : undefined"
+                @click="applySort('title')"
+              >
+                按名称排序
+              </button>
             </div>
           </div>
           <button
@@ -869,7 +922,9 @@ onBeforeUnmount(() => {
         </button>
         <button class="btn btn-ghost btn-sm" type="button" @click="exitManageMode">完成</button>
       </div>
-      <p v-if="selectableBookmarks.length > 1" class="selection-hint">长按书签可上下拖动调整顺序</p>
+      <p v-if="currentFolder.children.length > 1" class="selection-hint">
+        长按文件夹或书签可上下拖动调整顺序
+      </p>
     </div>
 
     <div
@@ -909,10 +964,10 @@ onBeforeUnmount(() => {
           class="bookmark-row"
           :class="{
             'is-selected': manageMode && item.type === 'bookmark' && isSelected(item.id),
-            'is-manageable': manageMode && item.type === 'bookmark',
+            'is-manageable': manageMode,
             'is-dragging': dragging?.id === item.id
           }"
-          :data-bookmark-id="item.type === 'bookmark' ? item.id : undefined"
+          :data-drag-type="manageMode ? item.type : undefined"
           @pointerdown="handleRowPointerDown($event, item)"
           @contextmenu="handleRowContextMenu"
         >
@@ -929,7 +984,7 @@ onBeforeUnmount(() => {
             v-if="item.type === 'folder'"
             class="bookmark-main"
             type="button"
-            @click="enterFolder(item.id)"
+            @click="handleFolderClick(item.id)"
           >
             <span class="bookmark-avatar is-folder" aria-hidden="true">
               <Folder :size="17" />
@@ -986,6 +1041,9 @@ onBeforeUnmount(() => {
               </button>
             </template>
             <template v-else>
+              <span class="bookmark-grip" title="长按可拖动排序" aria-hidden="true">
+                <GripVertical :size="16" />
+              </span>
               <button
                 type="button"
                 :aria-label="`编辑 ${item.title}`"

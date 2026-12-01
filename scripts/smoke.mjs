@@ -512,16 +512,16 @@ try {
   await addBookmark('C', 'example.com/sort-c')
   bookmarkNames = await page.locator('.bookmark-name').allTextContents()
   assert(
-    textOf(bookmarkNames) === textOf(['B', 'A', 'C']),
-    `添加书签顺序异常：${textOf(bookmarkNames)}`
+    textOf(bookmarkNames) === textOf(['C', 'A', 'B']),
+    `新书签没有按默认的最新排序插入：${textOf(bookmarkNames)}`
   )
 
   await addFolder('Zeta')
   await addFolder('Alpha')
   bookmarkNames = await page.locator('.bookmark-name').allTextContents()
   assert(
-    textOf(bookmarkNames) === textOf(['Zeta', 'Alpha', 'B', 'A', 'C']),
-    `文件夹没有置顶：${textOf(bookmarkNames)}`
+    textOf(bookmarkNames) === textOf(['Alpha', 'Zeta', 'C', 'A', 'B']),
+    `文件夹没有按最新排序置顶：${textOf(bookmarkNames)}`
   )
 
   const sortBox = await page.locator('.sort-control').boundingBox()
@@ -533,7 +533,10 @@ try {
       Math.abs(sortBox.y - manageBox.y) < 1,
     `排序控件和管理按钮没有平分同一行：${JSON.stringify({ sortBox, manageBox })}`
   )
-  assert((await page.locator('.sort-label').innerText()) === '排序方式', '排序控件默认没有显示文字')
+  assert(
+    (await page.locator('.sort-label').innerText()) === '按最新排序',
+    '排序控件默认没有显示「按最新排序」'
+  )
 
   const sortBy = async (label) => {
     await page.locator('.sort-trigger').click()
@@ -602,6 +605,64 @@ try {
     textOf(bookmarkNames) === textOf(['Zeta', 'Alpha', 'C', 'B', 'A']),
     `长按拖动排序异常：${textOf(bookmarkNames)}`
   )
+  console.log('✓ 管理模式长按拖动书签，只改变当前排序方式的顺序')
+
+  const dismissNotice = async () => {
+    const close = page.getByRole('button', { name: '关闭提示' })
+    if ((await close.count()) > 0) await close.click()
+    await page.waitForTimeout(40)
+  }
+
+  await dismissNotice()
+  await sortBy('按最新排序')
+  bookmarkNames = await page.locator('.bookmark-name').allTextContents()
+  assert(
+    textOf(bookmarkNames) === textOf(['Alpha', 'Zeta', 'C', 'A', 'B']),
+    `拖动后切换排序影响了「按最新」的顺序：${textOf(bookmarkNames)}`
+  )
+  await dismissNotice()
+
+  const alphaFolderRow = page.locator('.bookmark-row').filter({
+    has: page.locator('.bookmark-name', { hasText: /^Alpha$/ })
+  })
+  const zetaFolderRow = page.locator('.bookmark-row').filter({
+    has: page.locator('.bookmark-name', { hasText: /^Zeta$/ })
+  })
+  await alphaFolderRow.scrollIntoViewIfNeeded()
+  await page.waitForTimeout(80)
+  const alphaBox = await alphaFolderRow.boundingBox()
+  const zetaBox = await zetaFolderRow.boundingBox()
+  assert(alphaBox && zetaBox, '找不到用于拖动排序的文件夹行')
+  await page.mouse.move(alphaBox.x + alphaBox.width / 2, alphaBox.y + alphaBox.height / 2)
+  await page.mouse.down()
+  await page.waitForTimeout(650)
+  await page.mouse.move(zetaBox.x + zetaBox.width / 2, zetaBox.y + zetaBox.height - 4, { steps: 6 })
+  await page.waitForTimeout(120)
+  await page.mouse.up()
+  await page.waitForTimeout(120)
+  bookmarkNames = await page.locator('.bookmark-name').allTextContents()
+  assert(
+    textOf(bookmarkNames) === textOf(['Zeta', 'Alpha', 'C', 'A', 'B']),
+    `长按拖动文件夹排序异常：${textOf(bookmarkNames)}`
+  )
+  await dismissNotice()
+  console.log('✓ 管理模式下长按拖动文件夹，文件夹之间互换顺序')
+
+  await sortBy('按名称排序')
+  bookmarkNames = await page.locator('.bookmark-name').allTextContents()
+  assert(
+    textOf(bookmarkNames) === textOf(['Alpha', 'Zeta', 'A', 'B', 'C']),
+    `文件夹拖动影响了「按名称」的顺序：${textOf(bookmarkNames)}`
+  )
+  await dismissNotice()
+
+  await sortBy('按最旧排序')
+  bookmarkNames = await page.locator('.bookmark-name').allTextContents()
+  assert(
+    textOf(bookmarkNames) === textOf(['Zeta', 'Alpha', 'C', 'B', 'A']),
+    `切回「按最旧」没有恢复拖动后的书签顺序：${textOf(bookmarkNames)}`
+  )
+  await dismissNotice()
 
   await page.getByRole('checkbox', { name: '选择 B' }).check()
   await page.getByRole('checkbox', { name: '选择 A' }).check()
@@ -619,6 +680,27 @@ try {
   await page.getByRole('button', { name: '完成' }).click()
   assert((await page.locator('.bookmark-actions').count()) === 0, '退出管理后仍显示行内操作按钮')
   console.log('✓ 长按拖动调整顺序，批量删除选中书签')
+
+  await page.reload({ waitUntil: 'load' })
+  await page.getByRole('heading', { level: 1, name: '书签管理' }).waitFor()
+  assert(
+    (await page.locator('.sort-label').innerText()) === '按最旧排序',
+    '刷新后没有记住当前排序方式'
+  )
+  await page.getByRole('button', { name: /^测试排序/ }).click()
+  bookmarkNames = await page.locator('.bookmark-name').allTextContents()
+  assert(
+    textOf(bookmarkNames) === textOf(['Zeta', 'Alpha', 'C']),
+    `刷新后拖动顺序复位：${textOf(bookmarkNames)}`
+  )
+  await sortBy('按名称排序')
+  bookmarkNames = await page.locator('.bookmark-name').allTextContents()
+  assert(
+    textOf(bookmarkNames) === textOf(['Alpha', 'Zeta', 'C']),
+    `刷新后「按名称」顺序异常：${textOf(bookmarkNames)}`
+  )
+  await dismissNotice()
+  console.log('✓ 刷新后恢复当前排序方式与各排序记住的顺序')
 
   assert(consoleErrors.length === 0, `浏览器控制台报错：\n${consoleErrors.join('\n')}`)
   console.log('✓ 无控制台报错')
