@@ -548,11 +548,19 @@ try {
     await page.waitForTimeout(40)
   }
 
+  const dismissNotice = async () => {
+    const close = page.getByRole('button', { name: '关闭提示' })
+    if ((await close.count()) > 0) await close.click()
+    await page.waitForTimeout(40)
+  }
+
+  await dismissNotice()
   await sortBy('按名称排序')
   assert(
     (await page.locator('.sort-label').innerText()) === '按名称排序',
     '排序控件没有显示当前排序方式'
   )
+  assert((await page.locator('.bookmark-notice').count()) === 0, '切换排序后不应再弹出提示')
   bookmarkNames = await page.locator('.bookmark-name').allTextContents()
   assert(
     textOf(bookmarkNames) === textOf(['Alpha', 'Zeta', 'A', 'B', 'C']),
@@ -572,8 +580,7 @@ try {
     textOf(bookmarkNames) === textOf(['Zeta', 'Alpha', 'B', 'A', 'C']),
     `最旧优先排序异常：${textOf(bookmarkNames)}`
   )
-  await page.getByRole('button', { name: '关闭提示' }).click()
-  console.log('✓ 文件夹置顶，文件夹与书签分别按名称、新到旧、旧到新排序')
+  console.log('✓ 文件夹置顶，文件夹与书签分别按名称、新到旧、旧到新排序，切换排序不弹提示')
 
   await page.getByRole('button', { name: '管理', exact: true }).click()
   await page.getByRole('button', { name: '编辑 Zeta' }).waitFor()
@@ -597,7 +604,34 @@ try {
 
   const originalViewport = page.viewportSize()
   await page.setViewportSize({ width: 390, height: 420 })
+  await page.evaluate(() => window.scrollTo(0, 0))
   await page.waitForTimeout(120)
+  const mobileLayout = await page.evaluate(() => {
+    const rectOf = (selector) => {
+      const el = document.querySelector(selector)
+      if (!el) return null
+      const rect = el.getBoundingClientRect()
+      return { top: rect.top, bottom: rect.bottom }
+    }
+    return {
+      tools: rectOf('.bookmark-tools'),
+      dock: rectOf('.manage-dock'),
+      breadcrumb: rectOf('.breadcrumb'),
+      firstRow: rectOf('.bookmark-row')
+    }
+  })
+  assert(
+    mobileLayout.tools && mobileLayout.dock && mobileLayout.breadcrumb && mobileLayout.firstRow,
+    `手机端布局元素缺失：${textOf(mobileLayout)}`
+  )
+  assert(
+    mobileLayout.tools.bottom <= mobileLayout.dock.top + 1 &&
+      mobileLayout.dock.bottom <= mobileLayout.breadcrumb.top + 1 &&
+      mobileLayout.breadcrumb.bottom <= mobileLayout.firstRow.top + 1,
+    `手机端「全部书签」路径没有紧贴第一个条目：${textOf(mobileLayout)}`
+  )
+  await page.screenshot({ path: `${SHOT_DIR}/smoke-bookmarks-mobile-manage.png` })
+  console.log('✓ 手机端工具栏在上，路径在管理工具栏之后、第一个条目之前')
   const stickyDock = await page.evaluate(async () => {
     window.scrollTo(0, document.documentElement.scrollHeight)
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
@@ -651,12 +685,6 @@ try {
     `长按拖动排序异常：${textOf(bookmarkNames)}`
   )
   console.log('✓ 管理模式长按拖动书签，只改变当前排序方式的顺序')
-
-  const dismissNotice = async () => {
-    const close = page.getByRole('button', { name: '关闭提示' })
-    if ((await close.count()) > 0) await close.click()
-    await page.waitForTimeout(40)
-  }
 
   await dismissNotice()
   await sortBy('按最新排序')

@@ -214,6 +214,7 @@ JSON 处理流程：
 - 内容最大宽度 1120px；顶栏内部也限制在 1120px。
 - 首页卡片用 `repeat(auto-fill, minmax(260px, 1fr))`，窄屏自然变成单列。
 - 书签页：普通模式列表行不显示操作按钮；管理模式下文件夹和书签都显示复选框、拖动把手和编辑；长按行本身即可拖动排序（文件夹普通模式保留右侧箭头作为进入提示，管理模式隐藏）。窄屏按钮保持 36px，标题/地址省略号截断。移动端工具栏是两列网格：第一行「新建文件夹 / 添加书签」，第二行「排序 / 管理」，两组各占一半宽度。
+- 移动端布局顺序：工具栏在最上面，下面是管理工具栏（开启时），再下面是面包屑路径「全部书签」，最后才是第一个文件夹/书签。实现方式是给书签内容套 `.bookmark-body`，移动端用 flex `order` 重排，`.bookmark-bar` 设为 `display: contents`，桌面端保持路径和工具栏同一行。
 - 断点：`820px` 以下编辑区单列；`560px` 以下按钮铺满、隐藏次要提示。
 - 使用 `env(safe-area-inset-*)` 适配刘海和底部手势区。
 - 编辑区固定高度（桌面 360px / 移动 260px，最大 60-70vh）+ 内部滚动，避免大 JSON 把页面撑长。
@@ -250,7 +251,7 @@ JSON 处理流程：
 - `scripts/smoke.mjs`：
   - 自动检测 `127.0.0.1:4173`，没服务就自己起 `vite preview`，退出时关掉。
   - 检查首页卡片与跳转、JSON 格式化+排序/压缩/错误定位、动作按钮高亮互斥、手机端提示弹窗、书签导入/重复弹窗/跳过重复/同名文件夹合并/文件夹浏览与置顶/三种排序各自记忆/新建项按当前排序插入/管理模式勾选文件夹和书签/全选/批量移动/批量删除文件夹和书签/管理工具栏滚动吸附/长按拖动文件夹和书签/刷新后顺序保持/导出下载/持久化/手动增删、Service Worker 激活、手机单列无横向溢出、控制台无报错。
-  - 截图写到 `/tmp/opencode/smoke-home.png`、`smoke-home-mobile.png`、`smoke-desktop.png`、`smoke-mobile.png`、`smoke-bookmarks.png`、`smoke-bookmarks-select.png`、`smoke-bookmarks-manage.png`、`smoke-bookmarks-sticky.png`，**不要提交**。
+  - 截图写到 `/tmp/opencode/smoke-home.png`、`smoke-home-mobile.png`、`smoke-desktop.png`、`smoke-mobile.png`、`smoke-bookmarks.png`、`smoke-bookmarks-select.png`、`smoke-bookmarks-manage.png`、`smoke-bookmarks-mobile-manage.png`、`smoke-bookmarks-sticky.png`，**不要提交**。
   - 改 UI 后必须跑 `pnpm build && pnpm smoke`，光看类型检查不够。
 - Playwright 浏览器不在仓库里：新环境要 `pnpm exec playwright install chromium`；缺系统库用 `pnpm exec playwright install-deps chromium`。装完缓存在 `/root/.oc-opencode2/cache/ms-playwright`（OpenCode 环境），删缓存后需重装。
 - 这台机器内存有限：只跑一个 Chromium 实例，脚本结束会关闭 browser。

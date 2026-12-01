@@ -339,7 +339,6 @@ function applySort(mode: BookmarkSortMode) {
     /* 忽略写入失败 */
   }
   closeSortMenu()
-  reportSaved(`已切换到「${sortLabels[mode]}」`)
 }
 
 function handleSortOutside(event: PointerEvent) {
@@ -768,249 +767,250 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <div class="bookmark-bar">
-      <nav class="breadcrumb" aria-label="书签位置">
-        <template v-for="(entry, index) in breadcrumb" :key="entry.id">
-          <ChevronRight v-if="index > 0" :size="13" class="crumb-sep" aria-hidden="true" />
-          <button
-            v-if="index < breadcrumb.length - 1"
-            class="crumb"
-            type="button"
-            @click="currentFolderId = entry.id"
-          >
-            {{ entry.label }}
-          </button>
-          <span v-else class="crumb-current">{{ entry.label }}</span>
-        </template>
-      </nav>
-
-      <div class="bookmark-tools">
-        <button class="btn btn-ghost btn-sm" type="button" @click="openCreate('folder')">
-          <FolderPlus :size="15" />
-          新建文件夹
-        </button>
-        <button class="btn btn-ghost btn-sm" type="button" @click="openCreate('bookmark')">
-          <BookmarkPlus :size="15" />
-          添加书签
-        </button>
-        <div class="sort-group">
-          <div class="sort-control" ref="sortControlRef">
+    <div class="bookmark-body">
+      <div class="bookmark-bar">
+        <nav class="breadcrumb" aria-label="书签位置">
+          <template v-for="(entry, index) in breadcrumb" :key="entry.id">
+            <ChevronRight v-if="index > 0" :size="13" class="crumb-sep" aria-hidden="true" />
             <button
-              class="btn btn-ghost btn-sm sort-trigger"
+              v-if="index < breadcrumb.length - 1"
+              class="crumb"
               type="button"
-              aria-haspopup="menu"
-              :aria-expanded="sortMenuOpen"
-              @click="toggleSortMenu"
+              @click="currentFolderId = entry.id"
             >
-              <ArrowDownUp :size="15" aria-hidden="true" />
-              <span class="sort-label">{{ sortLabel }}</span>
+              {{ entry.label }}
             </button>
-            <div v-if="sortMenuOpen" class="sort-menu" role="menu" aria-label="排序当前文件夹">
-              <button
-                type="button"
-                role="menuitem"
-                :class="{ 'is-active': sortMode === 'newest' }"
-                :aria-current="sortMode === 'newest' ? 'true' : undefined"
-                @click="applySort('newest')"
-              >
-                按最新排序
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                :class="{ 'is-active': sortMode === 'oldest' }"
-                :aria-current="sortMode === 'oldest' ? 'true' : undefined"
-                @click="applySort('oldest')"
-              >
-                按最旧排序
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                :class="{ 'is-active': sortMode === 'title' }"
-                :aria-current="sortMode === 'title' ? 'true' : undefined"
-                @click="applySort('title')"
-              >
-                按名称排序
-              </button>
-            </div>
-          </div>
-          <button
-            class="btn btn-ghost btn-sm"
-            type="button"
-            :aria-pressed="manageMode"
-            @click="toggleManageMode"
-          >
-            <Settings2 :size="15" />
-            {{ manageMode ? '退出管理' : '管理' }}
-          </button>
-        </div>
-      </div>
-    </div>
+            <span v-else class="crumb-current">{{ entry.label }}</span>
+          </template>
+        </nav>
 
-    <div
-      v-if="manageMode"
-      class="manage-dock"
-      :style="{ '--manage-dock-top': `${appHeaderHeight}px` }"
-    >
-      <div class="selection-bar">
-        <span class="selection-count" aria-live="polite">已选 {{ selectedIds.length }} 项</span>
-        <div class="selection-actions">
-          <button
-            class="btn btn-ghost btn-sm"
-            type="button"
-            :disabled="selectableItems.length === 0"
-            @click="toggleSelectAll"
-          >
-            {{ allSelected ? '取消全选' : '全选当前文件夹' }}
-          </button>
-          <button
-            class="btn btn-primary btn-sm"
-            type="button"
-            :disabled="selectedIds.length === 0"
-            @click="openBatchMove"
-          >
-            <FolderInput :size="15" />
-            移动到…
-          </button>
-          <button
-            class="btn btn-danger btn-sm"
-            type="button"
-            :disabled="selectedIds.length === 0"
-            @click="openBatchDelete"
-          >
-            <Trash2 :size="15" />
-            删除选中
-          </button>
-          <button class="btn btn-ghost btn-sm" type="button" @click="exitManageMode">完成</button>
-        </div>
-        <p v-if="currentFolder.children.length > 1" class="selection-hint">
-          长按文件夹或书签可上下拖动调整顺序
-        </p>
-      </div>
-    </div>
-
-    <div
-      v-if="notice"
-      class="bookmark-notice"
-      :class="`is-${notice.kind}`"
-      :role="notice.kind === 'error' ? 'alert' : 'status'"
-    >
-      <component :is="notice.kind === 'error' ? AlertCircle : CheckCircle2" :size="17" />
-      <span>{{ notice.text }}</span>
-      <button type="button" aria-label="关闭提示" @click="dismissNotice">
-        <X :size="15" />
-      </button>
-    </div>
-
-    <div class="bookmark-panel">
-      <div v-if="currentFolder.children.length === 0" class="bookmark-empty">
-        <Bookmark :size="30" />
-        <p>{{ currentFolder.id === 'root' ? '还没有书签' : '这个文件夹还是空的' }}</p>
-        <span>导入浏览器导出的书签 HTML，或手动添加。</span>
-        <div class="bookmark-empty-actions">
-          <button class="btn btn-ghost btn-sm" type="button" @click="openCreate('bookmark')">
-            <BookmarkPlus :size="15" />
-            添加书签
-          </button>
+        <div class="bookmark-tools">
           <button class="btn btn-ghost btn-sm" type="button" @click="openCreate('folder')">
             <FolderPlus :size="15" />
             新建文件夹
           </button>
+          <button class="btn btn-ghost btn-sm" type="button" @click="openCreate('bookmark')">
+            <BookmarkPlus :size="15" />
+            添加书签
+          </button>
+          <div class="sort-group">
+            <div class="sort-control" ref="sortControlRef">
+              <button
+                class="btn btn-ghost btn-sm sort-trigger"
+                type="button"
+                aria-haspopup="menu"
+                :aria-expanded="sortMenuOpen"
+                @click="toggleSortMenu"
+              >
+                <ArrowDownUp :size="15" aria-hidden="true" />
+                <span class="sort-label">{{ sortLabel }}</span>
+              </button>
+              <div v-if="sortMenuOpen" class="sort-menu" role="menu" aria-label="排序当前文件夹">
+                <button
+                  type="button"
+                  role="menuitem"
+                  :class="{ 'is-active': sortMode === 'newest' }"
+                  :aria-current="sortMode === 'newest' ? 'true' : undefined"
+                  @click="applySort('newest')"
+                >
+                  按最新排序
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  :class="{ 'is-active': sortMode === 'oldest' }"
+                  :aria-current="sortMode === 'oldest' ? 'true' : undefined"
+                  @click="applySort('oldest')"
+                >
+                  按最旧排序
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  :class="{ 'is-active': sortMode === 'title' }"
+                  :aria-current="sortMode === 'title' ? 'true' : undefined"
+                  @click="applySort('title')"
+                >
+                  按名称排序
+                </button>
+              </div>
+            </div>
+            <button
+              class="btn btn-ghost btn-sm"
+              type="button"
+              :aria-pressed="manageMode"
+              @click="toggleManageMode"
+            >
+              <Settings2 :size="15" />
+              {{ manageMode ? '退出管理' : '管理' }}
+            </button>
+          </div>
         </div>
       </div>
 
-      <ul v-else class="bookmark-list">
-        <li
-          v-for="item in displayedChildren"
-          :key="item.id"
-          class="bookmark-row"
-          :class="{
-            'is-selected': manageMode && isSelected(item.id),
-            'is-manageable': manageMode,
-            'is-dragging': dragging?.id === item.id
-          }"
-          :data-drag-type="manageMode ? item.type : undefined"
-          @pointerdown="handleRowPointerDown($event, item)"
-          @contextmenu="handleRowContextMenu"
-        >
-          <label v-if="manageMode" class="bookmark-check">
-            <input
-              type="checkbox"
-              :checked="isSelected(item.id)"
-              :aria-label="`选择 ${item.title}`"
-              @change="toggleSelected(item.id)"
-            />
-          </label>
-
-          <button
-            v-if="item.type === 'folder'"
-            class="bookmark-main"
-            type="button"
-            @click="handleFolderClick(item.id)"
-          >
-            <span class="bookmark-avatar is-folder" aria-hidden="true">
-              <Folder :size="17" />
-            </span>
-            <span class="bookmark-text">
-              <span class="bookmark-name">{{ item.title }}</span>
-              <span class="bookmark-meta">{{ item.children.length }} 项</span>
-            </span>
-            <ChevronRight
-              v-if="!manageMode"
-              :size="16"
-              class="bookmark-chevron"
-              aria-hidden="true"
-            />
-          </button>
-
-          <a
-            v-else-if="isSafeBookmarkUrl(item.url)"
-            class="bookmark-main"
-            :href="item.url"
-            target="_blank"
-            rel="noopener noreferrer"
-            :title="item.url"
-            :draggable="manageMode ? 'false' : undefined"
-            @click="handleBookmarkClick"
-            @dragstart="preventNativeDrag"
-          >
-            <span class="bookmark-avatar" aria-hidden="true">
-              <Globe :size="16" />
-            </span>
-            <span class="bookmark-text">
-              <span class="bookmark-name">{{ item.title }}</span>
-              <span class="bookmark-meta">{{ displayUrl(item.url) }}</span>
-            </span>
-          </a>
-
-          <span v-else class="bookmark-main is-static" :title="item.url">
-            <span class="bookmark-avatar" aria-hidden="true">
-              <Globe :size="16" />
-            </span>
-            <span class="bookmark-text">
-              <span class="bookmark-name">{{ item.title }}</span>
-              <span class="bookmark-meta">{{ item.url }}</span>
-            </span>
-          </span>
-
-          <div v-if="manageMode" class="bookmark-actions">
-            <span class="bookmark-grip" title="长按可拖动排序" aria-hidden="true">
-              <GripVertical :size="16" />
-            </span>
+      <div
+        v-if="manageMode"
+        class="manage-dock"
+        :style="{ '--manage-dock-top': `${appHeaderHeight}px` }"
+      >
+        <div class="selection-bar">
+          <span class="selection-count" aria-live="polite">已选 {{ selectedIds.length }} 项</span>
+          <div class="selection-actions">
             <button
+              class="btn btn-ghost btn-sm"
               type="button"
-              :aria-label="`编辑 ${item.title}`"
-              title="编辑"
-              @click="openEdit(item)"
+              :disabled="selectableItems.length === 0"
+              @click="toggleSelectAll"
             >
-              <Pencil :size="16" />
+              {{ allSelected ? '取消全选' : '全选当前文件夹' }}
+            </button>
+            <button
+              class="btn btn-primary btn-sm"
+              type="button"
+              :disabled="selectedIds.length === 0"
+              @click="openBatchMove"
+            >
+              <FolderInput :size="15" />
+              移动到…
+            </button>
+            <button
+              class="btn btn-danger btn-sm"
+              type="button"
+              :disabled="selectedIds.length === 0"
+              @click="openBatchDelete"
+            >
+              <Trash2 :size="15" />
+              删除选中
+            </button>
+            <button class="btn btn-ghost btn-sm" type="button" @click="exitManageMode">完成</button>
+          </div>
+          <p v-if="currentFolder.children.length > 1" class="selection-hint">
+            长按文件夹或书签可上下拖动调整顺序
+          </p>
+        </div>
+      </div>
+
+      <div
+        v-if="notice"
+        class="bookmark-notice"
+        :class="`is-${notice.kind}`"
+        :role="notice.kind === 'error' ? 'alert' : 'status'"
+      >
+        <component :is="notice.kind === 'error' ? AlertCircle : CheckCircle2" :size="17" />
+        <span>{{ notice.text }}</span>
+        <button type="button" aria-label="关闭提示" @click="dismissNotice">
+          <X :size="15" />
+        </button>
+      </div>
+
+      <div class="bookmark-panel">
+        <div v-if="currentFolder.children.length === 0" class="bookmark-empty">
+          <Bookmark :size="30" />
+          <p>{{ currentFolder.id === 'root' ? '还没有书签' : '这个文件夹还是空的' }}</p>
+          <span>导入浏览器导出的书签 HTML，或手动添加。</span>
+          <div class="bookmark-empty-actions">
+            <button class="btn btn-ghost btn-sm" type="button" @click="openCreate('bookmark')">
+              <BookmarkPlus :size="15" />
+              添加书签
+            </button>
+            <button class="btn btn-ghost btn-sm" type="button" @click="openCreate('folder')">
+              <FolderPlus :size="15" />
+              新建文件夹
             </button>
           </div>
-        </li>
-      </ul>
-    </div>
+        </div>
 
+        <ul v-else class="bookmark-list">
+          <li
+            v-for="item in displayedChildren"
+            :key="item.id"
+            class="bookmark-row"
+            :class="{
+              'is-selected': manageMode && isSelected(item.id),
+              'is-manageable': manageMode,
+              'is-dragging': dragging?.id === item.id
+            }"
+            :data-drag-type="manageMode ? item.type : undefined"
+            @pointerdown="handleRowPointerDown($event, item)"
+            @contextmenu="handleRowContextMenu"
+          >
+            <label v-if="manageMode" class="bookmark-check">
+              <input
+                type="checkbox"
+                :checked="isSelected(item.id)"
+                :aria-label="`选择 ${item.title}`"
+                @change="toggleSelected(item.id)"
+              />
+            </label>
+
+            <button
+              v-if="item.type === 'folder'"
+              class="bookmark-main"
+              type="button"
+              @click="handleFolderClick(item.id)"
+            >
+              <span class="bookmark-avatar is-folder" aria-hidden="true">
+                <Folder :size="17" />
+              </span>
+              <span class="bookmark-text">
+                <span class="bookmark-name">{{ item.title }}</span>
+                <span class="bookmark-meta">{{ item.children.length }} 项</span>
+              </span>
+              <ChevronRight
+                v-if="!manageMode"
+                :size="16"
+                class="bookmark-chevron"
+                aria-hidden="true"
+              />
+            </button>
+
+            <a
+              v-else-if="isSafeBookmarkUrl(item.url)"
+              class="bookmark-main"
+              :href="item.url"
+              target="_blank"
+              rel="noopener noreferrer"
+              :title="item.url"
+              :draggable="manageMode ? 'false' : undefined"
+              @click="handleBookmarkClick"
+              @dragstart="preventNativeDrag"
+            >
+              <span class="bookmark-avatar" aria-hidden="true">
+                <Globe :size="16" />
+              </span>
+              <span class="bookmark-text">
+                <span class="bookmark-name">{{ item.title }}</span>
+                <span class="bookmark-meta">{{ displayUrl(item.url) }}</span>
+              </span>
+            </a>
+
+            <span v-else class="bookmark-main is-static" :title="item.url">
+              <span class="bookmark-avatar" aria-hidden="true">
+                <Globe :size="16" />
+              </span>
+              <span class="bookmark-text">
+                <span class="bookmark-name">{{ item.title }}</span>
+                <span class="bookmark-meta">{{ item.url }}</span>
+              </span>
+            </span>
+
+            <div v-if="manageMode" class="bookmark-actions">
+              <span class="bookmark-grip" title="长按可拖动排序" aria-hidden="true">
+                <GripVertical :size="16" />
+              </span>
+              <button
+                type="button"
+                :aria-label="`编辑 ${item.title}`"
+                title="编辑"
+                @click="openEdit(item)"
+              >
+                <Pencil :size="16" />
+              </button>
+            </div>
+          </li>
+        </ul>
+      </div>
+    </div>
     <p class="bookmark-footnote">
       导入时同名文件夹会自动合并；导出会保留文件夹结构和当前排序，可直接导入 Chrome / Edge / Firefox
       / Safari。共 {{ bookmarkTotal }} 个书签 · {{ folderTotal }} 个文件夹。

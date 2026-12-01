@@ -1484,10 +1484,38 @@ textarea.code-area {
     display: none;
   }
 
+  .bookmark-body {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .bookmark-bar {
+    display: contents;
+  }
+
   .bookmark-tools {
+    order: 1;
     display: grid;
     grid-template-columns: 1fr 1fr;
     width: 100%;
+    margin-bottom: 12px;
+  }
+
+  .manage-dock {
+    order: 2;
+  }
+
+  .bookmark-notice {
+    order: 3;
+  }
+
+  .breadcrumb {
+    order: 4;
+    margin-bottom: 8px;
+  }
+
+  .bookmark-panel {
+    order: 5;
   }
 
   .bookmark-tools > .btn {
