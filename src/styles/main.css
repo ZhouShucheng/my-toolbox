@@ -986,6 +986,146 @@ body {
   line-height: 1.6;
 }
 
+.dialog-card.is-tall {
+  height: min(76vh, 660px);
+  max-height: calc(100vh - 32px);
+}
+
+.dialog-card.is-tall .dialog-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.move-picker {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+}
+
+.move-tree {
+  flex: 1;
+  min-height: 0;
+  margin: 0 -4px;
+  padding: 4px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+
+.move-tree-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding-right: 10px;
+  border-radius: 8px;
+  color: var(--text);
+  font-size: 13.5px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.move-tree-row:hover {
+  background: color-mix(in srgb, var(--primary) 8%, transparent);
+}
+
+.move-tree-row:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
+.move-tree-row.is-selected {
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.move-tree-row.is-disabled {
+  color: var(--muted);
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
+.move-tree-toggle {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.move-tree-toggle:hover {
+  background: var(--surface);
+  color: var(--text);
+}
+
+.move-tree-toggle svg {
+  transition: transform 0.15s ease;
+}
+
+.move-tree-toggle svg.is-open {
+  transform: rotate(90deg);
+}
+
+.move-tree-spacer {
+  flex: none;
+  width: 26px;
+}
+
+.move-tree-icon {
+  flex: none;
+  color: var(--muted);
+}
+
+.move-tree-row.is-selected .move-tree-icon {
+  color: var(--primary);
+}
+
+.move-tree-title {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.move-tree-badge {
+  flex: none;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.move-tree-check {
+  flex: none;
+  color: var(--primary);
+}
+
+.move-target {
+  margin: 0;
+  min-height: 18px;
+  color: var(--muted);
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+
+.move-target strong {
+  color: var(--text);
+}
+
 .duplicate-list {
   display: flex;
   flex-direction: column;
@@ -1625,6 +1765,19 @@ textarea.code-area {
 
   .dialog-body {
     padding: 16px;
+  }
+
+  .dialog-card.is-tall {
+    height: min(90vh, calc(100vh - 32px));
+    height: min(
+      90dvh,
+      calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom))
+    );
+    max-height: calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  }
+
+  .move-tree-row {
+    min-height: 44px;
   }
 
   .form-field input,

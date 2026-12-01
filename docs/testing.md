@@ -35,6 +35,7 @@ pnpm build && pnpm smoke
   - 书签导入 / 重复弹窗 / 跳过重复 / 同名文件夹合并 / 文件夹浏览与置顶。
   - 三种排序各自记忆 / 新建项按当前排序插入 / 切换排序不弹提示。
   - 管理模式勾选文件夹和书签 / 全选 / 批量移动 / 批量删除文件夹和书签。
+  - 移动弹窗文件夹树：根和当前路径默认展开 / 展开收起子文件夹 / 未选择时移动按钮禁用 / 选中后显示完整目标路径 / 移动文件夹时自身及子文件夹「不可选」/ 手机端弹窗高度超过视口 80% 且不超出屏幕。
   - 行内三点菜单：每行都有按钮 / 上半屏向下弹出 / 下半屏向上弹出 / 文件夹无复制链接 / 选择自动进入管理 / 修改、移动、删除弹窗 / 复制链接提示。
   - 管理模式点击文件夹不进入、点书签不跳转，只切换勾选；行内无铅笔、拖动把手为横排。
   - 管理工具栏和路径整体滚动吸顶 / 桌面端路径紧贴列表第一项并单独吸顶。
@@ -50,6 +51,7 @@ pnpm build && pnpm smoke
   - `smoke-bookmarks-sticky-plain.png`（桌面端路径吸顶）、`smoke-bookmarks-notice.png`（顶栏悬浮提示）
   - `smoke-bookmarks-short-folder.png`（短文件夹进入后保持吸顶）
   - `smoke-bookmarks-row-menu-down.png`（三点菜单向下）、`smoke-bookmarks-row-menu-up.png`（三点菜单向上）
+  - `smoke-bookmarks-move-picker.png`（移动弹窗文件夹树与手机端高度）
 
 ## Playwright
 

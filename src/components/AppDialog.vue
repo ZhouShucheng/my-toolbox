@@ -5,6 +5,7 @@ import { X } from 'lucide-vue-next'
 const props = defineProps<{
   open: boolean
   title: string
+  tall?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -83,7 +84,14 @@ onBeforeUnmount(() => {
   <Teleport to="body">
     <Transition name="dialog">
       <div v-if="open" class="dialog-layer" @click.self="close">
-        <div ref="card" class="dialog-card" role="dialog" aria-modal="true" :aria-label="title">
+        <div
+          ref="card"
+          class="dialog-card"
+          :class="{ 'is-tall': tall }"
+          role="dialog"
+          aria-modal="true"
+          :aria-label="title"
+        >
           <header class="dialog-head">
             <h2>{{ title }}</h2>
             <button class="dialog-close" type="button" aria-label="关闭弹窗" @click="close">

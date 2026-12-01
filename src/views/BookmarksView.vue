@@ -29,11 +29,9 @@ import {
   countFolders,
   findFolder,
   findFolderPath,
-  folderHasDescendant,
   hasBookmark,
   hasSiblingFolder,
   isSafeBookmarkUrl,
-  listFolderOptions,
   normalizeUrl,
   orderChildren,
   parseBookmarksHtml,
@@ -76,6 +74,15 @@ interface RowMenuState {
   right: number
 }
 
+interface MoveTreeNode {
+  id: string
+  title: string
+  depth: number
+  hasChildren: boolean
+  expanded: boolean
+  disabled: boolean
+}
+
 interface DragState {
   folderId: string
   id: string
@@ -106,7 +113,8 @@ const editor = ref<EditorState>({
 
 const manageMode = ref(false)
 const selectedIds = ref<string[]>([])
-const batchMove = ref<BatchMoveState>({ open: false, target: 'root', error: '' })
+const batchMove = ref<BatchMoveState>({ open: false, target: '', error: '' })
+const moveExpandedIds = ref<string[]>([])
 const batchDeleteOpen = ref(false)
 const actionIds = ref<string[]>([])
 const rowMenu = ref<RowMenuState>({ open: false, itemId: '', direction: 'down', right: 0 })
@@ -140,17 +148,49 @@ const allSelected = computed(
     selectableItems.value.length > 0 &&
     selectableItems.value.every((item) => selectedIds.value.includes(item.id))
 )
-const batchMoveOptions = computed(() => {
+const moveBlockedIds = computed(() => {
+  const blocked = new Set<string>()
   const selectedFolders = selectableItems.value.filter(
     (item): item is BookmarkFolder => item.type === 'folder' && actionIds.value.includes(item.id)
   )
-  return listFolderOptions(store.root).filter(
-    (option) =>
-      !selectedFolders.some(
-        (folder) => option.id === folder.id || folderHasDescendant(folder, option.id)
-      )
-  )
+
+  const collect = (folder: BookmarkFolder) => {
+    blocked.add(folder.id)
+    for (const child of folder.children) {
+      if (child.type === 'folder') collect(child)
+    }
+  }
+
+  selectedFolders.forEach(collect)
+  return blocked
 })
+const moveTreeNodes = computed<MoveTreeNode[]>(() => {
+  const nodes: MoveTreeNode[] = []
+
+  const walk = (folder: BookmarkFolder, depth: number) => {
+    const childFolders = orderChildren(folder, sortMode.value).filter(
+      (item): item is BookmarkFolder => item.type === 'folder'
+    )
+    const expanded = moveExpandedIds.value.includes(folder.id)
+    nodes.push({
+      id: folder.id,
+      title: folder.title || '全部书签',
+      depth,
+      hasChildren: childFolders.length > 0,
+      expanded,
+      disabled: moveBlockedIds.value.has(folder.id)
+    })
+
+    if (!expanded) return
+    for (const child of childFolders) walk(child, depth + 1)
+  }
+
+  walk(store.root, 0)
+  return nodes
+})
+const moveTargetPath = computed(() =>
+  batchMove.value.target ? findFolderPath(store.root, batchMove.value.target) : null
+)
 const rowMenuItem = computed(() => {
   if (!rowMenu.value.open) return null
   return currentFolder.value.children.find((item) => item.id === rowMenu.value.itemId) ?? null
@@ -337,11 +377,24 @@ function toggleSelectAll() {
 function openMoveFor(ids: string[]) {
   if (ids.length === 0) return
   actionIds.value = [...ids]
-  const preferred =
-    batchMoveOptions.value.find((option) => option.id === currentFolderId.value)?.id ??
-    batchMoveOptions.value[0]?.id ??
-    'root'
-  batchMove.value = { open: true, target: preferred, error: '' }
+  const path = findFolderPath(store.root, currentFolderId.value) ?? []
+  moveExpandedIds.value = path.map((entry) => entry.id)
+  batchMove.value = { open: true, target: '', error: '' }
+}
+
+function isMoveExpanded(id: string): boolean {
+  return moveExpandedIds.value.includes(id)
+}
+
+function toggleMoveExpanded(id: string) {
+  moveExpandedIds.value = isMoveExpanded(id)
+    ? moveExpandedIds.value.filter((value) => value !== id)
+    : [...moveExpandedIds.value, id]
+}
+
+function selectMoveTarget(node: MoveTreeNode) {
+  if (node.disabled) return
+  batchMove.value = { ...batchMove.value, target: node.id, error: '' }
 }
 
 function openBatchMove() {
@@ -353,7 +406,8 @@ function openItemMove(item: BookmarkItem) {
 }
 
 function closeBatchMove() {
-  batchMove.value = { open: false, target: 'root', error: '' }
+  batchMove.value = { open: false, target: '', error: '' }
+  moveExpandedIds.value = []
   actionIds.value = []
 }
 
@@ -361,6 +415,11 @@ function confirmBatchMove() {
   const ids = actionIds.value
   if (ids.length === 0) {
     closeBatchMove()
+    return
+  }
+
+  if (!batchMove.value.target) {
+    batchMove.value.error = '请选择目标文件夹'
     return
   }
 
@@ -1325,6 +1384,7 @@ onBeforeUnmount(() => {
     <AppDialog
       :open="batchMove.open"
       :title="actionIds.length > 1 ? '批量移动' : '移动项目'"
+      tall
       @close="closeBatchMove"
     >
       <p class="dialog-desc">
@@ -1336,23 +1396,62 @@ onBeforeUnmount(() => {
         </template>
       </p>
 
-      <label class="form-field">
-        <span>目标文件夹</span>
-        <select v-model="batchMove.target">
-          <option v-for="option in batchMoveOptions" :key="option.id" :value="option.id">
-            {{ option.label }}
-          </option>
-        </select>
-      </label>
+      <div class="move-picker">
+        <div class="move-tree" role="tree" aria-label="目标文件夹">
+          <div
+            v-for="node in moveTreeNodes"
+            :key="node.id"
+            class="move-tree-row"
+            :class="{ 'is-selected': batchMove.target === node.id, 'is-disabled': node.disabled }"
+            :style="{ paddingLeft: `${6 + node.depth * 18}px` }"
+            role="treeitem"
+            :aria-level="node.depth + 1"
+            :aria-selected="batchMove.target === node.id"
+            :aria-expanded="node.hasChildren ? node.expanded : undefined"
+            :aria-disabled="node.disabled || undefined"
+            :tabindex="node.disabled ? -1 : 0"
+            @click="selectMoveTarget(node)"
+            @keydown.enter.prevent="selectMoveTarget(node)"
+            @keydown.space.prevent="selectMoveTarget(node)"
+          >
+            <button
+              v-if="node.hasChildren"
+              type="button"
+              class="move-tree-toggle"
+              :aria-label="`${node.expanded ? '收起' : '展开'} ${node.title}`"
+              @click.stop="toggleMoveExpanded(node.id)"
+            >
+              <ChevronRight :size="16" :class="{ 'is-open': node.expanded }" />
+            </button>
+            <span v-else class="move-tree-spacer" aria-hidden="true"></span>
+            <Folder :size="16" class="move-tree-icon" aria-hidden="true" />
+            <span class="move-tree-title">{{ node.title }}</span>
+            <span v-if="node.disabled" class="move-tree-badge">不可选</span>
+            <CheckCircle2
+              v-else-if="batchMove.target === node.id"
+              :size="16"
+              class="move-tree-check"
+              aria-hidden="true"
+            />
+          </div>
+        </div>
 
-      <p v-if="batchMove.error" class="form-error">{{ batchMove.error }}</p>
+        <p class="move-target" aria-live="polite">
+          <template v-if="moveTargetPath">
+            目标：<strong>{{ moveTargetPath.map((entry) => entry.label).join(' / ') }}</strong>
+          </template>
+          <template v-else>请选择目标文件夹</template>
+        </p>
+
+        <p v-if="batchMove.error" class="form-error">{{ batchMove.error }}</p>
+      </div>
 
       <template #footer>
         <button class="btn" type="button" @click="closeBatchMove">取消</button>
         <button
           class="btn btn-primary"
           type="button"
-          :disabled="actionIds.length === 0"
+          :disabled="actionIds.length === 0 || !batchMove.target"
           @click="confirmBatchMove"
         >
           移动

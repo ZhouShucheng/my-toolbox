@@ -72,6 +72,15 @@ function textOf(value) {
   return JSON.stringify(value)
 }
 
+function escapeRegExp(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+const moveTreeRow = (dialog, title) =>
+  dialog.locator('.move-tree-row').filter({
+    has: page.locator('.move-tree-title', { hasText: new RegExp(`^${escapeRegExp(title)}$`) })
+  })
+
 await ensurePreview()
 await mkdir(SHOT_DIR, { recursive: true })
 
@@ -504,8 +513,19 @@ try {
   await page.screenshot({ path: `${SHOT_DIR}/smoke-bookmarks-select.png` })
   await page.getByRole('button', { name: '移动到…' }).click()
   const batchDialog = page.getByRole('dialog')
-  await batchDialog.getByLabel('目标文件夹').selectOption({ label: '工作' })
-  await batchDialog.getByRole('button', { name: '移动', exact: true }).click()
+  const batchMoveButton = batchDialog.getByRole('button', { name: '移动', exact: true })
+  assert(await batchMoveButton.isDisabled(), '未选择目标文件夹时移动按钮应该禁用')
+  assert(
+    ((await batchDialog.innerText()) ?? '').includes('请选择目标文件夹'),
+    '移动弹窗没有提示先选择目标文件夹'
+  )
+  await moveTreeRow(batchDialog, '工作').click()
+  assert(
+    ((await batchDialog.innerText()) ?? '').includes('目标：全部书签 / 工作'),
+    '移动弹窗没有显示完整的目标路径'
+  )
+  assert(!(await batchMoveButton.isDisabled()), '选择了目标文件夹后移动按钮仍然禁用')
+  await batchMoveButton.click()
   await page.getByRole('status').filter({ hasText: '已移动 2 项到「工作」' }).waitFor()
   bookmarkNames = await page.locator('.bookmark-name').allTextContents()
   assert(
@@ -898,15 +918,46 @@ try {
   await page.getByText('已选 1 项').waitFor()
   await page.getByRole('button', { name: '移动到…' }).click()
   const folderMoveDialog = page.getByRole('dialog')
-  const targetLabels = await folderMoveDialog
-    .getByLabel('目标文件夹')
-    .locator('option')
-    .allTextContents()
+  await folderMoveDialog.locator('.move-tree').waitFor()
   assert(
-    !targetLabels.some((label) => label.endsWith('Zeta')),
-    `移动目标里仍包含被选中的文件夹：${textOf(targetLabels)}`
+    (await moveTreeRow(folderMoveDialog, '全部书签').getAttribute('aria-expanded')) === 'true' &&
+      (await moveTreeRow(folderMoveDialog, '测试排序').getAttribute('aria-expanded')) === 'true',
+    '移动弹窗没有自动展开从根到当前文件夹的路径'
   )
-  await folderMoveDialog.getByLabel('目标文件夹').selectOption({ label: '测试排序 / Alpha' })
+  const blockedRow = moveTreeRow(folderMoveDialog, 'Zeta')
+  assert(
+    (await blockedRow.getAttribute('aria-disabled')) === 'true',
+    '移动文件夹时自身在目标树里没有被标记为不可选'
+  )
+  assert(
+    ((await blockedRow.innerText()) ?? '').includes('不可选'),
+    '移动文件夹时自身没有显示「不可选」提示'
+  )
+  await moveTreeRow(folderMoveDialog, '测试排序').locator('.move-tree-toggle').click()
+  assert(
+    (await moveTreeRow(folderMoveDialog, 'Alpha').count()) === 0,
+    '收起文件夹后子文件夹仍然显示在目标树里'
+  )
+  await moveTreeRow(folderMoveDialog, '测试排序').locator('.move-tree-toggle').click()
+  assert(
+    (await moveTreeRow(folderMoveDialog, 'Alpha').count()) === 1,
+    '展开文件夹后没有显示子文件夹'
+  )
+  await moveTreeRow(folderMoveDialog, 'Alpha').click()
+  assert(
+    ((await folderMoveDialog.innerText()) ?? '').includes('目标：全部书签 / 测试排序 / Alpha'),
+    '目标树选中后没有显示完整路径'
+  )
+  await page.screenshot({ path: `${SHOT_DIR}/smoke-bookmarks-move-picker.png` })
+  const tallDialog = await folderMoveDialog.boundingBox()
+  const viewport = page.viewportSize()
+  assert(tallDialog && viewport, '移动弹窗没有显示')
+  assert(
+    tallDialog.height > viewport.height * 0.8 &&
+      tallDialog.y >= 0 &&
+      tallDialog.y + tallDialog.height <= viewport.height,
+    `手机端移动弹窗高度异常：${textOf({ tallDialog, viewport })}`
+  )
   await folderMoveDialog.getByRole('button', { name: '移动', exact: true }).click()
   await page.getByRole('status').filter({ hasText: '已移动 1 项到「Alpha」' }).waitFor()
   bookmarkNames = await page.locator('.bookmark-name').allTextContents()
@@ -1083,6 +1134,12 @@ try {
   assert(
     ((await rowMoveDialog.innerText()) ?? '').includes('根条目 5'),
     '三点菜单的移动到没有带上当前项'
+  )
+  const rowMoveButton = rowMoveDialog.getByRole('button', { name: '移动', exact: true })
+  assert(await rowMoveButton.isDisabled(), '单项移动弹窗打开时移动按钮应该禁用')
+  assert(
+    (await rowMoveDialog.locator('.move-tree-row').count()) >= 3,
+    '单项移动弹窗的目标树没有显示文件夹层级'
   )
   await rowMoveDialog.getByRole('button', { name: '取消' }).click()
   await page.waitForTimeout(400)
