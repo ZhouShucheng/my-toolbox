@@ -13,8 +13,8 @@ import {
   FolderInput,
   FolderPlus,
   Globe,
-  GripVertical,
-  Pencil,
+  GripHorizontal,
+  MoreVertical,
   Settings2,
   Trash2,
   Upload,
@@ -22,6 +22,7 @@ import {
 } from 'lucide-vue-next'
 import AppDialog from '../components/AppDialog.vue'
 import { useBookmarksStore } from '../stores/bookmarks'
+import { copyText } from '../utils/clipboard'
 import {
   analyzeImport,
   collectBookmarkLinks,
@@ -66,6 +67,15 @@ interface BatchMoveState {
   error: string
 }
 
+interface RowMenuState {
+  open: boolean
+  itemId: string
+  direction: 'down' | 'up'
+  top?: number
+  bottom?: number
+  right: number
+}
+
 interface DragState {
   folderId: string
   id: string
@@ -98,6 +108,8 @@ const manageMode = ref(false)
 const selectedIds = ref<string[]>([])
 const batchMove = ref<BatchMoveState>({ open: false, target: 'root', error: '' })
 const batchDeleteOpen = ref(false)
+const actionIds = ref<string[]>([])
+const rowMenu = ref<RowMenuState>({ open: false, itemId: '', direction: 'down', right: 0 })
 const dragging = ref<DragState | null>(null)
 const importDialogOpen = ref(false)
 const pendingImport = ref<PendingImport | null>(null)
@@ -106,6 +118,7 @@ const tailSpace = ref(0)
 const folderScrollPositions = new Map<string, number>()
 
 let navigationToken = 0
+let rowMenuTrigger: HTMLElement | null = null
 let noticeTimer: number | undefined
 let pressTimer: number | undefined
 let pressPointerId = -1
@@ -129,7 +142,7 @@ const allSelected = computed(
 )
 const batchMoveOptions = computed(() => {
   const selectedFolders = selectableItems.value.filter(
-    (item): item is BookmarkFolder => item.type === 'folder' && selectedIds.value.includes(item.id)
+    (item): item is BookmarkFolder => item.type === 'folder' && actionIds.value.includes(item.id)
   )
   return listFolderOptions(store.root).filter(
     (option) =>
@@ -137,6 +150,14 @@ const batchMoveOptions = computed(() => {
         (folder) => option.id === folder.id || folderHasDescendant(folder, option.id)
       )
   )
+})
+const rowMenuItem = computed(() => {
+  if (!rowMenu.value.open) return null
+  return currentFolder.value.children.find((item) => item.id === rowMenu.value.itemId) ?? null
+})
+const actionItem = computed(() => {
+  if (actionIds.value.length !== 1) return null
+  return selectableItems.value.find((item) => item.id === actionIds.value[0]) ?? null
 })
 const displayedChildren = computed(() => {
   const folder = currentFolder.value
@@ -180,9 +201,9 @@ const duplicateRemaining = computed(() =>
 const newBookmarkCount = computed(() => pendingImport.value?.analysis.newBookmarkCount ?? 0)
 const batchDeleteHint = computed(() => {
   const hasFolder = selectableItems.value.some(
-    (item) => item.type === 'folder' && selectedIds.value.includes(item.id)
+    (item) => item.type === 'folder' && actionIds.value.includes(item.id)
   )
-  return hasFolder ? '选中的文件夹会连同里面的内容一起删除，删除后无法恢复。' : '删除后无法恢复。'
+  return hasFolder ? '文件夹会连同里面的内容一起删除，删除后无法恢复。' : '删除后无法恢复。'
 })
 
 function clearNoticeTimer() {
@@ -313,8 +334,9 @@ function toggleSelectAll() {
   selectedIds.value = allSelected.value ? [] : selectableItems.value.map((item) => item.id)
 }
 
-function openBatchMove() {
-  if (selectedIds.value.length === 0) return
+function openMoveFor(ids: string[]) {
+  if (ids.length === 0) return
+  actionIds.value = [...ids]
   const preferred =
     batchMoveOptions.value.find((option) => option.id === currentFolderId.value)?.id ??
     batchMoveOptions.value[0]?.id ??
@@ -322,12 +344,27 @@ function openBatchMove() {
   batchMove.value = { open: true, target: preferred, error: '' }
 }
 
+function openBatchMove() {
+  openMoveFor(selectedIds.value)
+}
+
+function openItemMove(item: BookmarkItem) {
+  openMoveFor([item.id])
+}
+
 function closeBatchMove() {
   batchMove.value = { open: false, target: 'root', error: '' }
+  actionIds.value = []
 }
 
 function confirmBatchMove() {
-  const moved = store.move(selectedIds.value, batchMove.value.target)
+  const ids = actionIds.value
+  if (ids.length === 0) {
+    closeBatchMove()
+    return
+  }
+
+  const moved = store.move(ids, batchMove.value.target)
   if (moved === 0) {
     batchMove.value.error = '移动失败，目标文件夹不可用'
     return
@@ -339,17 +376,33 @@ function confirmBatchMove() {
   reportSaved(`已移动 ${moved} 项到「${target?.title ?? '全部书签'}」`)
 }
 
-function openBatchDelete() {
-  if (selectedIds.value.length === 0) return
+function openDeleteFor(ids: string[]) {
+  if (ids.length === 0) return
+  actionIds.value = [...ids]
   batchDeleteOpen.value = true
+}
+
+function openBatchDelete() {
+  openDeleteFor(selectedIds.value)
+}
+
+function openItemDelete(item: BookmarkItem) {
+  openDeleteFor([item.id])
 }
 
 function closeBatchDelete() {
   batchDeleteOpen.value = false
+  actionIds.value = []
 }
 
 function confirmBatchDelete() {
-  const removed = store.remove(selectedIds.value)
+  const ids = actionIds.value
+  if (ids.length === 0) {
+    closeBatchDelete()
+    return
+  }
+
+  const removed = store.remove(ids)
   closeBatchDelete()
   if (removed === 0) {
     showNotice('error', '删除失败，选中的内容可能已被删除')
@@ -409,7 +462,100 @@ function handleSortOutside(event: PointerEvent) {
 }
 
 function handleSortKeydown(event: KeyboardEvent) {
-  if (event.key === 'Escape') closeSortMenu()
+  if (event.key !== 'Escape') return
+  closeSortMenu()
+  closeRowMenu(true)
+}
+
+function openRowMenu(event: MouseEvent, item: BookmarkItem) {
+  if (manageMode.value) return
+  event.stopPropagation()
+
+  const trigger = event.currentTarget as HTMLElement
+  const rect = trigger.getBoundingClientRect()
+  const openDown = rect.top + rect.height / 2 <= window.innerHeight / 2
+
+  rowMenuTrigger = trigger
+  rowMenu.value = {
+    open: true,
+    itemId: item.id,
+    direction: openDown ? 'down' : 'up',
+    top: openDown ? rect.bottom + 6 : undefined,
+    bottom: openDown ? undefined : window.innerHeight - rect.top + 6,
+    right: Math.max(12, window.innerWidth - rect.right)
+  }
+
+  void nextTick(() => {
+    const menu = document.querySelector<HTMLElement>('.row-menu')
+    if (menu) {
+      const rect = menu.getBoundingClientRect()
+      const margin = 8
+      const top = Math.min(
+        Math.max(margin, rect.top),
+        Math.max(margin, window.innerHeight - margin - rect.height)
+      )
+      rowMenu.value = { ...rowMenu.value, top, bottom: undefined }
+    }
+
+    document
+      .querySelector<HTMLElement>('.row-menu [role="menuitem"]')
+      ?.focus({ preventScroll: true })
+  })
+}
+
+function closeRowMenu(restoreFocus = false) {
+  if (!rowMenu.value.open) return
+  rowMenu.value = { open: false, itemId: '', direction: 'down', right: 0 }
+  if (restoreFocus) rowMenuTrigger?.focus({ preventScroll: true })
+  rowMenuTrigger = null
+}
+
+function handleRowMenuOutside(event: PointerEvent) {
+  if (!rowMenu.value.open) return
+  const target = event.target
+  if (target instanceof Element && target.closest('.row-menu, .bookmark-more')) return
+  closeRowMenu()
+}
+
+function handleRowMenuViewportChange() {
+  closeRowMenu()
+}
+
+function handleRowMenuSelect() {
+  const item = rowMenuItem.value
+  if (!item) return
+  closeRowMenu()
+  manageMode.value = true
+  selectedIds.value = [item.id]
+}
+
+function handleRowMenuEdit() {
+  const item = rowMenuItem.value
+  if (!item) return
+  closeRowMenu()
+  openEdit(item)
+}
+
+function handleRowMenuMove() {
+  const item = rowMenuItem.value
+  if (!item) return
+  closeRowMenu()
+  openItemMove(item)
+}
+
+function handleRowMenuDelete() {
+  const item = rowMenuItem.value
+  if (!item) return
+  closeRowMenu()
+  openItemDelete(item)
+}
+
+async function handleRowMenuCopy() {
+  const item = rowMenuItem.value
+  if (!item || item.type !== 'bookmark') return
+  closeRowMenu()
+  const copied = await copyText(item.url)
+  showNotice(copied ? 'success' : 'error', copied ? '链接已复制' : '复制失败，请手动复制链接')
 }
 
 function clearPressTimer() {
@@ -426,15 +572,33 @@ function clearSuppressTimer() {
   }
 }
 
-function handleBookmarkClick(event: MouseEvent) {
-  if (!suppressRowClick) return
+function handleBookmarkClick(event: MouseEvent, item: BookmarkItem) {
+  if (suppressRowClick) {
+    event.preventDefault()
+    event.stopPropagation()
+    return
+  }
+
+  if (!manageMode.value) return
   event.preventDefault()
   event.stopPropagation()
+  toggleSelected(item.id)
 }
 
 function handleFolderClick(id: string) {
   if (suppressRowClick) return
+  if (manageMode.value) {
+    toggleSelected(id)
+    return
+  }
   enterFolder(id)
+}
+
+function handleRowClick(event: MouseEvent, item: BookmarkItem) {
+  if (!manageMode.value || suppressRowClick) return
+  const target = event.target
+  if (target instanceof Element && target.closest('a, button, input, label, .bookmark-grip')) return
+  toggleSelected(item.id)
 }
 
 function preventNativeDrag(event: DragEvent) {
@@ -556,6 +720,7 @@ function cancelDrag() {
 watch(currentFolderId, () => {
   clearSelection()
   cancelDrag()
+  closeRowMenu()
   closeBatchMove()
   closeBatchDelete()
 })
@@ -777,7 +942,10 @@ onMounted(() => {
   window.addEventListener('pointercancel', cancelDrag)
   window.addEventListener('touchmove', handleWindowTouchMove, { passive: false, capture: true })
   document.addEventListener('pointerdown', handleSortOutside)
+  document.addEventListener('pointerdown', handleRowMenuOutside)
   document.addEventListener('keydown', handleSortKeydown)
+  window.addEventListener('scroll', handleRowMenuViewportChange, true)
+  window.addEventListener('resize', handleRowMenuViewportChange)
 
   measureAppHeader()
   const header = document.querySelector<HTMLElement>('.app-header')
@@ -798,7 +966,10 @@ onBeforeUnmount(() => {
   window.removeEventListener('pointercancel', cancelDrag)
   window.removeEventListener('touchmove', handleWindowTouchMove, { capture: true })
   document.removeEventListener('pointerdown', handleSortOutside)
+  document.removeEventListener('pointerdown', handleRowMenuOutside)
   document.removeEventListener('keydown', handleSortKeydown)
+  window.removeEventListener('scroll', handleRowMenuViewportChange, true)
+  window.removeEventListener('resize', handleRowMenuViewportChange)
   dragging.value = null
 })
 </script>
@@ -996,6 +1167,7 @@ onBeforeUnmount(() => {
             }"
             :data-drag-type="manageMode ? item.type : undefined"
             @pointerdown="handleRowPointerDown($event, item)"
+            @click="handleRowClick($event, item)"
             @contextmenu="handleRowContextMenu"
           >
             <label v-if="manageMode" class="bookmark-check">
@@ -1036,7 +1208,7 @@ onBeforeUnmount(() => {
               rel="noopener noreferrer"
               :title="item.url"
               :draggable="manageMode ? 'false' : undefined"
-              @click="handleBookmarkClick"
+              @click="handleBookmarkClick($event, item)"
               @dragstart="preventNativeDrag"
             >
               <span class="bookmark-avatar" aria-hidden="true">
@@ -1058,18 +1230,22 @@ onBeforeUnmount(() => {
               </span>
             </span>
 
+            <button
+              v-if="!manageMode"
+              class="bookmark-more"
+              type="button"
+              :aria-label="`更多操作：${item.title}`"
+              aria-haspopup="menu"
+              :aria-expanded="rowMenu.open && rowMenu.itemId === item.id"
+              @click.stop="openRowMenu($event, item)"
+            >
+              <MoreVertical :size="18" />
+            </button>
+
             <div v-if="manageMode" class="bookmark-actions">
               <span class="bookmark-grip" title="长按可拖动排序" aria-hidden="true">
-                <GripVertical :size="16" />
+                <GripHorizontal :size="16" />
               </span>
-              <button
-                type="button"
-                :aria-label="`编辑 ${item.title}`"
-                title="编辑"
-                @click="openEdit(item)"
-              >
-                <Pencil :size="16" />
-              </button>
             </div>
           </li>
         </ul>
@@ -1079,6 +1255,34 @@ onBeforeUnmount(() => {
         导入时同名文件夹会自动合并；导出会保留文件夹结构和当前排序，可直接导入 Chrome / Edge /
         Firefox / Safari。共 {{ bookmarkTotal }} 个书签 · {{ folderTotal }} 个文件夹。
       </p>
+    </div>
+
+    <div
+      v-if="rowMenu.open && rowMenuItem"
+      class="row-menu"
+      :class="`is-${rowMenu.direction}`"
+      role="menu"
+      :aria-label="`${rowMenuItem.title} 的操作`"
+      :style="{
+        right: `${rowMenu.right}px`,
+        top: rowMenu.top === undefined ? undefined : `${rowMenu.top}px`,
+        bottom: rowMenu.bottom === undefined ? undefined : `${rowMenu.bottom}px`
+      }"
+    >
+      <button type="button" role="menuitem" @click="handleRowMenuSelect">选择</button>
+      <button type="button" role="menuitem" @click="handleRowMenuEdit">修改</button>
+      <button type="button" role="menuitem" @click="handleRowMenuMove">移动到…</button>
+      <button type="button" role="menuitem" class="is-danger" @click="handleRowMenuDelete">
+        删除
+      </button>
+      <button
+        v-if="rowMenuItem.type === 'bookmark'"
+        type="button"
+        role="menuitem"
+        @click="handleRowMenuCopy"
+      >
+        复制链接
+      </button>
     </div>
 
     <input
@@ -1118,11 +1322,18 @@ onBeforeUnmount(() => {
       </template>
     </AppDialog>
 
-    <AppDialog :open="batchMove.open" title="批量移动" @close="closeBatchMove">
+    <AppDialog
+      :open="batchMove.open"
+      :title="actionIds.length > 1 ? '批量移动' : '移动项目'"
+      @close="closeBatchMove"
+    >
       <p class="dialog-desc">
-        把选中的
-        <strong>{{ selectedIds.length }}</strong>
-        项移动到：
+        <template v-if="actionItem">把「{{ actionItem.title }}」移动到：</template>
+        <template v-else>
+          把选中的
+          <strong>{{ actionIds.length }}</strong>
+          项移动到：
+        </template>
       </p>
 
       <label class="form-field">
@@ -1141,7 +1352,7 @@ onBeforeUnmount(() => {
         <button
           class="btn btn-primary"
           type="button"
-          :disabled="selectedIds.length === 0"
+          :disabled="actionIds.length === 0"
           @click="confirmBatchMove"
         >
           移动
@@ -1149,11 +1360,18 @@ onBeforeUnmount(() => {
       </template>
     </AppDialog>
 
-    <AppDialog :open="batchDeleteOpen" title="删除选中的项目" @close="closeBatchDelete">
+    <AppDialog
+      :open="batchDeleteOpen"
+      :title="actionIds.length > 1 ? '批量删除' : '删除项目'"
+      @close="closeBatchDelete"
+    >
       <p class="dialog-desc">
-        确定删除选中的
-        <strong>{{ selectedIds.length }}</strong>
-        项吗？
+        <template v-if="actionItem">确定删除「{{ actionItem.title }}」吗？</template>
+        <template v-else>
+          确定删除选中的
+          <strong>{{ actionIds.length }}</strong>
+          项吗？
+        </template>
       </p>
       <p class="dialog-hint">{{ batchDeleteHint }}</p>
 

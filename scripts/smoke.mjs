@@ -427,8 +427,18 @@ try {
     (await page.locator('.bookmark-actions').count()) === 0,
     '普通模式下不应该显示行内操作按钮'
   )
+  const manualRow = page.locator('.bookmark-row').filter({ hasText: '手动书签' })
+  await manualRow.locator('.bookmark-more').click()
+  await page.getByRole('menuitem', { name: '修改' }).click()
+  const manualEditDialog = page.getByRole('dialog')
+  await manualEditDialog.getByLabel('书签名称').waitFor()
+  await manualEditDialog.getByRole('button', { name: '取消' }).click()
+  await page.waitForTimeout(350)
   await page.getByRole('button', { name: '管理', exact: true }).click()
-  await page.getByRole('button', { name: '编辑 手动书签' }).waitFor()
+  assert(
+    (await page.getByRole('button', { name: /^编辑 / }).count()) === 0,
+    '管理模式下仍然显示铅笔编辑按钮'
+  )
   await page.getByRole('checkbox', { name: '选择 手动书签' }).check()
   await page.getByRole('button', { name: '删除选中' }).click()
   const deleteBatchDialog = page.getByRole('dialog')
@@ -436,7 +446,7 @@ try {
   await page.getByRole('status').filter({ hasText: '已删除 1 项' }).waitFor()
   assert((await page.getByRole('link', { name: /手动书签/ }).count()) === 0, '删除后书签仍在列表里')
   await page.getByRole('button', { name: '完成' }).click()
-  console.log('✓ 手动添加，管理模式下编辑并批量删除书签')
+  console.log('✓ 手动添加，三点菜单修改，管理模式下批量删除书签')
 
   await page.getByRole('button', { name: '新建文件夹', exact: true }).click()
   const folderDialog = page.getByRole('dialog')
@@ -502,6 +512,7 @@ try {
     textOf(bookmarkNames) === textOf(['工作']),
     `批量移动后根目录异常：${textOf(bookmarkNames)}`
   )
+  await page.getByRole('button', { name: '完成' }).click()
   await page.getByRole('button', { name: /^工作/ }).click()
   bookmarkNames = await page.locator('.bookmark-name').allTextContents()
   assert(
@@ -509,7 +520,6 @@ try {
       textOf(['示例 A', '示例 B', '示例 D', '示例 A', '示例 B', '示例 D', '根书签', '示例 C']),
     `批量移动后的文件夹内容异常：${textOf(bookmarkNames)}`
   )
-  await page.getByRole('button', { name: '完成' }).click()
   console.log('✓ 管理模式下多选、全选并批量移动书签')
 
   await page.getByRole('button', { name: '全部书签' }).click()
@@ -619,10 +629,15 @@ try {
   console.log('✓ 文件夹置顶，文件夹与书签分别按名称、新到旧、旧到新排序，切换排序不弹提示')
 
   await page.getByRole('button', { name: '管理', exact: true }).click()
-  await page.getByRole('button', { name: '编辑 Zeta' }).waitFor()
+  await page.locator('.bookmark-grip').first().waitFor()
   assert(
     (await page.locator('.bookmark-grip').count()) === 5,
     '管理模式下文件夹和书签都应显示拖动把手'
+  )
+  assert(
+    (await page.locator('.lucide-grip-horizontal-icon').count()) === 5 &&
+      (await page.locator('.lucide-grip-vertical-icon').count()) === 0,
+    '管理模式的拖动把手不是横排六点'
   )
   assert((await page.locator('.bookmark-chevron').count()) === 0, '管理模式下文件夹仍显示进入箭头')
   assert(
@@ -634,8 +649,9 @@ try {
     '文件夹行不应再有单独的删除按钮'
   )
   assert(
-    (await page.locator('.bookmark-actions button').count()) === 5,
-    '管理模式下每行只应保留编辑按钮'
+    (await page.locator('.bookmark-actions button').count()) === 0 &&
+      (await page.locator('.lucide-pencil').count()) === 0,
+    '管理模式下每行不应再有铅笔编辑按钮'
   )
 
   const originalViewport = page.viewportSize()
@@ -901,12 +917,14 @@ try {
   await dismissNotice()
   console.log('✓ 管理模式勾选文件夹并批量移动，目标里排除自身')
 
+  await page.getByRole('button', { name: '完成' }).click()
   await page.getByRole('button', { name: /^Alpha/ }).click()
   bookmarkNames = await page.locator('.bookmark-name').allTextContents()
   assert(
     textOf(bookmarkNames) === textOf(['Zeta']),
     `移动后的文件夹没有出现在目标里：${textOf(bookmarkNames)}`
   )
+  await page.getByRole('button', { name: '管理', exact: true }).click()
   await page.getByRole('checkbox', { name: '选择 Zeta' }).check()
   await page.getByRole('button', { name: '删除选中' }).click()
   const folderDeleteDialog = page.getByRole('dialog')
@@ -951,6 +969,134 @@ try {
   await page.getByRole('heading', { level: 1, name: '书签管理' }).waitFor()
   await page.setViewportSize({ width: 390, height: 844 })
   await page.waitForTimeout(200)
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+
+  const menuLabels = async () =>
+    (await page.locator('.row-menu [role="menuitem"]').allTextContents()).map((text) => text.trim())
+
+  assert(
+    (await page.locator('.bookmark-more').count()) ===
+      (await page.locator('.bookmark-row').count()),
+    '普通模式下不是每一行都有三点按钮'
+  )
+
+  await page.evaluate(() => window.scrollTo(0, 120))
+  await page.waitForTimeout(150)
+  const upperMore = page.locator('.bookmark-row').first().locator('.bookmark-more')
+  const upperTrigger = await upperMore.boundingBox()
+  await upperMore.click()
+  await page.waitForTimeout(120)
+  const downMenu = await page.locator('.row-menu').boundingBox()
+  assert(upperTrigger && downMenu, '上半屏的三点菜单没有弹出')
+  assert(
+    downMenu.y >= upperTrigger.y + upperTrigger.height - 1,
+    `屏幕上半部分的三点菜单没有向下弹出：${textOf({ upperTrigger, downMenu })}`
+  )
+  assert(
+    textOf(await menuLabels()) === textOf(['选择', '修改', '移动到…', '删除']),
+    `文件夹菜单选项异常：${textOf(await menuLabels())}`
+  )
+  await page.screenshot({ path: `${SHOT_DIR}/smoke-bookmarks-row-menu-down.png` })
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(80)
+  assert((await page.locator('.row-menu').count()) === 0, 'Esc 没有关闭三点菜单')
+
+  const lowerMore = page.locator('.bookmark-row').nth(7).locator('.bookmark-more')
+  const lowerTrigger = await lowerMore.boundingBox()
+  await lowerMore.click()
+  await page.waitForTimeout(120)
+  const upMenu = await page.locator('.row-menu').boundingBox()
+  assert(lowerTrigger && upMenu, '下半屏的三点菜单没有弹出')
+  assert(
+    upMenu.y + upMenu.height <= lowerTrigger.y + 1,
+    `屏幕下半部分的三点菜单没有向上弹出：${textOf({ lowerTrigger, upMenu })}`
+  )
+  assert((await menuLabels()).includes('复制链接'), '书签菜单缺少复制链接')
+  await page.screenshot({ path: `${SHOT_DIR}/smoke-bookmarks-row-menu-up.png` })
+  await page.getByRole('menuitem', { name: '选择' }).click()
+  await page.waitForTimeout(250)
+  assert(
+    (await page.getByRole('button', { name: '退出管理' }).count()) === 1,
+    '点菜单里的选择没有自动打开管理模式'
+  )
+  assert(
+    (await page.locator('.selection-count').innerText()).includes('已选 1 项'),
+    '点菜单里的选择没有选中这一项'
+  )
+  assert(
+    (await page.locator('.bookmark-actions button').count()) === 0 &&
+      (await page.locator('.lucide-pencil').count()) === 0,
+    '管理模式下仍然显示铅笔编辑按钮'
+  )
+  assert(
+    (await page.locator('.lucide-grip-horizontal-icon').count()) ===
+      (await page.locator('.bookmark-row').count()),
+    '管理模式的拖动把手不是横排六点'
+  )
+
+  const urlBeforeManageClick = page.url()
+  await page
+    .locator('.bookmark-row')
+    .filter({ hasText: '多条目' })
+    .locator('.bookmark-main')
+    .click()
+  await page.waitForTimeout(150)
+  assert(
+    (await page.locator('.crumb-current').innerText()) === '全部书签',
+    '管理模式下点击文件夹进入了子目录'
+  )
+  assert(
+    (await page.locator('.selection-count').innerText()).includes('已选 2 项'),
+    '管理模式下点击文件夹没有切换勾选'
+  )
+  await page.locator('a.bookmark-main').first().click()
+  await page.waitForTimeout(150)
+  assert(page.url() === urlBeforeManageClick, '管理模式下点击书签打开了链接')
+  assert(
+    (await page.locator('.selection-count').innerText()).includes('已选 3 项'),
+    '管理模式下点击书签没有切换勾选'
+  )
+  await page.getByRole('button', { name: '退出管理' }).click()
+  await page.waitForTimeout(250)
+
+  await lowerMore.click()
+  await page.waitForTimeout(120)
+  await page.getByRole('menuitem', { name: '复制链接' }).click()
+  await page.getByRole('status').filter({ hasText: '链接已复制' }).waitFor()
+  await page.getByRole('button', { name: '关闭提示' }).click()
+  await page.waitForTimeout(400)
+
+  await lowerMore.click()
+  await page.getByRole('menuitem', { name: '修改' }).click()
+  const rowEditDialog = page.getByRole('dialog')
+  await rowEditDialog.getByLabel('书签名称').waitFor()
+  assert(
+    ((await rowEditDialog.innerText()) ?? '').includes('编辑书签'),
+    '三点菜单的修改没有打开编辑弹窗'
+  )
+  await rowEditDialog.getByRole('button', { name: '取消' }).click()
+  await page.waitForTimeout(400)
+
+  await lowerMore.click()
+  await page.getByRole('menuitem', { name: '移动到…' }).click()
+  const rowMoveDialog = page.getByRole('dialog')
+  assert(
+    ((await rowMoveDialog.innerText()) ?? '').includes('根条目 5'),
+    '三点菜单的移动到没有带上当前项'
+  )
+  await rowMoveDialog.getByRole('button', { name: '取消' }).click()
+  await page.waitForTimeout(400)
+
+  await lowerMore.click()
+  await page.getByRole('menuitem', { name: '删除' }).click()
+  const rowDeleteDialog = page.getByRole('dialog')
+  assert(
+    ((await rowDeleteDialog.innerText()) ?? '').includes('根条目 5'),
+    '三点菜单的删除没有带上当前项'
+  )
+  await rowDeleteDialog.getByRole('button', { name: '取消' }).click()
+  await page.waitForTimeout(400)
+  console.log('✓ 行内三点菜单按屏幕位置上下弹出，选择自动进入管理模式')
 
   const pinScroll = () =>
     page.evaluate(() => {

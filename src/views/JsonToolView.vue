@@ -24,6 +24,7 @@ import {
   parseJson,
   type JsonFailure
 } from '../utils/json'
+import { copyText } from '../utils/clipboard'
 
 interface Status {
   kind: 'idle' | 'success' | 'error'
@@ -246,32 +247,6 @@ async function handleCopy() {
   copyTimer = window.setTimeout(() => {
     copied.value = false
   }, 1600)
-}
-
-async function copyText(text: string): Promise<boolean> {
-  try {
-    if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text)
-      return true
-    }
-  } catch {
-    /* 回退到 execCommand */
-  }
-
-  try {
-    const area = document.createElement('textarea')
-    area.value = text
-    area.setAttribute('readonly', '')
-    area.style.position = 'fixed'
-    area.style.opacity = '0'
-    document.body.appendChild(area)
-    area.select()
-    const ok = document.execCommand('copy')
-    document.body.removeChild(area)
-    return ok
-  } catch {
-    return false
-  }
 }
 
 function handleDownload() {
