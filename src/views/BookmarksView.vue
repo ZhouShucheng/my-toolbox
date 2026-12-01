@@ -13,7 +13,6 @@ import {
   FolderInput,
   FolderPlus,
   Globe,
-  GripVertical,
   Pencil,
   Settings2,
   Trash2,
@@ -993,7 +992,12 @@ onBeforeUnmount(() => {
               <span class="bookmark-name">{{ item.title }}</span>
               <span class="bookmark-meta">{{ item.children.length }} 项</span>
             </span>
-            <ChevronRight :size="16" class="bookmark-chevron" aria-hidden="true" />
+            <ChevronRight
+              v-if="!manageMode"
+              :size="16"
+              class="bookmark-chevron"
+              aria-hidden="true"
+            />
           </button>
 
           <a
@@ -1028,9 +1032,6 @@ onBeforeUnmount(() => {
 
           <div v-if="manageMode" class="bookmark-actions">
             <template v-if="item.type === 'bookmark'">
-              <span class="bookmark-grip" title="长按可拖动排序" aria-hidden="true">
-                <GripVertical :size="16" />
-              </span>
               <button
                 type="button"
                 :aria-label="`编辑 ${item.title}`"
@@ -1041,9 +1042,6 @@ onBeforeUnmount(() => {
               </button>
             </template>
             <template v-else>
-              <span class="bookmark-grip" title="长按可拖动排序" aria-hidden="true">
-                <GripVertical :size="16" />
-              </span>
               <button
                 type="button"
                 :aria-label="`编辑 ${item.title}`"

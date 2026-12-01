@@ -573,6 +573,8 @@ try {
 
   await page.getByRole('button', { name: '管理', exact: true }).click()
   await page.getByRole('button', { name: '编辑 Zeta' }).waitFor()
+  assert((await page.locator('.bookmark-grip').count()) === 0, '管理模式仍显示多余的拖动把手图标')
+  assert((await page.locator('.bookmark-chevron').count()) === 0, '管理模式下文件夹仍显示进入箭头')
   assert(
     (await page.getByRole('button', { name: '移动 Zeta' }).count()) === 1,
     '管理模式下文件夹缺少移动按钮'
@@ -679,6 +681,7 @@ try {
   )
   await page.getByRole('button', { name: '完成' }).click()
   assert((await page.locator('.bookmark-actions').count()) === 0, '退出管理后仍显示行内操作按钮')
+  assert((await page.locator('.bookmark-chevron').count()) > 0, '退出管理后文件夹进入箭头没有恢复')
   console.log('✓ 长按拖动调整顺序，批量删除选中书签')
 
   await page.reload({ waitUntil: 'load' })
