@@ -351,13 +351,28 @@ body {
 
 /* ---------- 书签管理 ---------- */
 
-.bookmark-bar {
+.bookmark-tools {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+  justify-content: flex-end;
+  gap: 8px;
   margin-bottom: 12px;
+}
+
+.bookmark-sticky {
+  position: sticky;
+  top: var(--app-header-height, 0px);
+  z-index: 9;
+  background: var(--bg);
+}
+
+@supports (backdrop-filter: blur(12px)) {
+  .bookmark-sticky {
+    background: color-mix(in srgb, var(--bg) 88%, transparent);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+  }
 }
 
 .breadcrumb {
@@ -366,6 +381,7 @@ body {
   align-items: center;
   gap: 2px;
   min-width: 0;
+  padding: 4px 0 8px;
   font-size: 13px;
 }
 
@@ -396,13 +412,6 @@ body {
   flex: none;
   color: var(--muted);
   opacity: 0.55;
-}
-
-.bookmark-tools {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
 }
 
 .sort-group {
@@ -477,18 +486,7 @@ body {
 }
 
 .manage-dock {
-  position: sticky;
-  top: var(--manage-dock-top, 0px);
-  z-index: 9;
   padding: 6px 0 8px;
-  background: color-mix(in srgb, var(--bg) 88%, transparent);
-}
-
-@supports (backdrop-filter: blur(12px)) {
-  .manage-dock {
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-  }
 }
 
 .manage-dock .selection-bar {
@@ -541,15 +539,36 @@ body {
 }
 
 .bookmark-notice {
+  position: fixed;
+  top: calc(env(safe-area-inset-top) + 8px);
+  left: 50%;
+  z-index: 40;
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 8px;
-  margin-bottom: 12px;
-  padding: 10px 12px;
+  width: max-content;
+  max-width: min(560px, calc(100vw - 32px));
+  margin: 0;
+  padding: 8px 10px 8px 14px;
   border: 1px solid var(--border);
   border-radius: 12px;
   background: var(--surface);
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.18);
   font-size: 13px;
+  transform: translateX(-50%);
+  animation: bookmark-notice-in 0.16s ease-out;
+}
+
+@keyframes bookmark-notice-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -6px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
 }
 
 .bookmark-notice span {
@@ -1489,10 +1508,6 @@ textarea.code-area {
     flex-direction: column;
   }
 
-  .bookmark-bar {
-    display: contents;
-  }
-
   .bookmark-tools {
     order: 1;
     display: grid;
@@ -1501,21 +1516,20 @@ textarea.code-area {
     margin-bottom: 12px;
   }
 
-  .manage-dock {
+  .bookmark-sticky {
     order: 2;
   }
 
-  .bookmark-notice {
+  .bookmark-panel {
     order: 3;
   }
 
-  .breadcrumb {
+  .bookmark-footnote {
     order: 4;
-    margin-bottom: 8px;
   }
 
-  .bookmark-panel {
-    order: 5;
+  .breadcrumb {
+    margin-bottom: 0;
   }
 
   .bookmark-tools > .btn {

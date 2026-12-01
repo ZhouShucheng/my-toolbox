@@ -86,7 +86,7 @@ index.html
 - 断点：`820px` 以下编辑区 / 状态提示切换为移动布局；`560px` 以下按钮铺满、隐藏次要提示。
 - 使用 `env(safe-area-inset-*)` 适配刘海和底部手势区。
 - 动效遵循 `prefers-reduced-motion`。
-- 书签页的列表行、管理工具栏、移动端布局顺序见 `bookmarks.md`；JSON 编辑区高度和状态提示见 `json-tool.md`。
+- 书签页的列表行、管理工具栏、路径吸顶和页面布局顺序见 `bookmarks.md`；JSON 编辑区高度和状态提示见 `json-tool.md`。
 
 ## 可访问性
 

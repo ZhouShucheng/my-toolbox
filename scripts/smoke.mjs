@@ -298,6 +298,42 @@ try {
     buffer: Buffer.from(BOOKMARKS_HTML)
   })
   await page.getByRole('status').filter({ hasText: '已导入 3 个书签' }).waitFor()
+  await page.waitForTimeout(200)
+  const noticeOverlay = await page.evaluate(() => {
+    const notice = document.querySelector('.bookmark-notice')
+    const header = document.querySelector('.app-header')
+    const panel = document.querySelector('.bookmark-panel')
+    if (!notice || !header || !panel) return null
+    const noticeRect = notice.getBoundingClientRect()
+    const headerRect = header.getBoundingClientRect()
+    return {
+      position: getComputedStyle(notice).position,
+      centerOffset: Math.abs(noticeRect.left + noticeRect.width / 2 - window.innerWidth / 2),
+      top: noticeRect.top,
+      bottom: noticeRect.bottom,
+      headerTop: headerRect.top,
+      headerBottom: headerRect.bottom,
+      panelTop: panel.getBoundingClientRect().top
+    }
+  })
+  assert(noticeOverlay?.position === 'fixed', '书签提示不是固定悬浮定位')
+  assert(noticeOverlay.centerOffset < 2, `书签提示没有水平居中：${textOf(noticeOverlay)}`)
+  assert(
+    noticeOverlay.top < noticeOverlay.headerBottom &&
+      noticeOverlay.bottom > noticeOverlay.headerTop,
+    `书签提示没有覆盖在顶栏上：${textOf(noticeOverlay)}`
+  )
+  await page.screenshot({ path: `${SHOT_DIR}/smoke-bookmarks-notice.png` })
+  await page.getByRole('button', { name: '关闭提示' }).click()
+  await page.waitForTimeout(40)
+  const panelTopAfterDismiss = await page
+    .locator('.bookmark-panel')
+    .evaluate((el) => el.getBoundingClientRect().top)
+  assert(
+    Math.abs(panelTopAfterDismiss - noticeOverlay.panelTop) < 1,
+    '提示出现或消失时页面高度发生了跳动'
+  )
+  console.log('✓ 书签提示悬浮在顶栏上，不占页面高度')
   let bookmarkNames = await page.locator('.bookmark-name').allTextContents()
   assert(
     textOf(bookmarkNames) === textOf(['工作', '根书签']),
@@ -636,15 +672,20 @@ try {
     window.scrollTo(0, document.documentElement.scrollHeight)
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
     const dock = document.querySelector('.manage-dock')
+    const breadcrumb = document.querySelector('.breadcrumb')
     const header = document.querySelector('.app-header')
-    if (!dock || !header) return null
+    if (!dock || !breadcrumb || !header) return null
     const dockRect = dock.getBoundingClientRect()
+    const breadcrumbRect = breadcrumb.getBoundingClientRect()
     const headerRect = header.getBoundingClientRect()
     return {
       scrollY: window.scrollY,
       dockTop: dockRect.top,
       dockBottom: dockRect.bottom,
-      headerBottom: headerRect.bottom
+      breadcrumbTop: breadcrumbRect.top,
+      breadcrumbBottom: breadcrumbRect.bottom,
+      headerBottom: headerRect.bottom,
+      viewportHeight: window.innerHeight
     }
   })
   await page.screenshot({ path: `${SHOT_DIR}/smoke-bookmarks-sticky.png` })
@@ -658,7 +699,13 @@ try {
       stickyDock.dockBottom > 0,
     `管理工具栏没有吸附在顶栏下方：${textOf(stickyDock)}`
   )
-  console.log('✓ 管理模式工具栏滚动时吸附在顶栏下方')
+  assert(
+    stickyDock !== null &&
+      Math.abs(stickyDock.breadcrumbTop - stickyDock.dockBottom) < 2 &&
+      stickyDock.breadcrumbBottom <= stickyDock.viewportHeight,
+    `路径没有紧接在管理工具栏下方并保持可见：${textOf(stickyDock)}`
+  )
+  console.log('✓ 管理模式工具栏和路径滚动时整体吸附在顶栏下方')
   console.log(`  置顶截图：${SHOT_DIR}/smoke-bookmarks-sticky.png`)
 
   const cRow = page.locator('.bookmark-row').filter({
@@ -754,6 +801,60 @@ try {
   assert((await page.locator('.bookmark-actions').count()) === 0, '退出管理后仍显示行内操作按钮')
   assert((await page.locator('.bookmark-chevron').count()) > 0, '退出管理后文件夹进入箭头没有恢复')
   console.log('✓ 长按拖动调整顺序，批量删除选中书签')
+  await dismissNotice()
+
+  const mobileViewport = page.viewportSize()
+  await page.setViewportSize({ width: 1280, height: 360 })
+  await page.waitForTimeout(200)
+  await page.evaluate(() => window.scrollTo(0, 0))
+  const desktopTop = await page.evaluate(() => {
+    const rectOf = (selector) => {
+      const el = document.querySelector(selector)
+      return el ? el.getBoundingClientRect() : null
+    }
+    return {
+      breadcrumb: rectOf('.breadcrumb'),
+      firstRow: rectOf('.bookmark-row')
+    }
+  })
+  assert(
+    desktopTop.breadcrumb && desktopTop.firstRow,
+    `桌面端路径或列表缺失：${textOf(desktopTop)}`
+  )
+  assert(
+    desktopTop.breadcrumb.bottom <= desktopTop.firstRow.top + 1,
+    `桌面端「全部书签」路径没有紧贴第一个条目：${textOf(desktopTop)}`
+  )
+
+  const desktopSticky = await page.evaluate(async () => {
+    window.scrollTo(0, document.documentElement.scrollHeight)
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    const breadcrumb = document.querySelector('.breadcrumb')
+    const header = document.querySelector('.app-header')
+    if (!breadcrumb || !header) return null
+    const breadcrumbRect = breadcrumb.getBoundingClientRect()
+    const headerRect = header.getBoundingClientRect()
+    return {
+      scrollY: window.scrollY,
+      breadcrumbTop: breadcrumbRect.top,
+      breadcrumbBottom: breadcrumbRect.bottom,
+      headerBottom: headerRect.bottom,
+      viewportHeight: window.innerHeight
+    }
+  })
+  await page.screenshot({ path: `${SHOT_DIR}/smoke-bookmarks-sticky-plain.png` })
+  assert(desktopSticky && desktopSticky.scrollY > 50, '桌面端页面没有滚动，无法验证路径吸附')
+  assert(
+    Math.abs(desktopSticky.breadcrumbTop - desktopSticky.headerBottom) < 2 &&
+      desktopSticky.breadcrumbBottom <= desktopSticky.viewportHeight,
+    `桌面端路径没有吸附在顶栏下方：${textOf(desktopSticky)}`
+  )
+  console.log('✓ 桌面端路径紧贴列表上方，滚动时吸附在顶栏下方')
+  console.log(`  桌面置顶截图：${SHOT_DIR}/smoke-bookmarks-sticky-plain.png`)
+
+  await page.setViewportSize(mobileViewport ?? { width: 390, height: 844 })
+  await page.evaluate(() => window.scrollTo(0, 0))
+  await page.waitForTimeout(120)
 
   await page.reload({ waitUntil: 'load' })
   await page.getByRole('heading', { level: 1, name: '书签管理' }).waitFor()
