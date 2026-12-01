@@ -153,7 +153,7 @@ JSON 处理流程：
 - 排序由 `sortFolderChildren` 实现：`newest` / `oldest` / `title`，文件夹和书签分别排序，文件夹始终最前；`addDate ?? lastModified` 缺省时排最后。新建的文件夹/书签默认写入 `Date.now()` 作为 `addDate`。
 - 手动排序：管理模式中长按书签 450ms 进入拖动，实时重排当前书签预览，松手后调用 `reorderBookmarks` 写回；只调整书签之间的顺序，文件夹不受影响。
 - 导出用 `serializeBookmarks` 生成带 `DOCTYPE NETSCAPE-Bookmark-file-1` 的 HTML，文件夹层级、文件夹置顶后的顺序和日期原样输出。
-- 排序用自定义下拉菜单（`sort-trigger` + `sort-menu`），不使用原生 `<select>`：按钮文字固定显示当前排序方式（默认「排序方式」，选过后显示「按最新排序」等），避免不同浏览器把原生下拉文字渲染成空白。
+- 排序用自定义下拉菜单（`sort-trigger` + `sort-menu`），不使用原生 `<select>`：按钮文字固定显示当前排序方式（默认「排序方式」，选过后显示「按最新排序」等），避免不同浏览器把原生下拉文字渲染成空白。排序按钮复用 `.btn .btn-ghost .btn-sm`，只有前置图标和文字，没有边框和箭头，外观与「新建文件夹」一致。
 - 页面 `BookmarksView.vue` 采用文件管理器式导航：面包屑 + 当前文件夹列表；支持新建/重命名/删除文件夹，添加/编辑/删除/移动书签；工具栏提供排序菜单和管理模式。
 - localStorage 键：`json-toolbox:bookmarks`，保存 `{ version: 1, root }`；读写都包 `try/catch`，容量不足时页面提示。
 - 安全：标题只通过 `{{ }}` 渲染；`javascript:` / `data:` 等链接保留在导出文件中，但页面上不渲染成可点击链接。

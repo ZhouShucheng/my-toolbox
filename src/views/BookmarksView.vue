@@ -7,7 +7,6 @@ import {
   Bookmark,
   BookmarkPlus,
   CheckCircle2,
-  ChevronDown,
   ChevronRight,
   Download,
   Folder,
@@ -811,15 +810,14 @@ onBeforeUnmount(() => {
         <div class="sort-group">
           <div class="sort-control" ref="sortControlRef">
             <button
-              class="sort-trigger"
+              class="btn btn-ghost btn-sm sort-trigger"
               type="button"
               aria-haspopup="menu"
               :aria-expanded="sortMenuOpen"
               @click="toggleSortMenu"
             >
-              <ArrowDownUp :size="14" aria-hidden="true" />
+              <ArrowDownUp :size="15" aria-hidden="true" />
               <span class="sort-label">{{ sortLabel }}</span>
-              <ChevronDown :size="14" class="sort-arrow" aria-hidden="true" />
             </button>
             <div v-if="sortMenuOpen" class="sort-menu" role="menu" aria-label="排序当前文件夹">
               <button type="button" role="menuitem" @click="applySort('newest')">按最新排序</button>
