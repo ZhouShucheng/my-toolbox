@@ -594,14 +594,13 @@ try {
     `文件夹没有按最新排序置顶：${textOf(bookmarkNames)}`
   )
 
-  const sortBox = await page.locator('.sort-control').boundingBox()
-  const manageBox = await page.getByRole('button', { name: '管理', exact: true }).boundingBox()
+  const toolLabels = (await page.locator('.bookmark-tools .btn').allTextContents()).map((text) =>
+    text.trim()
+  )
   assert(
-    sortBox &&
-      manageBox &&
-      Math.abs(sortBox.width - manageBox.width) < 1 &&
-      Math.abs(sortBox.y - manageBox.y) < 1,
-    `排序控件和管理按钮没有平分同一行：${JSON.stringify({ sortBox, manageBox })}`
+    textOf(toolLabels) ===
+      textOf(['新建文件夹', '添加书签', '搜索', '按最新排序', '回收站', '管理']),
+    `工具栏按钮顺序异常：${textOf(toolLabels)}`
   )
   assert(
     (await page.locator('.sort-label').innerText()) === '按最新排序',
@@ -701,6 +700,35 @@ try {
       mobileLayout.dock.bottom <= mobileLayout.breadcrumb.top + 1 &&
       mobileLayout.breadcrumb.bottom <= mobileLayout.firstRow.top + 1,
     `手机端「全部书签」路径没有紧贴第一个条目：${textOf(mobileLayout)}`
+  )
+
+  const toolBoxes = await page.locator('.bookmark-tools .btn').evaluateAll((elements) =>
+    elements.map((element) => {
+      const rect = element.getBoundingClientRect()
+      return {
+        text: (element.textContent ?? '').trim(),
+        x: rect.x,
+        y: rect.y,
+        width: rect.width
+      }
+    })
+  )
+  assert(toolBoxes.length === 6, `手机端工具栏按钮数量异常：${textOf(toolBoxes)}`)
+  const toolRowOne = toolBoxes.slice(0, 3)
+  const toolRowTwo = toolBoxes.slice(3)
+  assert(
+    toolRowOne.every(
+      (box) =>
+        Math.abs(box.y - toolRowOne[0].y) < 1 && Math.abs(box.width - toolRowOne[0].width) < 1
+    ) &&
+      toolRowTwo.every(
+        (box) =>
+          Math.abs(box.y - toolRowTwo[0].y) < 1 && Math.abs(box.width - toolRowTwo[0].width) < 1
+      ) &&
+      toolRowTwo[0].y > toolRowOne[0].y + 1 &&
+      toolRowOne[0].x < toolRowOne[1].x &&
+      toolRowOne[1].x < toolRowOne[2].x,
+    `手机端工具栏没有按三列两行平分：${textOf(toolBoxes)}`
   )
   await page.screenshot({ path: `${SHOT_DIR}/smoke-bookmarks-mobile-manage.png` })
   console.log('✓ 手机端工具栏在上，路径在管理工具栏之后、第一个条目之前')
@@ -919,6 +947,10 @@ try {
   await page.getByRole('button', { name: '移动到…' }).click()
   const folderMoveDialog = page.getByRole('dialog')
   await folderMoveDialog.locator('.move-tree').waitFor()
+  assert(
+    (await folderMoveDialog.locator('.move-tree-row[aria-expanded="false"]').count()) === 0,
+    '移动弹窗打开时没有展开所有文件夹'
+  )
   assert(
     (await moveTreeRow(folderMoveDialog, '全部书签').getAttribute('aria-expanded')) === 'true' &&
       (await moveTreeRow(folderMoveDialog, '测试排序').getAttribute('aria-expanded')) === 'true',
@@ -1273,6 +1305,241 @@ try {
     `桌面端进入短文件夹后路径没有保持吸顶：${textOf(navState)}`
   )
   console.log('✓ 桌面端进入短文件夹同样保持路径吸顶')
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.evaluate(() => {
+    const link = (id, title, url) => ({
+      type: 'bookmark',
+      id,
+      title,
+      url,
+      addDate: 1_700_000_000_000
+    })
+    const folder = (id, title, children) => ({
+      type: 'folder',
+      id,
+      title,
+      addDate: 1_700_000_000_001,
+      children
+    })
+    const root = folder('root', '全部书签', [
+      folder('work', '工作', [
+        folder('proj', '项目 A', [link('deep', '深层书签', 'https://example.com/deep?x=1')]),
+        link('weekly', '周报', 'https://work.example.com/weekly')
+      ]),
+      link('life', '生活书签', 'https://life.example.com')
+    ])
+    localStorage.setItem('json-toolbox:bookmarks', JSON.stringify({ version: 1, root }))
+  })
+  await page.reload({ waitUntil: 'load' })
+  await page.getByRole('heading', { level: 1, name: '书签管理' }).waitFor()
+  await page.waitForTimeout(250)
+  await page.screenshot({ path: `${SHOT_DIR}/smoke-bookmarks-toolbar.png` })
+
+  const searchButton = page.getByRole('button', { name: '搜索', exact: true })
+  const openSearchDialog = async () => {
+    await searchButton.click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('搜索书签').waitFor()
+    return dialog
+  }
+  const searchRow = (title) =>
+    page.locator('.search-result-row').filter({
+      has: page.locator('.search-result-title', {
+        hasText: new RegExp(`^${escapeRegExp(title)}$`)
+      })
+    })
+
+  let searchDialog = await openSearchDialog()
+  assert(
+    ((await searchDialog.innerText()) ?? '').includes('输入关键词'),
+    '搜索弹窗打开时没有显示输入提示'
+  )
+  assert(
+    await searchDialog.getByRole('button', { name: '跳转' }).isDisabled(),
+    '没有选中结果时跳转按钮应该禁用'
+  )
+
+  await searchDialog.getByLabel('搜索书签').fill('书签')
+  await page.waitForTimeout(120)
+  assert(
+    (await page.locator('.search-summary').innerText()) === '找到 2 项',
+    `书签名称搜索结果数量异常：${await page.locator('.search-summary').innerText()}`
+  )
+  assert(
+    textOf(await page.locator('.search-result-path').allTextContents()) ===
+      textOf(['全部书签 / 工作 / 项目 A', '全部书签']),
+    `搜索结果没有显示所在文件夹路径：${textOf(await page.locator('.search-result-path').allTextContents())}`
+  )
+  await page.screenshot({ path: `${SHOT_DIR}/smoke-bookmarks-search.png` })
+
+  await searchDialog.getByLabel('搜索书签').fill('工作')
+  await page.waitForTimeout(120)
+  assert((await searchRow('工作').count()) === 1, '按文件夹名搜索没有找到文件夹')
+  await searchRow('工作').locator('.bookmark-more').click()
+  await page.waitForTimeout(120)
+  assert(
+    textOf(await menuLabels()) === textOf(['选择', '修改', '移动到…', '删除']),
+    `搜索结果里的文件夹菜单异常：${textOf(await menuLabels())}`
+  )
+  const searchMenuZ = await page
+    .locator('.row-menu')
+    .evaluate((element) => getComputedStyle(element).zIndex)
+  assert(Number(searchMenuZ) > 90, `搜索结果的菜单被弹窗遮住：z-index ${searchMenuZ}`)
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(100)
+
+  await searchDialog.getByLabel('搜索书签').fill('work.example.com')
+  await page.waitForTimeout(120)
+  assert(
+    (await searchRow('周报').count()) === 1 &&
+      (await searchRow('周报').innerText()).includes('全部书签 / 工作'),
+    '按书签链接搜索没有匹配到对应书签'
+  )
+
+  await searchDialog.getByLabel('搜索书签').fill('深层书签')
+  await page.waitForTimeout(120)
+  await searchRow('深层书签').locator('.bookmark-more').click()
+  await page.waitForTimeout(120)
+  assert((await menuLabels()).includes('复制链接'), '搜索结果里的书签菜单缺少复制链接')
+  await page.getByRole('menuitem', { name: '复制链接' }).click()
+  await page.waitForTimeout(250)
+  assert(
+    (await page.locator('.search-status').innerText()) === '链接已复制',
+    '搜索弹窗里复制链接没有显示成功提示'
+  )
+  assert(
+    (await page.evaluate(() => navigator.clipboard.readText())) === 'https://example.com/deep?x=1',
+    '搜索弹窗复制链接内容异常'
+  )
+
+  await searchRow('深层书签').locator('.bookmark-more').click()
+  await page.getByRole('menuitem', { name: '修改' }).click()
+  await page.waitForTimeout(350)
+  assert((await page.locator('.search-picker').count()) === 0, '从搜索打开修改时搜索弹窗没有关闭')
+  const searchEditDialog = page.getByRole('dialog')
+  await searchEditDialog.getByLabel('书签名称').waitFor()
+  assert(
+    (await searchEditDialog.getByLabel('书签名称').inputValue()) === '深层书签',
+    '搜索结果的修改没有带上当前书签'
+  )
+  await searchEditDialog.getByRole('button', { name: '取消' }).click()
+  await page.waitForTimeout(350)
+
+  searchDialog = await openSearchDialog()
+  await searchDialog.getByLabel('搜索书签').fill('深层书签')
+  await page.waitForTimeout(120)
+  await searchRow('深层书签').locator('.bookmark-more').click()
+  await page.getByRole('menuitem', { name: '移动到…' }).click()
+  await page.waitForTimeout(350)
+  const searchMoveDialog = page.getByRole('dialog')
+  assert(
+    ((await searchMoveDialog.innerText()) ?? '').includes('深层书签'),
+    '搜索结果的移动到没有带上当前书签'
+  )
+  await searchMoveDialog.getByRole('button', { name: '取消' }).click()
+  await page.waitForTimeout(350)
+
+  searchDialog = await openSearchDialog()
+  await searchDialog.getByLabel('搜索书签').fill('深层书签')
+  await page.waitForTimeout(120)
+  await searchRow('深层书签').locator('.bookmark-more').click()
+  await page.getByRole('menuitem', { name: '删除' }).click()
+  await page.waitForTimeout(350)
+  const searchDeleteDialog = page.getByRole('dialog')
+  assert(
+    ((await searchDeleteDialog.innerText()) ?? '').includes('深层书签'),
+    '搜索结果的删除没有带上当前书签'
+  )
+  await searchDeleteDialog.getByRole('button', { name: '取消' }).click()
+  await page.waitForTimeout(350)
+
+  searchDialog = await openSearchDialog()
+  await searchDialog.getByLabel('搜索书签').fill('工作')
+  await page.waitForTimeout(120)
+  await searchRow('工作').locator('.bookmark-more').click()
+  await page.getByRole('menuitem', { name: '选择' }).click()
+  await page.waitForTimeout(500)
+  assert(
+    (await page.locator('.breadcrumb').innerText()).includes('全部书签'),
+    '搜索结果的「选择」没有回到所在文件夹'
+  )
+  assert(
+    (await page.locator('.selection-count').innerText()).includes('已选 1 项') &&
+      (await page.locator('.bookmark-row.is-selected').count()) === 1,
+    '搜索结果的「选择」没有选中对应文件夹'
+  )
+  await page.getByRole('button', { name: '退出管理' }).click()
+  await page.waitForTimeout(250)
+
+  searchDialog = await openSearchDialog()
+  await searchDialog.getByLabel('搜索书签').fill('深层书签')
+  await page.waitForTimeout(120)
+  await searchRow('深层书签').locator('.search-result-main').click()
+  assert(
+    !(await searchDialog.getByRole('button', { name: '跳转' }).isDisabled()),
+    '选中搜索结果后跳转按钮仍然禁用'
+  )
+  assert(
+    ((await page.locator('.search-jump-path').innerText()) ?? '').includes(
+      '全部书签 / 工作 / 项目 A'
+    ),
+    '搜索结果没有显示完整跳转路径'
+  )
+  await searchDialog.getByRole('button', { name: '跳转' }).click()
+  await page.waitForTimeout(700)
+  assert((await page.locator('.search-picker').count()) === 0, '跳转后搜索弹窗没有关闭')
+  const jumpedBreadcrumb = await page.locator('.breadcrumb').innerText()
+  assert(
+    jumpedBreadcrumb.includes('工作') && jumpedBreadcrumb.includes('项目 A'),
+    `书签跳转没有定位到所在文件夹：${jumpedBreadcrumb}`
+  )
+  const locatedRow = page.locator('.bookmark-row.is-located')
+  assert(
+    (await locatedRow.count()) === 1 && (await locatedRow.innerText()).includes('深层书签'),
+    '书签跳转后没有高亮对应行'
+  )
+  const locatedBox = await locatedRow.boundingBox()
+  assert(
+    locatedBox && locatedBox.y >= 0 && locatedBox.y + locatedBox.height <= 844,
+    `跳转后的书签不在视口内：${textOf(locatedBox)}`
+  )
+
+  searchDialog = await openSearchDialog()
+  await searchDialog.getByLabel('搜索书签').fill('项目')
+  await page.waitForTimeout(120)
+  await searchRow('项目 A').locator('.search-result-main').click()
+  assert(
+    ((await page.locator('.search-jump-path').innerText()) ?? '').includes(
+      '进入：全部书签 / 工作 / 项目 A'
+    ),
+    '文件夹搜索结果的跳转提示异常'
+  )
+  await searchDialog.getByRole('button', { name: '跳转' }).click()
+  await page.waitForTimeout(600)
+  assert(
+    ((await page.locator('.breadcrumb').innerText()) ?? '').includes('项目 A') &&
+      (await page.locator('.bookmark-name').allTextContents()).includes('深层书签'),
+    '文件夹搜索结果跳转后没有进入该文件夹'
+  )
+
+  searchDialog = await openSearchDialog()
+  await searchDialog.getByLabel('搜索书签').fill('不存在xyz')
+  await page.waitForTimeout(120)
+  assert(
+    (await page.locator('.search-summary').innerText()) === '找到 0 项' &&
+      ((await searchDialog.innerText()) ?? '').includes('没有找到匹配的内容'),
+    '搜索无结果时状态异常'
+  )
+  await searchDialog.getByRole('button', { name: '关闭', exact: true }).click()
+  await page.waitForTimeout(250)
+  console.log('✓ 搜索弹窗匹配文件夹、书签名和链接，结果可跳转并复用三点菜单')
+
+  await page.getByRole('button', { name: '回收站', exact: true }).click()
+  await page.getByRole('status').filter({ hasText: '回收站功能即将上线' }).waitFor()
+  await page.getByRole('button', { name: '关闭提示' }).click()
+  await page.waitForTimeout(120)
+  console.log('✓ 回收站按钮显示即将上线提示')
 
   assert(consoleErrors.length === 0, `浏览器控制台报错：\n${consoleErrors.join('\n')}`)
   console.log('✓ 无控制台报错')

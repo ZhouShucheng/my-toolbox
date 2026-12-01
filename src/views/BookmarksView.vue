@@ -15,6 +15,7 @@ import {
   Globe,
   GripHorizontal,
   MoreVertical,
+  Search,
   Settings2,
   Trash2,
   Upload,
@@ -26,9 +27,12 @@ import { copyText } from '../utils/clipboard'
 import {
   analyzeImport,
   collectBookmarkLinks,
+  collectFolderIds,
   countFolders,
   findFolder,
   findFolderPath,
+  findItem,
+  findItemParent,
   hasBookmark,
   hasSiblingFolder,
   isSafeBookmarkUrl,
@@ -36,10 +40,12 @@ import {
   orderChildren,
   parseBookmarksHtml,
   removeDuplicateBookmarks,
+  searchBookmarks,
   serializeBookmarks,
   type BookmarkFolder,
   type BookmarkItem,
   type BookmarkLink,
+  type BookmarkSearchResult,
   type BookmarkSortMode,
   type ImportAnalysis
 } from '../utils/bookmarks'
@@ -118,6 +124,11 @@ const moveExpandedIds = ref<string[]>([])
 const batchDeleteOpen = ref(false)
 const actionIds = ref<string[]>([])
 const rowMenu = ref<RowMenuState>({ open: false, itemId: '', direction: 'down', right: 0 })
+const searchOpen = ref(false)
+const searchQuery = ref('')
+const searchSelectedId = ref('')
+const searchStatus = ref('')
+const locatedId = ref('')
 const dragging = ref<DragState | null>(null)
 const importDialogOpen = ref(false)
 const pendingImport = ref<PendingImport | null>(null)
@@ -128,6 +139,8 @@ const folderScrollPositions = new Map<string, number>()
 let navigationToken = 0
 let rowMenuTrigger: HTMLElement | null = null
 let noticeTimer: number | undefined
+let searchStatusTimer: number | undefined
+let locateTimer: number | undefined
 let pressTimer: number | undefined
 let pressPointerId = -1
 let pressStartX = 0
@@ -150,9 +163,9 @@ const allSelected = computed(
 )
 const moveBlockedIds = computed(() => {
   const blocked = new Set<string>()
-  const selectedFolders = selectableItems.value.filter(
-    (item): item is BookmarkFolder => item.type === 'folder' && actionIds.value.includes(item.id)
-  )
+  const selectedFolders = actionIds.value
+    .map((id) => findItem(store.root, id))
+    .filter((item): item is BookmarkFolder => item?.type === 'folder')
 
   const collect = (folder: BookmarkFolder) => {
     blocked.add(folder.id)
@@ -193,11 +206,23 @@ const moveTargetPath = computed(() =>
 )
 const rowMenuItem = computed(() => {
   if (!rowMenu.value.open) return null
-  return currentFolder.value.children.find((item) => item.id === rowMenu.value.itemId) ?? null
+  return findItem(store.root, rowMenu.value.itemId)
 })
 const actionItem = computed(() => {
   if (actionIds.value.length !== 1) return null
-  return selectableItems.value.find((item) => item.id === actionIds.value[0]) ?? null
+  return findItem(store.root, actionIds.value[0])
+})
+const searchResults = computed<BookmarkSearchResult[]>(() =>
+  searchBookmarks(store.root, searchQuery.value)
+)
+const searchSelectedResult = computed(
+  () => searchResults.value.find((result) => result.item.id === searchSelectedId.value) ?? null
+)
+const searchJumpLabel = computed(() => {
+  const result = searchSelectedResult.value
+  if (!result) return ''
+  const path = result.item.type === 'folder' ? [...result.path, result.item.title] : result.path
+  return path.join(' / ')
 })
 const displayedChildren = computed(() => {
   const folder = currentFolder.value
@@ -240,9 +265,7 @@ const duplicateRemaining = computed(() =>
 )
 const newBookmarkCount = computed(() => pendingImport.value?.analysis.newBookmarkCount ?? 0)
 const batchDeleteHint = computed(() => {
-  const hasFolder = selectableItems.value.some(
-    (item) => item.type === 'folder' && actionIds.value.includes(item.id)
-  )
+  const hasFolder = actionIds.value.some((id) => findItem(store.root, id)?.type === 'folder')
   return hasFolder ? '文件夹会连同里面的内容一起删除，删除后无法恢复。' : '删除后无法恢复。'
 })
 
@@ -377,8 +400,7 @@ function toggleSelectAll() {
 function openMoveFor(ids: string[]) {
   if (ids.length === 0) return
   actionIds.value = [...ids]
-  const path = findFolderPath(store.root, currentFolderId.value) ?? []
-  moveExpandedIds.value = path.map((entry) => entry.id)
+  moveExpandedIds.value = collectFolderIds(store.root)
   batchMove.value = { open: true, target: '', error: '' }
 }
 
@@ -522,12 +544,13 @@ function handleSortOutside(event: PointerEvent) {
 
 function handleSortKeydown(event: KeyboardEvent) {
   if (event.key !== 'Escape') return
+  if (!sortMenuOpen.value && !rowMenu.value.open) return
+  event.stopPropagation()
   closeSortMenu()
   closeRowMenu(true)
 }
 
 function openRowMenu(event: MouseEvent, item: BookmarkItem) {
-  if (manageMode.value) return
   event.stopPropagation()
 
   const trigger = event.currentTarget as HTMLElement
@@ -580,32 +603,38 @@ function handleRowMenuViewportChange() {
   closeRowMenu()
 }
 
-function handleRowMenuSelect() {
+async function handleRowMenuSelect() {
   const item = rowMenuItem.value
   if (!item) return
+  const folderId = findItemParent(store.root, item.id)?.folder.id ?? currentFolderId.value
   closeRowMenu()
+  await closeSearchForAction()
+  await navigateToFolder(folderId)
   manageMode.value = true
   selectedIds.value = [item.id]
 }
 
-function handleRowMenuEdit() {
+async function handleRowMenuEdit() {
   const item = rowMenuItem.value
   if (!item) return
   closeRowMenu()
+  await closeSearchForAction()
   openEdit(item)
 }
 
-function handleRowMenuMove() {
+async function handleRowMenuMove() {
   const item = rowMenuItem.value
   if (!item) return
   closeRowMenu()
+  await closeSearchForAction()
   openItemMove(item)
 }
 
-function handleRowMenuDelete() {
+async function handleRowMenuDelete() {
   const item = rowMenuItem.value
   if (!item) return
   closeRowMenu()
+  await closeSearchForAction()
   openItemDelete(item)
 }
 
@@ -614,7 +643,79 @@ async function handleRowMenuCopy() {
   if (!item || item.type !== 'bookmark') return
   closeRowMenu()
   const copied = await copyText(item.url)
+
+  if (searchOpen.value) {
+    showSearchStatus(copied ? '链接已复制' : '复制失败，请手动复制链接')
+    return
+  }
+
   showNotice(copied ? 'success' : 'error', copied ? '链接已复制' : '复制失败，请手动复制链接')
+}
+
+function clearSearchStatusTimer() {
+  if (searchStatusTimer !== undefined) {
+    window.clearTimeout(searchStatusTimer)
+    searchStatusTimer = undefined
+  }
+}
+
+function showSearchStatus(text: string) {
+  clearSearchStatusTimer()
+  searchStatus.value = text
+  searchStatusTimer = window.setTimeout(() => {
+    searchStatus.value = ''
+    searchStatusTimer = undefined
+  }, 3000)
+}
+
+function openSearch() {
+  closeRowMenu()
+  closeSortMenu()
+  searchQuery.value = ''
+  searchSelectedId.value = ''
+  searchStatus.value = ''
+  searchOpen.value = true
+}
+
+function closeSearch() {
+  searchOpen.value = false
+  searchStatus.value = ''
+  clearSearchStatusTimer()
+}
+
+async function closeSearchForAction() {
+  if (!searchOpen.value) return
+  closeSearch()
+  await nextTick()
+}
+
+function selectSearchResult(result: BookmarkSearchResult) {
+  searchSelectedId.value = result.item.id
+}
+
+async function jumpToSearchResult() {
+  const result = searchSelectedResult.value
+  if (!result) return
+
+  const item = result.item
+  const folderId = item.type === 'folder' ? item.id : result.parentId
+  closeSearch()
+  closeRowMenu()
+  await navigateToFolder(folderId, { forceTop: true })
+  await nextTick()
+
+  if (item.type === 'folder') return
+
+  locatedId.value = item.id
+  if (locateTimer !== undefined) window.clearTimeout(locateTimer)
+  locateTimer = window.setTimeout(() => {
+    locatedId.value = ''
+    locateTimer = undefined
+  }, 2400)
+
+  document
+    .querySelector<HTMLElement>(`.bookmark-row[data-item-id="${CSS.escape(item.id)}"]`)
+    ?.scrollIntoView({ block: 'center' })
 }
 
 function clearPressTimer() {
@@ -784,6 +885,12 @@ watch(currentFolderId, () => {
   closeBatchDelete()
 })
 
+watch(searchQuery, () => {
+  searchSelectedId.value = ''
+  searchStatus.value = ''
+  clearSearchStatusTimer()
+})
+
 function openCreate(kind: 'folder' | 'bookmark') {
   editor.value = {
     open: true,
@@ -819,9 +926,14 @@ function submitEditor() {
     return
   }
 
+  const targetFolder =
+    editor.value.mode === 'edit'
+      ? (findItemParent(store.root, editor.value.id)?.folder ?? currentFolder.value)
+      : currentFolder.value
+
   if (editor.value.kind === 'folder') {
     const excludeId = editor.value.mode === 'edit' ? editor.value.id : undefined
-    if (hasSiblingFolder(currentFolder.value, title, excludeId)) {
+    if (hasSiblingFolder(targetFolder, title, excludeId)) {
       editor.value.error = '这个位置已经有同名文件夹'
       return
     }
@@ -853,7 +965,7 @@ function submitEditor() {
 
   if (
     hasBookmark(
-      currentFolder.value,
+      targetFolder,
       url,
       title,
       editor.value.mode === 'edit' ? editor.value.id : undefined
@@ -1002,7 +1114,7 @@ onMounted(() => {
   window.addEventListener('touchmove', handleWindowTouchMove, { passive: false, capture: true })
   document.addEventListener('pointerdown', handleSortOutside)
   document.addEventListener('pointerdown', handleRowMenuOutside)
-  document.addEventListener('keydown', handleSortKeydown)
+  document.addEventListener('keydown', handleSortKeydown, true)
   window.addEventListener('scroll', handleRowMenuViewportChange, true)
   window.addEventListener('resize', handleRowMenuViewportChange)
 
@@ -1018,6 +1130,8 @@ onBeforeUnmount(() => {
   clearNoticeTimer()
   clearPressTimer()
   clearSuppressTimer()
+  clearSearchStatusTimer()
+  if (locateTimer !== undefined) window.clearTimeout(locateTimer)
   headerObserver?.disconnect()
   headerObserver = undefined
   window.removeEventListener('pointermove', handleWindowPointerMove)
@@ -1026,7 +1140,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('touchmove', handleWindowTouchMove, { capture: true })
   document.removeEventListener('pointerdown', handleSortOutside)
   document.removeEventListener('pointerdown', handleRowMenuOutside)
-  document.removeEventListener('keydown', handleSortKeydown)
+  document.removeEventListener('keydown', handleSortKeydown, true)
   window.removeEventListener('scroll', handleRowMenuViewportChange, true)
   window.removeEventListener('resize', handleRowMenuViewportChange)
   dragging.value = null
@@ -1086,58 +1200,68 @@ onBeforeUnmount(() => {
           <BookmarkPlus :size="15" />
           添加书签
         </button>
-        <div class="sort-group">
-          <div class="sort-control" ref="sortControlRef">
-            <button
-              class="btn btn-ghost btn-sm sort-trigger"
-              type="button"
-              aria-haspopup="menu"
-              :aria-expanded="sortMenuOpen"
-              @click="toggleSortMenu"
-            >
-              <ArrowDownUp :size="15" aria-hidden="true" />
-              <span class="sort-label">{{ sortLabel }}</span>
-            </button>
-            <div v-if="sortMenuOpen" class="sort-menu" role="menu" aria-label="排序当前文件夹">
-              <button
-                type="button"
-                role="menuitem"
-                :class="{ 'is-active': sortMode === 'newest' }"
-                :aria-current="sortMode === 'newest' ? 'true' : undefined"
-                @click="applySort('newest')"
-              >
-                按最新排序
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                :class="{ 'is-active': sortMode === 'oldest' }"
-                :aria-current="sortMode === 'oldest' ? 'true' : undefined"
-                @click="applySort('oldest')"
-              >
-                按最旧排序
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                :class="{ 'is-active': sortMode === 'title' }"
-                :aria-current="sortMode === 'title' ? 'true' : undefined"
-                @click="applySort('title')"
-              >
-                按名称排序
-              </button>
-            </div>
-          </div>
+        <button class="btn btn-ghost btn-sm" type="button" @click="openSearch">
+          <Search :size="15" />
+          搜索
+        </button>
+        <div class="sort-control" ref="sortControlRef">
           <button
-            class="btn btn-ghost btn-sm"
+            class="btn btn-ghost btn-sm sort-trigger"
             type="button"
-            :aria-pressed="manageMode"
-            @click="toggleManageMode"
+            aria-haspopup="menu"
+            :aria-expanded="sortMenuOpen"
+            @click="toggleSortMenu"
           >
-            <Settings2 :size="15" />
-            {{ manageMode ? '退出管理' : '管理' }}
+            <ArrowDownUp :size="15" aria-hidden="true" />
+            <span class="sort-label">{{ sortLabel }}</span>
           </button>
+          <div v-if="sortMenuOpen" class="sort-menu" role="menu" aria-label="排序当前文件夹">
+            <button
+              type="button"
+              role="menuitem"
+              :class="{ 'is-active': sortMode === 'newest' }"
+              :aria-current="sortMode === 'newest' ? 'true' : undefined"
+              @click="applySort('newest')"
+            >
+              按最新排序
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              :class="{ 'is-active': sortMode === 'oldest' }"
+              :aria-current="sortMode === 'oldest' ? 'true' : undefined"
+              @click="applySort('oldest')"
+            >
+              按最旧排序
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              :class="{ 'is-active': sortMode === 'title' }"
+              :aria-current="sortMode === 'title' ? 'true' : undefined"
+              @click="applySort('title')"
+            >
+              按名称排序
+            </button>
+          </div>
         </div>
+        <button
+          class="btn btn-ghost btn-sm"
+          type="button"
+          @click="showNotice('success', '回收站功能即将上线')"
+        >
+          <Trash2 :size="15" />
+          回收站
+        </button>
+        <button
+          class="btn btn-ghost btn-sm"
+          type="button"
+          :aria-pressed="manageMode"
+          @click="toggleManageMode"
+        >
+          <Settings2 :size="15" />
+          {{ manageMode ? '退出管理' : '管理' }}
+        </button>
       </div>
 
       <div class="bookmark-sticky">
@@ -1222,9 +1346,11 @@ onBeforeUnmount(() => {
             :class="{
               'is-selected': manageMode && isSelected(item.id),
               'is-manageable': manageMode,
+              'is-located': locatedId === item.id,
               'is-dragging': dragging?.id === item.id
             }"
             :data-drag-type="manageMode ? item.type : undefined"
+            :data-item-id="item.id"
             @pointerdown="handleRowPointerDown($event, item)"
             @click="handleRowClick($event, item)"
             @contextmenu="handleRowContextMenu"
@@ -1351,6 +1477,89 @@ onBeforeUnmount(() => {
       accept=".html,.htm,text/html"
       @change="onImportChange"
     />
+
+    <AppDialog :open="searchOpen" title="搜索" @close="closeSearch">
+      <div class="search-picker">
+        <label class="search-field">
+          <Search :size="16" aria-hidden="true" />
+          <input
+            v-model="searchQuery"
+            type="search"
+            placeholder="搜索文件夹、书签名称或链接"
+            aria-label="搜索书签"
+            autocomplete="off"
+          />
+        </label>
+
+        <p v-if="searchQuery.trim() === ''" class="search-empty">
+          输入关键词，搜索所有文件夹、书签名和链接。
+        </p>
+        <template v-else>
+          <p class="search-summary" aria-live="polite">找到 {{ searchResults.length }} 项</p>
+          <ul v-if="searchResults.length > 0" class="search-list" @scroll="closeRowMenu()">
+            <li
+              v-for="result in searchResults"
+              :key="result.item.id"
+              class="search-result-row"
+              :class="{ 'is-selected': searchSelectedId === result.item.id }"
+            >
+              <button
+                type="button"
+                class="search-result-main"
+                @click="selectSearchResult(result)"
+                @dblclick="jumpToSearchResult"
+              >
+                <span
+                  class="search-result-icon"
+                  :class="{ 'is-folder': result.item.type === 'folder' }"
+                  aria-hidden="true"
+                >
+                  <Folder v-if="result.item.type === 'folder'" :size="16" />
+                  <Globe v-else :size="16" />
+                </span>
+                <span class="search-result-text">
+                  <span class="search-result-title">{{ result.item.title }}</span>
+                  <span v-if="result.item.type === 'bookmark'" class="search-result-url">
+                    {{ displayUrl(result.item.url) }}
+                  </span>
+                  <span class="search-result-path">{{ result.path.join(' / ') }}</span>
+                </span>
+              </button>
+              <button
+                class="bookmark-more"
+                type="button"
+                :aria-label="`更多操作：${result.item.title}`"
+                aria-haspopup="menu"
+                :aria-expanded="rowMenu.open && rowMenu.itemId === result.item.id"
+                @click.stop="openRowMenu($event, result.item)"
+              >
+                <MoreVertical :size="18" />
+              </button>
+            </li>
+          </ul>
+          <p v-else class="search-empty">没有找到匹配的内容。</p>
+        </template>
+
+        <p v-if="searchStatus" class="search-status" role="status">{{ searchStatus }}</p>
+      </div>
+
+      <template #footer>
+        <span v-if="searchSelectedResult" class="search-jump-path">
+          {{ searchSelectedResult.item.type === 'folder' ? '进入' : '跳转到' }}：{{
+            searchJumpLabel
+          }}
+        </span>
+        <button class="btn" type="button" @click="closeSearch">关闭</button>
+        <button
+          class="btn btn-primary"
+          type="button"
+          :disabled="!searchSelectedResult"
+          @click="jumpToSearchResult"
+        >
+          跳转
+        </button>
+      </template>
+    </AppDialog>
 
     <AppDialog :open="editor.open" :title="editorTitle" @close="closeEditor">
       <form id="bookmark-editor-form" class="dialog-form" @submit.prevent="submitEditor">

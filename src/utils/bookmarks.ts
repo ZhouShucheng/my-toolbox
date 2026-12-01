@@ -49,6 +49,14 @@ export interface FolderOption {
   label: string
 }
 
+export interface BookmarkSearchResult {
+  item: BookmarkItem
+  /** 条目所在文件夹的 id（文件夹结果是它的父文件夹） */
+  parentId: string
+  /** 从根到所在文件夹的标题路径，根显示为「全部书签」 */
+  path: string[]
+}
+
 const SAFE_PROTOCOLS = /^(https?|ftp|file|mailto):/i
 const TAG_RE = /<(?:"[^"]*"|'[^']*'|[^'">])*>/g
 
@@ -491,6 +499,45 @@ export function listFolderOptions(folder: BookmarkFolder): FolderOption[] {
 
   walk(folder, [])
   return options
+}
+
+/** 收集整棵树里所有文件夹的 id，用于移动弹窗默认全部展开 */
+export function collectFolderIds(folder: BookmarkFolder, ids: string[] = []): string[] {
+  ids.push(folder.id)
+  for (const item of folder.children) {
+    if (item.type === 'folder') collectFolderIds(item, ids)
+  }
+  return ids
+}
+
+/**
+ * 全局搜索文件夹名、书签名和书签链接（大小写不敏感）。
+ * 结果按深度优先顺序返回，并带上所在文件夹路径。
+ */
+export function searchBookmarks(folder: BookmarkFolder, query: string): BookmarkSearchResult[] {
+  const keyword = query.trim().toLowerCase()
+  if (!keyword) return []
+
+  const results: BookmarkSearchResult[] = []
+
+  const walk = (parent: BookmarkFolder, path: string[]) => {
+    const folderPath = [...path, parent.title || '全部书签']
+    for (const item of parent.children) {
+      const matches =
+        item.type === 'folder'
+          ? item.title.toLowerCase().includes(keyword)
+          : item.title.toLowerCase().includes(keyword) || item.url.toLowerCase().includes(keyword)
+
+      if (matches) {
+        results.push({ item, parentId: parent.id, path: folderPath })
+      }
+
+      if (item.type === 'folder') walk(item, folderPath)
+    }
+  }
+
+  walk(folder, [])
+  return results
 }
 
 export function folderHasDescendant(folder: BookmarkFolder, id: string): boolean {

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import {
   analyzeImport,
   collectBookmarkLinks,
+  collectFolderIds,
   createBookmark,
   createFolder,
   createRootFolder,
@@ -22,6 +23,7 @@ import {
   removeItem,
   removeItems,
   reorderFolderItems,
+  searchBookmarks,
   serializeBookmarks
 } from '../src/utils/bookmarks.ts'
 
@@ -517,5 +519,51 @@ console.log('✓ 本地存储的解析与校验')
 const empty = parseBookmarksHtml('<html><body><p>不是书签文件</p></body></html>')
 assert.equal(empty.ok, false)
 console.log('✓ 无法识别的内容会给出错误')
+
+const searchRoot = createRootFolder()
+const searchWork = createFolder('工作')
+const searchProject = createFolder('项目 A')
+const searchDeep = createBookmark('深层书签', 'https://example.com/deep?x=1')
+const searchWeekly = createBookmark('周报', 'https://work.example.com/weekly')
+searchProject.children.push(searchDeep)
+searchWork.children.push(searchProject, searchWeekly)
+const searchLife = createBookmark('生活书签', 'https://life.example.com')
+searchRoot.children.push(searchWork, searchLife)
+
+assert.deepEqual(
+  collectFolderIds(searchRoot),
+  ['root', searchWork.id, searchProject.id],
+  '没有收集到整棵树里的全部文件夹 id'
+)
+console.log('✓ 收集全部文件夹 id，用于移动弹窗默认展开')
+
+const titleResults = searchBookmarks(searchRoot, '书签')
+assert.deepEqual(
+  titleResults.map((result) => result.item.title),
+  ['深层书签', '生活书签'],
+  '按书签名搜索的结果异常'
+)
+assert.deepEqual(titleResults[0].path, ['全部书签', '工作', '项目 A'])
+assert.equal(titleResults[0].parentId, searchProject.id)
+assert.deepEqual(titleResults[1].path, ['全部书签'])
+assert.equal(titleResults[1].parentId, searchRoot.id)
+
+const folderResults = searchBookmarks(searchRoot, '工作')
+assert.deepEqual(
+  folderResults.map((result) => result.item.title),
+  ['工作'],
+  '按文件夹名搜索的结果异常'
+)
+assert.equal(folderResults[0].item.type, 'folder')
+
+const urlResults = searchBookmarks(searchRoot, 'EXAMPLE.COM/DEEP')
+assert.deepEqual(
+  urlResults.map((result) => result.item.title),
+  ['深层书签'],
+  '按链接搜索没有忽略大小写'
+)
+assert.deepEqual(searchBookmarks(searchRoot, '   '), [], '空查询不应返回结果')
+assert.deepEqual(searchBookmarks(searchRoot, '不存在xyz'), [], '无匹配时不应返回结果')
+console.log('✓ 搜索匹配文件夹名、书签名和链接，并返回所在路径')
 
 console.log('\n书签工具测试全部通过。')
