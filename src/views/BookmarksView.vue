@@ -127,7 +127,7 @@ const rowMenu = ref<RowMenuState>({ open: false, itemId: '', direction: 'down', 
 const searchOpen = ref(false)
 const searchQuery = ref('')
 const searchSelectedId = ref('')
-const searchStatus = ref('')
+const searchStatus = ref<{ kind: NoticeMessage['kind']; text: string } | null>(null)
 const locatedId = ref('')
 const dragging = ref<DragState | null>(null)
 const importDialogOpen = ref(false)
@@ -277,6 +277,11 @@ function clearNoticeTimer() {
 }
 
 function showNotice(kind: NoticeMessage['kind'], text: string) {
+  if (searchOpen.value) {
+    showSearchStatus(kind, text)
+    return
+  }
+
   clearNoticeTimer()
   notice.value = { kind, text }
 
@@ -608,33 +613,31 @@ async function handleRowMenuSelect() {
   if (!item) return
   const folderId = findItemParent(store.root, item.id)?.folder.id ?? currentFolderId.value
   closeRowMenu()
-  await closeSearchForAction()
+  closeSearch()
+  await nextTick()
   await navigateToFolder(folderId)
   manageMode.value = true
   selectedIds.value = [item.id]
 }
 
-async function handleRowMenuEdit() {
+function handleRowMenuEdit() {
   const item = rowMenuItem.value
   if (!item) return
   closeRowMenu()
-  await closeSearchForAction()
   openEdit(item)
 }
 
-async function handleRowMenuMove() {
+function handleRowMenuMove() {
   const item = rowMenuItem.value
   if (!item) return
   closeRowMenu()
-  await closeSearchForAction()
   openItemMove(item)
 }
 
-async function handleRowMenuDelete() {
+function handleRowMenuDelete() {
   const item = rowMenuItem.value
   if (!item) return
   closeRowMenu()
-  await closeSearchForAction()
   openItemDelete(item)
 }
 
@@ -645,7 +648,10 @@ async function handleRowMenuCopy() {
   const copied = await copyText(item.url)
 
   if (searchOpen.value) {
-    showSearchStatus(copied ? '链接已复制' : '复制失败，请手动复制链接')
+    showSearchStatus(
+      copied ? 'success' : 'error',
+      copied ? '链接已复制' : '复制失败，请手动复制链接'
+    )
     return
   }
 
@@ -659,13 +665,13 @@ function clearSearchStatusTimer() {
   }
 }
 
-function showSearchStatus(text: string) {
+function showSearchStatus(kind: NoticeMessage['kind'], text: string) {
   clearSearchStatusTimer()
-  searchStatus.value = text
+  searchStatus.value = { kind, text }
   searchStatusTimer = window.setTimeout(() => {
-    searchStatus.value = ''
+    searchStatus.value = null
     searchStatusTimer = undefined
-  }, 3000)
+  }, 4000)
 }
 
 function openSearch() {
@@ -673,20 +679,14 @@ function openSearch() {
   closeSortMenu()
   searchQuery.value = ''
   searchSelectedId.value = ''
-  searchStatus.value = ''
+  searchStatus.value = null
   searchOpen.value = true
 }
 
 function closeSearch() {
   searchOpen.value = false
-  searchStatus.value = ''
+  searchStatus.value = null
   clearSearchStatusTimer()
-}
-
-async function closeSearchForAction() {
-  if (!searchOpen.value) return
-  closeSearch()
-  await nextTick()
 }
 
 function selectSearchResult(result: BookmarkSearchResult) {
@@ -887,7 +887,7 @@ watch(currentFolderId, () => {
 
 watch(searchQuery, () => {
   searchSelectedId.value = ''
-  searchStatus.value = ''
+  searchStatus.value = null
   clearSearchStatusTimer()
 })
 
@@ -1540,7 +1540,14 @@ onBeforeUnmount(() => {
           <p v-else class="search-empty">没有找到匹配的内容。</p>
         </template>
 
-        <p v-if="searchStatus" class="search-status" role="status">{{ searchStatus }}</p>
+        <p
+          v-if="searchStatus"
+          class="search-status"
+          :class="`is-${searchStatus.kind}`"
+          role="status"
+        >
+          {{ searchStatus.text }}
+        </p>
       </div>
 
       <template #footer>

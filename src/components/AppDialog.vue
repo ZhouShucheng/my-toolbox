@@ -1,5 +1,14 @@
+<script lang="ts">
+import { reactive } from 'vue'
+
+/** 所有打开的弹窗，后打开的叠在上面；只有最上层弹窗响应 Esc 和 Tab。 */
+const dialogStack = reactive<symbol[]>([])
+let bodyLockCount = 0
+let initialBodyOverflow = ''
+</script>
+
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { X } from 'lucide-vue-next'
 
 const props = defineProps<{
@@ -13,15 +22,41 @@ const emit = defineEmits<{
 }>()
 
 const card = ref<HTMLElement | null>(null)
+const dialogId = Symbol('app-dialog')
+const isTopmost = computed(() => dialogStack[dialogStack.length - 1] === dialogId)
 let previousFocus: HTMLElement | null = null
-let previousOverflow = ''
 
 function close() {
   emit('close')
 }
 
+function lockBody() {
+  if (bodyLockCount === 0) {
+    initialBodyOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+  }
+  bodyLockCount += 1
+}
+
+function unlockBody() {
+  bodyLockCount = Math.max(0, bodyLockCount - 1)
+  if (bodyLockCount === 0) document.body.style.overflow = initialBodyOverflow
+}
+
+function pushDialog() {
+  if (!dialogStack.includes(dialogId)) dialogStack.push(dialogId)
+  lockBody()
+}
+
+function removeDialog() {
+  const index = dialogStack.indexOf(dialogId)
+  if (index === -1) return
+  dialogStack.splice(index, 1)
+  unlockBody()
+}
+
 function onKeydown(event: KeyboardEvent) {
-  if (!props.open) return
+  if (!props.open || !isTopmost.value) return
 
   if (event.key === 'Escape') {
     event.preventDefault()
@@ -55,9 +90,8 @@ watch(
   () => props.open,
   async (open) => {
     if (open) {
+      pushDialog()
       previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
-      previousOverflow = document.body.style.overflow
-      document.body.style.overflow = 'hidden'
       await nextTick()
       const target =
         card.value?.querySelector<HTMLElement>(
@@ -65,7 +99,7 @@ watch(
         ) ?? card.value?.querySelector<HTMLElement>('.dialog-close')
       target?.focus()
     } else {
-      document.body.style.overflow = previousOverflow
+      removeDialog()
       previousFocus?.focus()
       previousFocus = null
     }
@@ -76,14 +110,20 @@ onMounted(() => document.addEventListener('keydown', onKeydown))
 
 onBeforeUnmount(() => {
   document.removeEventListener('keydown', onKeydown)
-  if (props.open) document.body.style.overflow = previousOverflow
+  if (props.open) removeDialog()
 })
 </script>
 
 <template>
   <Teleport to="body">
     <Transition name="dialog">
-      <div v-if="open" class="dialog-layer" @click.self="close">
+      <div
+        v-if="open"
+        class="dialog-layer"
+        :inert="isTopmost ? undefined : true"
+        :aria-hidden="isTopmost ? undefined : 'true'"
+        @click.self="close"
+      >
         <div
           ref="card"
           class="dialog-card"

@@ -1413,48 +1413,74 @@ try {
     '搜索弹窗复制链接内容异常'
   )
 
+  await searchRow('深层书签').locator('.search-result-main').click()
   await searchRow('深层书签').locator('.bookmark-more').click()
   await page.getByRole('menuitem', { name: '修改' }).click()
   await page.waitForTimeout(350)
-  assert((await page.locator('.search-picker').count()) === 0, '从搜索打开修改时搜索弹窗没有关闭')
-  const searchEditDialog = page.getByRole('dialog')
+  assert((await page.locator('.search-picker').count()) === 1, '从搜索打开修改时搜索弹窗不应该关闭')
+  const searchDialogLayer = page
+    .locator('.search-picker')
+    .locator('xpath=ancestor::div[contains(@class, "dialog-layer")]')
+  assert(
+    (await searchDialogLayer.getAttribute('aria-hidden')) === 'true' &&
+      (await searchDialogLayer.getAttribute('inert')) !== null,
+    '操作弹窗打开时下层搜索弹窗没有变为不可交互'
+  )
+  const searchEditDialog = page.getByRole('dialog', { name: '编辑书签' })
   await searchEditDialog.getByLabel('书签名称').waitFor()
   assert(
     (await searchEditDialog.getByLabel('书签名称').inputValue()) === '深层书签',
     '搜索结果的修改没有带上当前书签'
   )
-  await searchEditDialog.getByRole('button', { name: '取消' }).click()
+  await page.keyboard.press('Escape')
   await page.waitForTimeout(350)
+  assert(
+    (await searchEditDialog.count()) === 0 && (await page.locator('.search-picker').count()) === 1,
+    '按 Esc 应该只关闭操作弹窗，保留搜索弹窗'
+  )
+  assert(
+    (await page.getByLabel('搜索书签').inputValue()) === '深层书签' &&
+      (await page.locator('.search-result-row.is-selected').count()) === 1,
+    '关闭操作弹窗后搜索关键词或选中项丢失'
+  )
 
-  searchDialog = await openSearchDialog()
-  await searchDialog.getByLabel('搜索书签').fill('深层书签')
-  await page.waitForTimeout(120)
+  await searchRow('深层书签').locator('.bookmark-more').click()
+  await page.getByRole('menuitem', { name: '修改' }).click()
+  await page.waitForTimeout(300)
+  await page.getByRole('dialog', { name: '编辑书签' }).getByRole('button', { name: '取消' }).click()
+  await page.waitForTimeout(350)
+  assert(
+    (await page.locator('.search-picker').count()) === 1 &&
+      (await page.getByLabel('搜索书签').inputValue()) === '深层书签',
+    '取消修改后没有回到原来的搜索页'
+  )
+
   await searchRow('深层书签').locator('.bookmark-more').click()
   await page.getByRole('menuitem', { name: '移动到…' }).click()
   await page.waitForTimeout(350)
-  const searchMoveDialog = page.getByRole('dialog')
+  const searchMoveDialog = page.getByRole('dialog', { name: '移动项目' })
   assert(
-    ((await searchMoveDialog.innerText()) ?? '').includes('深层书签'),
-    '搜索结果的移动到没有带上当前书签'
+    ((await searchMoveDialog.innerText()) ?? '').includes('深层书签') &&
+      (await page.locator('.search-picker').count()) === 1,
+    '搜索结果的移动到没有带上当前书签或关闭了搜索弹窗'
   )
   await searchMoveDialog.getByRole('button', { name: '取消' }).click()
   await page.waitForTimeout(350)
+  assert((await page.locator('.search-picker').count()) === 1, '取消移动后没有回到原来的搜索页')
 
-  searchDialog = await openSearchDialog()
-  await searchDialog.getByLabel('搜索书签').fill('深层书签')
-  await page.waitForTimeout(120)
   await searchRow('深层书签').locator('.bookmark-more').click()
   await page.getByRole('menuitem', { name: '删除' }).click()
   await page.waitForTimeout(350)
-  const searchDeleteDialog = page.getByRole('dialog')
+  const searchDeleteDialog = page.getByRole('dialog', { name: '删除项目' })
   assert(
-    ((await searchDeleteDialog.innerText()) ?? '').includes('深层书签'),
-    '搜索结果的删除没有带上当前书签'
+    ((await searchDeleteDialog.innerText()) ?? '').includes('深层书签') &&
+      (await page.locator('.search-picker').count()) === 1,
+    '搜索结果的删除没有带上当前书签或关闭了搜索弹窗'
   )
   await searchDeleteDialog.getByRole('button', { name: '取消' }).click()
   await page.waitForTimeout(350)
+  assert((await page.locator('.search-picker').count()) === 1, '取消删除后没有回到原来的搜索页')
 
-  searchDialog = await openSearchDialog()
   await searchDialog.getByLabel('搜索书签').fill('工作')
   await page.waitForTimeout(120)
   await searchRow('工作').locator('.bookmark-more').click()
@@ -1531,9 +1557,68 @@ try {
       ((await searchDialog.innerText()) ?? '').includes('没有找到匹配的内容'),
     '搜索无结果时状态异常'
   )
+
+  await searchDialog.getByLabel('搜索书签').fill('周报')
+  await page.waitForTimeout(120)
+  await searchRow('周报').locator('.bookmark-more').click()
+  await page.getByRole('menuitem', { name: '移动到…' }).click()
+  const searchMoveConfirm = page.getByRole('dialog', { name: '移动项目' })
+  await searchMoveConfirm.locator('.move-tree').waitFor()
+  await moveTreeRow(searchMoveConfirm, '全部书签').click()
+  await searchMoveConfirm.getByRole('button', { name: '移动', exact: true }).click()
+  await page.waitForTimeout(450)
+  assert(
+    (await page.locator('.search-picker').count()) === 1 &&
+      textOf(await page.locator('.search-result-path').allTextContents()) === textOf(['全部书签']),
+    '移动完成后没有回到搜索页或结果路径没有更新'
+  )
+  assert(
+    ((await page.locator('.search-status').innerText()) ?? '').includes('已移动 1 项'),
+    '移动完成后搜索页没有显示操作结果'
+  )
+
+  await searchDialog.getByLabel('搜索书签').fill('生活书签')
+  await page.waitForTimeout(120)
+  await searchRow('生活书签').locator('.bookmark-more').click()
+  await page.getByRole('menuitem', { name: '删除' }).click()
+  await page
+    .getByRole('dialog', { name: '删除项目' })
+    .getByRole('button', { name: '删除', exact: true })
+    .click()
+  await page.waitForTimeout(450)
+  assert(
+    (await page.locator('.search-picker').count()) === 1 &&
+      (await page.locator('.search-summary').innerText()) === '找到 0 项',
+    '删除完成后没有回到搜索页或结果没有刷新'
+  )
+  assert(
+    ((await page.locator('.search-status').innerText()) ?? '').includes('已删除 1 项') &&
+      (await searchDialog.getByRole('button', { name: '跳转' }).isDisabled()),
+    '删除完成后搜索页状态或跳转按钮异常'
+  )
+
+  await searchDialog.getByLabel('搜索书签').fill('工作')
+  await page.waitForTimeout(120)
+  await searchRow('工作').locator('.bookmark-more').click()
+  await page.getByRole('menuitem', { name: '修改' }).click()
+  const renameDialog = page.getByRole('dialog', { name: '重命名文件夹' })
+  await renameDialog.getByLabel('文件夹名称').fill('职业')
+  await renameDialog.getByRole('button', { name: '保存' }).click()
+  await page.waitForTimeout(450)
+  assert(
+    (await page.locator('.search-picker').count()) === 1 &&
+      (await page.locator('.search-summary').innerText()) === '找到 0 项',
+    '改名后不再匹配的结果没有从搜索列表消失'
+  )
+  assert(
+    ((await page.locator('.search-status').innerText()) ?? '').includes('文件夹已重命名'),
+    '改名完成后搜索页没有显示操作结果'
+  )
+
   await searchDialog.getByRole('button', { name: '关闭', exact: true }).click()
   await page.waitForTimeout(250)
   console.log('✓ 搜索弹窗匹配文件夹、书签名和链接，结果可跳转并复用三点菜单')
+  console.log('✓ 从搜索打开修改 / 移动 / 删除，完成或取消后仍回到原来的搜索页')
 
   await page.getByRole('button', { name: '回收站', exact: true }).click()
   await page.getByRole('status').filter({ hasText: '回收站功能即将上线' }).waitFor()

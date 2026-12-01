@@ -1281,6 +1281,10 @@ body {
   font-size: 12.5px;
 }
 
+.search-status.is-error {
+  color: var(--danger);
+}
+
 .search-jump-path {
   align-self: center;
   margin-right: auto;
