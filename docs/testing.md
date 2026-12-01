@@ -1,0 +1,84 @@
+# 测试与验收
+
+单元测试、UI 冒烟、截图和本机限制。改动前先看 `AGENTS.md` 的完成标准。
+
+## 提交前检查
+
+```bash
+pnpm format         # 或 pnpm format:check 只检查
+pnpm lint
+pnpm test
+pnpm build
+```
+
+改动 UI 后必须再加：
+
+```bash
+pnpm build && pnpm smoke
+```
+
+光通过类型检查不够，必须用真实 Chromium 跑一遍冒烟并看截图。
+
+## 单元测试
+
+- `scripts/test-json.mjs`：JSON 合法 / 非法样本、格式化、压缩、错误行列定位。
+- `scripts/test-bookmarks.mjs`：解析、导出、重复、同名文件夹合并、移动、排序记忆、拖动重排、批量删除。
+- 测试脚本直接用 Node 原生 TS 支持运行，要求 Node >= 22.18。
+- 修改对应逻辑时同步扩充样本；只改代码不加测试视为未完成。
+
+## UI 冒烟
+
+- `scripts/smoke.mjs` 自动检测 `127.0.0.1:4173`，没服务就自己起 `vite preview`，退出时关掉。
+- 覆盖范围：
+  - 首页卡片与跳转、工具页懒加载。
+  - JSON 格式化 + 按键名排序 / 压缩 / 错误定位 / 动作按钮高亮互斥 / 手机端状态弹窗。
+  - 书签导入 / 重复弹窗 / 跳过重复 / 同名文件夹合并 / 文件夹浏览与置顶。
+  - 三种排序各自记忆 / 新建项按当前排序插入 / 切换排序不弹提示。
+  - 管理模式勾选文件夹和书签 / 全选 / 批量移动 / 批量删除文件夹和书签 / 管理工具栏滚动吸顶。
+  - 长按拖动文件夹和书签 / 刷新后顺序保持 / 导出下载 / 持久化 / 手动增删。
+  - Service Worker 激活、手机单列无横向溢出、控制台无报错。
+- 截图写到 `/tmp/opencode/`，**不要提交**：
+  - `smoke-home.png`、`smoke-home-mobile.png`
+  - `smoke-desktop.png`、`smoke-mobile.png`
+  - `smoke-bookmarks.png`、`smoke-bookmarks-select.png`、`smoke-bookmarks-manage.png`
+  - `smoke-bookmarks-mobile-manage.png`、`smoke-bookmarks-sticky.png`
+
+## Playwright
+
+- 浏览器不在仓库里，新环境先装：`pnpm exec playwright install chromium`；缺系统库用 `pnpm exec playwright install-deps chromium`。
+- 已装缓存在 `/root/.oc-opencode2/cache/ms-playwright`（OpenCode 环境）；删缓存后需重装。
+- 这台机器内存有限：只跑一个 Chromium 实例，脚本结束会关闭 browser，不要并行多开。
+- `eslint.config.js` 用 flat config：忽略 `dist` / `node_modules`；启用 `js.configs.recommended`、`typescript-eslint` recommended、`eslint-plugin-vue` flat/essential，最后用 `eslint-config-prettier` 关掉与格式冲突的规则。
+- `scripts/smoke.mjs` 里的 `page.evaluate` 回调在浏览器上下文执行，所以该文件在 ESLint 里同时给了 Node 和浏览器全局变量。
+
+## 自动化覆盖不到的手工验证
+
+- 复制、下载、导入、拖拽（冒烟只覆盖部分导入）。
+- 主题三态循环；刷新不闪（冒烟只测切换）。
+- 安装到主屏幕；断网后重新打开仍可用。
+- 深色模式对比度、iOS 真机字体与安全区。
+- 手机端路径位置、管理工具栏吸顶这类视觉细节，以截图为准。
+
+## PWA / 部署检查
+
+涉及 PWA 或部署时执行：
+
+```bash
+pnpm preview --host 127.0.0.1 --port 4173
+curl -I http://127.0.0.1:4173/
+curl -I http://127.0.0.1:4173/manifest.webmanifest
+curl -I http://127.0.0.1:4173/sw.js
+curl -I http://127.0.0.1:4173/icons/icon-192.png
+```
+
+## 本机限制
+
+- 运行在 Android 手机上的 Ubuntu，无显示器；Playwright headless Chromium 可做 UI 验证。
+- 内存 / CPU 有限，避免并行浏览器、文件监听和残留服务。
+- 不要在手机上跑 Gradle / Android SDK / 大型构建；这个项目只做 Web / PWA。
+- 本地服务器只绑定 `127.0.0.1`。
+
+## 当前限制
+
+- 暂无 CI；本地靠 `pnpm lint` / `pnpm format:check` / `pnpm test` / `pnpm build` / `pnpm smoke`。
+- UI 测试用 Playwright Chromium；浏览器二进制不进仓库，换环境要重装；暂无视觉回归。

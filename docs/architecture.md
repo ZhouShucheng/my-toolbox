@@ -1,0 +1,114 @@
+# 架构与通用约定
+
+启动、路由、工具注册、PWA、主题和全局样式规则。书签和 JSON 的专项细节分别见 `bookmarks.md`、`json-tool.md`。
+
+## 技术栈
+
+| 用途     | 选择                                                                |
+| -------- | ------------------------------------------------------------------- |
+| 框架     | Vue 3 + TypeScript（`<script setup>`）                              |
+| 构建     | Vite 6                                                              |
+| 路由     | Vue Router 4，**hash 模式**                                         |
+| 状态     | Pinia 3（仅主题）                                                   |
+| 图标     | `lucide-vue-next` 0.468（已标记废弃，后续可迁 `@lucide/vue`）       |
+| PWA      | 手写 `public/sw.js` + `public/manifest.webmanifest`                 |
+| 样式     | 原生 CSS + CSS 变量，无 UI 库                                       |
+| 包管理   | pnpm 10.18.3                                                        |
+| Node     | >= 22.18（测试脚本直接用 Node 原生 TS 支持）                        |
+| 代码检查 | ESLint 10（flat config）+ `typescript-eslint` + `eslint-plugin-vue` |
+| 格式化   | Prettier 3（无分号、单引号、100 列）                                |
+| UI 测试  | Playwright 1.65（Chromium，按需安装）                               |
+
+`lucide-vue-next` 在 `package.json` 里用 tarball URL 锁版本，是因为本机网络对 registry 元数据请求不稳定；不要随意改回 `^0.468.0` 后不验证安装。
+
+## 启动与数据流
+
+```
+index.html
+  └─ 内联脚本：读 localStorage 设置 data-theme（避免闪烁）
+     └─ src/main.ts
+        ├─ createApp + Pinia + Router
+        └─ 生产环境注册 /sw.js
+           └─ App.vue（壳 + 主题）
+              └─ RouterView → HomeView.vue（/）、JsonToolView.vue（/json）或 BookmarksView.vue（/bookmarks）
+```
+
+## 目录地图
+
+只列“改什么去哪”，不要据此推断完整文件列表。
+
+- `src/tools.ts`：工具注册表，首页卡片的数据源。
+- `src/router/index.ts`：hash 路由；未知路径重定向首页。
+- `src/views/`：首页和两个工具页。
+- `src/utils/`：JSON 校验、书签解析/导出/树操作等纯函数。
+- `src/stores/`：书签树、主题和 localStorage 持久化。
+- `src/components/`：通用弹窗 `AppDialog.vue`。
+- `src/styles/main.css`：设计变量、布局、深色模式、响应式。
+- `scripts/`：单元测试、冒烟测试、图标生成。
+- `public/`：manifest、Service Worker、图标等静态资源。
+- `dist/` 是构建产物，不要手改。
+
+## 工具注册表与新增工具
+
+- `src/tools.ts` 导出 `tools` 数组：`id`、`name`、`summary`、`to`（hash 路径）、`icon`、`tags`。
+- `HomeView.vue` 遍历注册表渲染卡片，卡片本身是 `RouterLink`；末尾有一张不可点击的「更多工具」占位卡。
+- 路由：`/` → 首页，`/json` → JSON 工具，`/bookmarks` → 书签管理；工具页全部用 `() => import(...)` 懒加载。
+- 新增工具：写 `src/views/<Tool>View.vue`，在 `src/tools.ts` 加一条，在 `src/router/index.ts` 加路由和 `meta.title`，在 `src/styles/main.css` 补样式。
+- 页面标题由 `router.afterEach` 统一设置：首页为应用名，工具页为「工具名 · 应用名」。
+- 应用名和副标题统一放在 `src/site.ts`，顶栏与路由共用；改名字时同步 `index.html` 和 manifest。
+
+## PWA
+
+- `public/manifest.webmanifest`：`display: standalone`、`id: "/"`、192/512/maskable 图标。
+- `public/sw.js`：
+  - 安装时预缓存应用壳（`./`、`index.html`、manifest、图标）。
+  - 页面导航：**网络优先**，失败回退缓存 `index.html`。
+  - 同源静态资源：**缓存优先 + 后台更新**（stale-while-revalidate）。
+  - 只处理同源 `GET`。
+- `src/main.ts` 只在 `import.meta.env.PROD` 注册 SW，开发环境不注册。
+- 改动应用壳 URL 或缓存策略时，**必须递增 `CACHE_NAME`**（当前 `toolbox-v3`）。
+- 以后加后端 API：在 `sw.js` 里排除 `/api/` 等路径，不要缓存接口响应。
+- 当前假设部署在域名根路径 `/`。如果改到子路径：同步改 `index.html` 的 manifest 链接、manifest 的 `start_url`/`scope`、SW 注册的 `BASE_URL`。
+- iOS 限制：必须 Safari「添加到主屏幕」；无后台同步/蓝牙等；存储可能被系统回收。
+
+## 主题
+
+- localStorage 键：`json-toolbox:theme`，值 `system` / `light` / `dark`。
+- `index.html` 里的内联主题脚本与 `src/stores/settings.ts` **必须保持键名和判断逻辑一致**，否则首屏会闪。
+- 切换顺序：跟随系统 → 浅色 → 深色。
+- CSS 变量定义在 `src/styles/main.css`；`html[data-theme='dark']` 覆盖。
+- 深色模式通过 `prefers-color-scheme` + 手动切换，`color-scheme` 同步设置。
+
+## 样式与响应式
+
+- 内容最大宽度 1120px；顶栏内部也限制在 1120px。
+- 首页卡片用 `repeat(auto-fill, minmax(260px, 1fr))`，窄屏自然变成单列。
+- 断点：`820px` 以下编辑区 / 状态提示切换为移动布局；`560px` 以下按钮铺满、隐藏次要提示。
+- 使用 `env(safe-area-inset-*)` 适配刘海和底部手势区。
+- 动效遵循 `prefers-reduced-motion`。
+- 书签页的列表行、管理工具栏、移动端布局顺序见 `bookmarks.md`；JSON 编辑区高度和状态提示见 `json-tool.md`。
+
+## 可访问性
+
+- 主题按钮有 `aria-label`，缩进按钮和 JSON 动作按钮有 `aria-pressed`，状态条 `role="status"` + `aria-live="polite"`，关闭提示按钮有 `aria-label`。
+- 首页工具卡片是真实 `RouterLink`，可键盘聚焦；工具页有「全部工具」返回链接。
+- `AppDialog`：`role="dialog"` + `aria-modal`，Esc / 遮罩 / 关闭按钮都能关闭，打开时锁定背景滚动、聚焦第一个输入框，并做简单 Tab 焦点循环。
+- 保持 42px 左右的触控目标；不要用 `div` 冒充按钮。
+- 用户输入只通过 `{{ }}` 渲染，**禁止 `v-html`**。
+
+## 开发约定
+
+- Vue 组件统一 `<script setup lang="ts">`；TypeScript 保持 `strict`。
+- 界面文案中文；代码标识符英文。
+- 不引入 UI 组件库；需要图标优先 lucide，其次内联 SVG。
+- 新增依赖前先确认必要性；自用项目优先零依赖 / 轻依赖。
+- 不手改 `pnpm-lock.yaml`；用 pnpm 命令更新。
+- 错误提示要可操作：能定位就给行/列，不能定位就说清楚下一步。
+
+## 已知限制
+
+- `lucide-vue-next` 已废弃，后续迁移到 `@lucide/vue`（需同步改 import）。
+- SW 缓存版本靠手动递增；旧 hash 资源会留在缓存里，暂未做容量清理。
+- manifest 没有 screenshots，安装弹窗较基础。
+- iOS 状态栏样式固定为 `default`，深色模式下由系统决定。
+- 书签和测试相关的限制分别见 `bookmarks.md`、`testing.md`。

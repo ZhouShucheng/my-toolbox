@@ -186,6 +186,11 @@ my-app/
 │   ├── tools.ts              # 工具注册表
 │   ├── App.vue
 │   └── main.ts
+├── docs/
+│   ├── architecture.md       # 启动、路由、PWA、主题、样式约定
+│   ├── bookmarks.md          # 书签数据模型与全部规则
+│   ├── json-tool.md          # JSON 校验器与页面行为
+│   └── testing.md            # 测试、冒烟、截图与验收
 ├── index.html
 ├── vite.config.ts
 ├── eslint.config.js
@@ -204,6 +209,17 @@ my-app/
 - 每次部署后首次在线打开会自动更新缓存。
 
 没有用 Workbox，避免额外依赖和构建复杂度。
+
+## 更多文档
+
+面向开发者和 AI agent 的实现细节在 `docs/`：
+
+- `docs/architecture.md`：启动流程、路由、加工具、PWA、主题和样式约定
+- `docs/bookmarks.md`：书签数据模型、导入导出、排序记忆、拖动和批量操作
+- `docs/json-tool.md`：JSON 校验器、草稿、动作按钮和状态提示
+- `docs/testing.md`：单元测试、UI 冒烟、截图和验收清单
+
+AI agent 请先读根目录的 `AGENTS.md`。
 
 ## 后续加工具
 
