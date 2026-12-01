@@ -10,12 +10,10 @@ import {
   hasSiblingFolder,
   mergeDuplicateSiblingFolders,
   mergeFolderChildren,
-  moveBookmarksToFolder,
-  moveItem,
+  moveItemsToFolder,
   normalizeFolderOrder,
   parseStoredBookmarks,
-  removeBookmarks as removeBookmarkItems,
-  removeItem,
+  removeItems as removeBookmarkItems,
   reorderFolderItems,
   type BookmarkFolder,
   type BookmarkItem,
@@ -115,28 +113,16 @@ export const useBookmarksStore = defineStore('bookmarks', () => {
     return true
   }
 
-  function remove(id: string): boolean {
-    const removed = removeItem(root.value, id)
-    if (removed) persist()
-    return removed
+  function remove(ids: string[]): number {
+    const result = removeBookmarkItems(root.value, ids)
+    if (result.removed > 0) persist()
+    return result.removed
   }
 
-  function move(id: string, targetFolderId: string): boolean {
-    const moved = moveItem(root.value, id, targetFolderId)
-    if (moved) persist()
-    return moved
-  }
-
-  function moveBookmarks(ids: string[], targetFolderId: string): number {
-    const moved = moveBookmarksToFolder(root.value, ids, targetFolderId)
-    if (moved > 0) persist()
-    return moved
-  }
-
-  function removeBookmarks(ids: string[]): number {
-    const removed = removeBookmarkItems(root.value, ids)
-    if (removed > 0) persist()
-    return removed
+  function move(ids: string[], targetFolderId: string): number {
+    const result = moveItemsToFolder(root.value, ids, targetFolderId)
+    if (result.moved > 0) persist()
+    return result.moved
   }
 
   function reorderItems(
@@ -168,8 +154,6 @@ export const useBookmarksStore = defineStore('bookmarks', () => {
     updateBookmark,
     remove,
     move,
-    moveBookmarks,
-    removeBookmarks,
     reorderItems,
     importChildren
   }

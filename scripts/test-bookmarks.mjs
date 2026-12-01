@@ -12,15 +12,15 @@ import {
   listFolderOptions,
   mergeDuplicateSiblingFolders,
   mergeFolderChildren,
-  moveBookmarksToFolder,
   moveItem,
+  moveItemsToFolder,
   normalizeFolderOrder,
   orderChildren,
   parseBookmarksHtml,
   parseStoredBookmarks,
-  removeBookmarks,
   removeDuplicateBookmarks,
   removeItem,
+  removeItems,
   reorderFolderItems,
   serializeBookmarks
 } from '../src/utils/bookmarks.ts'
@@ -275,8 +275,9 @@ assert.equal(findFolder(tree, folderB.id), null)
 console.log('✓ 文件夹查找、路径、移动与删除')
 
 const moveTree = createRootFolder()
-const moveFolderA = createFolder('A')
-const moveFolderB = createFolder('B')
+const moveFolderA = createFolder('A', { addDate: 1_000 })
+const moveFolderB = createFolder('B', { addDate: 2_000 })
+const moveFolderC = createFolder('C', { addDate: 3_000 })
 const moveBookmarkOne = createBookmark('一', 'https://example.com/1')
 const moveBookmarkTwo = createBookmark('二', 'https://example.com/2')
 const moveBookmarkThree = createBookmark('三', 'https://example.com/3')
@@ -285,39 +286,72 @@ const nestedMoveFolder = createFolder('嵌套')
 nestedMoveFolder.children.push(moveBookmarkFour)
 moveFolderA.children.push(moveBookmarkOne, nestedMoveFolder)
 moveFolderB.children.push(moveBookmarkTwo, moveBookmarkThree)
-moveTree.children.push(moveFolderA, moveFolderB)
+moveTree.children.push(moveFolderA, moveFolderB, moveFolderC)
 
-assert.equal(
-  moveBookmarksToFolder(
-    moveTree,
-    [moveBookmarkThree.id, moveBookmarkOne.id, nestedMoveFolder.id],
-    moveFolderB.id
-  ),
-  2
+assert.deepEqual(
+  moveItemsToFolder(moveTree, [moveBookmarkThree.id, moveBookmarkOne.id], moveFolderC.id),
+  { moved: 2, movedBookmarks: 2, movedFolders: 0 }
+)
+assert.deepEqual(
+  moveFolderC.children.map((item) => item.title),
+  ['一', '三'],
+  '批量移动书签没有保持树内顺序'
 )
 assert.deepEqual(
   moveFolderB.children.map((item) => item.title),
-  ['二', '一', '三']
+  ['二']
+)
+
+assert.deepEqual(
+  moveItemsToFolder(moveTree, [nestedMoveFolder.id], moveFolderB.id),
+  { moved: 1, movedBookmarks: 0, movedFolders: 1 },
+  '文件夹没有被移动'
+)
+assert.deepEqual(
+  moveFolderB.children.map((item) => item.title),
+  ['嵌套', '二'],
+  '移动后的文件夹没有排在书签前面'
 )
 assert.equal(findFolder(moveTree, nestedMoveFolder.id)?.title, '嵌套')
-assert.equal(moveFolderA.children.length, 1)
+assert.deepEqual(
+  nestedMoveFolder.children.map((item) => item.title),
+  ['四'],
+  '移动文件夹时丢失了内部书签'
+)
+assert.equal(moveFolderA.children.length, 0)
 
 assert.equal(
-  moveBookmarksToFolder(moveTree, [moveBookmarkThree.id, moveBookmarkFour.id], moveFolderA.id),
-  2
+  moveItemsToFolder(moveTree, [moveFolderB.id], moveFolderB.id).moved,
+  0,
+  '文件夹不能移动到自身'
 )
+assert.equal(
+  moveItemsToFolder(moveTree, [moveFolderB.id], nestedMoveFolder.id).moved,
+  0,
+  '文件夹不能移动到自己的子文件夹'
+)
+
+const moveMergeTarget = createFolder('目标')
+const moveSameNameFolder = createFolder('同名')
+moveSameNameFolder.children.push(createBookmark('已有', 'https://example.com/keep'))
+moveMergeTarget.children.push(moveSameNameFolder)
+const moveIncomingFolder = createFolder('同名')
+moveIncomingFolder.children.push(createBookmark('新来的', 'https://example.com/in'))
+moveTree.children.push(moveMergeTarget, moveIncomingFolder)
+assert.deepEqual(moveItemsToFolder(moveTree, [moveIncomingFolder.id], moveMergeTarget.id), {
+  moved: 1,
+  movedBookmarks: 0,
+  movedFolders: 1
+})
+assert.equal(findFolder(moveTree, moveIncomingFolder.id), null, '同名文件夹没有合并')
 assert.deepEqual(
-  moveFolderA.children.map((item) => item.title),
-  ['嵌套', '四', '三']
+  moveSameNameFolder.children.map((item) => item.title),
+  ['已有', '新来的']
 )
-assert.equal(moveBookmarksToFolder(moveTree, [moveBookmarkOne.id], 'missing-folder'), 0)
-assert.equal(moveBookmarksToFolder(moveTree, [], moveFolderA.id), 0)
-assert.equal(moveBookmarksToFolder(moveTree, [moveBookmarkOne.id], moveFolderB.id), 1)
-assert.deepEqual(
-  moveFolderB.children.map((item) => item.title),
-  ['二', '一']
-)
-console.log('✓ 批量移动书签：跨文件夹、保持树内顺序、忽略文件夹和无效目标')
+
+assert.equal(moveItemsToFolder(moveTree, [moveBookmarkTwo.id], 'missing-folder').moved, 0)
+assert.equal(moveItemsToFolder(moveTree, [], moveFolderA.id).moved, 0)
+console.log('✓ 批量移动：书签和文件夹、文件夹置于书签前、禁止移入自身或子文件夹、同名合并')
 
 const sortTree = createRootFolder()
 const folderNewer = createFolder('Folder A', { addDate: 3_000 })
@@ -433,13 +467,36 @@ assert(
 )
 console.log('✓ 导出使用当前排序方式的顺序')
 
-assert.equal(removeBookmarks(memory, [memOne.id, 'missing-id']), 1)
+assert.deepEqual(removeItems(memory, [memOne.id, 'missing-id']), {
+  removed: 1,
+  removedBookmarks: 1,
+  removedFolders: 0
+})
 assert.deepEqual(
   orderChildren(memory, 'oldest').map((item) => item.title),
   ['更早的文件夹', '新文件夹', '旧文件夹', '三', '二', '新来的']
 )
-assert.equal(removeBookmarks(memory, []), 0)
-console.log('✓ 批量删除书签：忽略无效 id')
+assert.deepEqual(removeItems(memory, []), {
+  removed: 0,
+  removedBookmarks: 0,
+  removedFolders: 0
+})
+
+const removeTree = createRootFolder()
+const removeFolder = createFolder('待删文件夹')
+removeFolder.children.push(createBookmark('里面的书签', 'https://example.com/inside'))
+removeTree.children.push(removeFolder, createBookmark('留下的书签', 'https://example.com/keep'))
+assert.deepEqual(removeItems(removeTree, [removeFolder.id, 'missing-id']), {
+  removed: 1,
+  removedBookmarks: 0,
+  removedFolders: 1
+})
+assert.deepEqual(
+  removeTree.children.map((item) => item.title),
+  ['留下的书签'],
+  '删除文件夹时没有连同内容一起删除'
+)
+console.log('✓ 批量删除：文件夹连同内容删除，忽略无效 id')
 
 const stored = JSON.stringify({ version: 1, root: parsed.root })
 const restored = parseStoredBookmarks(stored)

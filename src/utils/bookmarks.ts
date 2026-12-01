@@ -665,24 +665,34 @@ export function reorderFolderItems(
   return true
 }
 
-/** 批量删除书签，只处理书签，返回实际删除数量 */
-export function removeBookmarks(folder: BookmarkFolder, ids: string[]): number {
-  if (ids.length === 0) return 0
+/**
+ * 批量删除选中的文件夹和书签，返回实际删除数量。
+ * 文件夹会连同里面的全部内容一起删除。
+ */
+export interface BatchRemoveResult {
+  removed: number
+  removedBookmarks: number
+  removedFolders: number
+}
+
+export function removeItems(folder: BookmarkFolder, ids: string[]): BatchRemoveResult {
+  const result: BatchRemoveResult = { removed: 0, removedBookmarks: 0, removedFolders: 0 }
+  if (ids.length === 0) return result
 
   const wanted = new Set(ids)
-  let removed = 0
 
   const walk = (parent: BookmarkFolder): void => {
     const kept: BookmarkItem[] = []
 
     for (const item of parent.children) {
-      if (item.type === 'bookmark') {
-        if (wanted.has(item.id)) removed += 1
-        else kept.push(item)
+      if (wanted.has(item.id)) {
+        result.removed += 1
+        if (item.type === 'folder') result.removedFolders += 1
+        else result.removedBookmarks += 1
         continue
       }
 
-      walk(item)
+      if (item.type === 'folder') walk(item)
       kept.push(item)
     }
 
@@ -690,7 +700,7 @@ export function removeBookmarks(folder: BookmarkFolder, ids: string[]): number {
   }
 
   walk(folder)
-  return removed
+  return result
 }
 
 /** 同一个文件夹下是否已有同名子文件夹 */
@@ -765,42 +775,64 @@ export function mergeDuplicateSiblingFolders(folder: BookmarkFolder): boolean {
 }
 
 /**
- * 批量移动书签（只处理书签，忽略文件夹和无效 id）。
- * 按书签在树中的原有顺序收集，再追加到目标文件夹末尾，返回实际移动数量。
+ * 批量移动文件夹和书签到目标文件夹。
+ * 选中的文件夹不能移进自身或自己的子文件夹；目标位置已有同名文件夹时按导入规则递归合并。
+ * 返回实际移动的条目数量。
  */
-export function moveBookmarksToFolder(
+export interface BatchMoveResult {
+  moved: number
+  movedBookmarks: number
+  movedFolders: number
+}
+
+export function moveItemsToFolder(
   folder: BookmarkFolder,
   ids: string[],
   targetFolderId: string
-): number {
-  if (ids.length === 0) return 0
+): BatchMoveResult {
+  const result: BatchMoveResult = { moved: 0, movedBookmarks: 0, movedFolders: 0 }
+  if (ids.length === 0) return result
 
   const target = findFolder(folder, targetFolderId)
-  if (!target) return 0
+  if (!target) return result
 
   const wanted = new Set(ids)
-  const moved: BookmarkLink[] = []
+  const selected: BookmarkItem[] = []
 
-  const walk = (parent: BookmarkFolder): void => {
-    const kept: BookmarkItem[] = []
-
+  const collect = (parent: BookmarkFolder): void => {
     for (const item of parent.children) {
-      if (item.type === 'bookmark') {
-        if (wanted.has(item.id)) moved.push(item)
-        else kept.push(item)
+      if (wanted.has(item.id)) {
+        selected.push(item)
         continue
       }
-
-      walk(item)
-      kept.push(item)
+      if (item.type === 'folder') collect(item)
     }
-
-    parent.children = kept
   }
 
-  walk(folder)
-  target.children.push(...moved)
-  return moved.length
+  collect(folder)
+
+  for (const item of selected) {
+    const parent = findItemParent(folder, item.id)?.folder
+    if (!parent) continue
+
+    if (item.type === 'folder' && (item.id === target.id || folderHasDescendant(item, target.id))) {
+      continue
+    }
+
+    const index = parent.children.indexOf(item)
+    if (index !== -1) parent.children.splice(index, 1)
+
+    if (item.type === 'folder') {
+      mergeFolderChildren(target, [item])
+      result.movedFolders += 1
+    } else {
+      target.children.push(item)
+      result.movedBookmarks += 1
+    }
+    result.moved += 1
+  }
+
+  return result
 }
 
 export function hasBookmark(
