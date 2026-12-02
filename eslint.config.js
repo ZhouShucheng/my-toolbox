@@ -32,7 +32,7 @@ export default tseslint.config(
     }
   },
   {
-    files: ['scripts/smoke.mjs'],
+    files: ['scripts/smoke.mjs', 'scripts/shot.mjs'],
     languageOptions: {
       globals: {
         ...globals.node,

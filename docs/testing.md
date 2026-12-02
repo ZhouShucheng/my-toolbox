@@ -60,13 +60,21 @@ pnpm build && pnpm smoke
   - `smoke-bookmarks-trash.png`（回收站条目、路径与剩余天数）、`smoke-bookmarks-trash-empty.png`（清空后的空状态）
   - `smoke-bookmarks-import-batch.png`（多文件导入后的合并结果）
 
+## 手动截图 / 动效帧
+
+- `pnpm shot`：打开 `SHOT_URL`（默认 `http://127.0.0.1:4173/`），等页面加载后截一张图到 `/tmp/opencode/shot-<时间>.png`。
+- `pnpm shot --frames`：自动进入书签页并打开回收站，在 0 / 80 / 160 / 240 / 320ms 连续截图，同时打印每帧的 `transform`、透明度和焦点元素。默认跑 `no-preference` 和 `reduce` 两组，用来确认动画生效、减少动效时被禁用、焦点没有落在保留天数输入框。
+- `--reduced` 只跑减少动效，`--no-reduced` 只跑正常动效；`SHOT_URL` / `SHOT_DIR` 可覆盖地址和输出目录。
+- 服务未启动时会自动起 `vite preview`；脚本结束会关掉自己启动的服务。
+- 判断视觉和动效时优先读这些截图，不要靠猜。
+
 ## Playwright
 
 - 浏览器不在仓库里，新环境先装：`pnpm exec playwright install chromium`；缺系统库用 `pnpm exec playwright install-deps chromium`。
 - 已装缓存在 `/root/.oc-opencode2/cache/ms-playwright`（OpenCode 环境）；删缓存后需重装。
 - 这台机器内存有限：只跑一个 Chromium 实例，脚本结束会关闭 browser，不要并行多开。
 - `eslint.config.js` 用 flat config：忽略 `dist` / `node_modules`；启用 `js.configs.recommended`、`typescript-eslint` recommended、`eslint-plugin-vue` flat/essential，最后用 `eslint-config-prettier` 关掉与格式冲突的规则。
-- `scripts/smoke.mjs` 里的 `page.evaluate` 回调在浏览器上下文执行，所以该文件在 ESLint 里同时给了 Node 和浏览器全局变量。
+- `scripts/smoke.mjs` 和 `scripts/shot.mjs` 里的 `page.evaluate` 回调在浏览器上下文执行，所以这两个文件在 ESLint 里同时给了 Node 和浏览器全局变量。
 
 ## 自动化覆盖不到的手工验证
 

@@ -41,6 +41,7 @@ pnpm format:check   # Prettier 只检查，不改文件
 pnpm build          # vue-tsc 类型检查 + Vite 构建
 pnpm preview        # 预览 dist
 pnpm smoke          # Playwright UI 冒烟测试（需先 build）
+pnpm shot           # 截一张页面图；加 --frames 抓弹窗动效帧
 pnpm icons          # 重新生成 PWA 图标
 ```
 
