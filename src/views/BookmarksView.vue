@@ -37,6 +37,7 @@ import {
   hasBookmark,
   hasSiblingFolder,
   isSafeBookmarkUrl,
+  mergeImportRoots,
   normalizeUrl,
   orderChildren,
   parseBookmarksHtml,
@@ -97,10 +98,21 @@ interface DragState {
   order: string[]
 }
 
-interface PendingImport {
+interface ImportMeta {
+  /** 成功读取并参与合并的文件数 */
+  fileCount: number
+  /** 解析失败、被跳过的文件名 */
+  failedFiles: string[]
+}
+
+interface PendingImport extends ImportMeta {
   root: BookmarkFolder
   analysis: ImportAnalysis
 }
+
+const IMPORT_MAX_FILES = 20
+const IMPORT_MAX_FILE_BYTES = 8 * 1024 * 1024
+const IMPORT_MAX_TOTAL_BYTES = 24 * 1024 * 1024
 
 const store = useBookmarksStore()
 
@@ -1012,41 +1024,86 @@ function pickImport() {
   importInput.value?.click()
 }
 
+function failedSuffix(failedFiles: string[]): string {
+  return failedFiles.length > 0 ? `，${failedFiles.length} 个文件未能读取` : ''
+}
+
 async function onImportChange(event: Event) {
   const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
+  const files = Array.from(input.files ?? [])
   input.value = ''
-  if (!file) return
+  if (files.length === 0) return
 
-  if (file.size > 8 * 1024 * 1024) {
-    showNotice('error', '文件过大，请选择小于 8 MB 的书签文件')
+  if (files.length > IMPORT_MAX_FILES) {
+    showNotice('error', `一次最多导入 ${IMPORT_MAX_FILES} 个文件，请分批导入`)
     return
   }
 
-  try {
-    const parsed = parseBookmarksHtml(await file.text())
-    if (!parsed.ok) {
-      showNotice('error', parsed.error)
-      return
-    }
-
-    const analysis = analyzeImport(parsed.root, store.root)
-    if (analysis.duplicates.length > 0) {
-      pendingImport.value = { root: parsed.root, analysis }
-      importDialogOpen.value = true
-      return
-    }
-
-    finishImport(parsed.root, analysis, false)
-  } catch {
-    showNotice('error', '读取文件失败，请重试')
+  const oversized = files.find((file) => file.size > IMPORT_MAX_FILE_BYTES)
+  if (oversized) {
+    showNotice('error', `「${oversized.name}」超过 8 MB，请选择更小的书签文件`)
+    return
   }
+
+  const totalBytes = files.reduce((sum, file) => sum + file.size, 0)
+  if (totalBytes > IMPORT_MAX_TOTAL_BYTES) {
+    showNotice('error', '所选文件合计超过 24 MB，请分批导入')
+    return
+  }
+
+  const roots: BookmarkFolder[] = []
+  const failedFiles: string[] = []
+  let firstError = ''
+
+  for (const file of files) {
+    try {
+      const parsed = parseBookmarksHtml(await file.text())
+      if (parsed.ok) roots.push(parsed.root)
+      else {
+        failedFiles.push(file.name)
+        firstError = firstError || parsed.error
+      }
+    } catch {
+      failedFiles.push(file.name)
+    }
+  }
+
+  if (roots.length === 0) {
+    const message =
+      files.length === 1 && firstError
+        ? firstError
+        : '所选文件都无法读取，请确认是浏览器导出的书签 HTML'
+    showNotice('error', message)
+    return
+  }
+
+  const combined = mergeImportRoots(roots)
+  if (combined.children.length === 0) {
+    showNotice('error', '所选文件里没有书签')
+    return
+  }
+
+  const meta: ImportMeta = { fileCount: roots.length, failedFiles }
+  const analysis = analyzeImport(combined, store.root)
+  if (analysis.duplicates.length > 0) {
+    pendingImport.value = { root: combined, analysis, ...meta }
+    importDialogOpen.value = true
+    return
+  }
+
+  finishImport(combined, analysis, false, meta)
 }
 
-function finishImport(incoming: BookmarkFolder, analysis: ImportAnalysis, keepDuplicates: boolean) {
+function finishImport(
+  incoming: BookmarkFolder,
+  analysis: ImportAnalysis,
+  keepDuplicates: boolean,
+  meta: ImportMeta
+) {
   const next = keepDuplicates ? incoming : removeDuplicateBookmarks(incoming, analysis.duplicateIds)
   const imported = keepDuplicates ? analysis.totalBookmarkCount : analysis.newBookmarkCount
   const skipped = keepDuplicates ? 0 : analysis.duplicates.length
+  const suffix = failedSuffix(meta.failedFiles)
 
   store.importChildren(next.children)
   void navigateToFolder('root', { forceTop: true })
@@ -1060,21 +1117,25 @@ function finishImport(incoming: BookmarkFolder, analysis: ImportAnalysis, keepDu
   }
 
   if (imported > 0) {
+    const prefix = meta.fileCount > 1 ? `已从 ${meta.fileCount} 个文件导入` : '已导入'
     showNotice(
       'success',
-      `已导入 ${imported} 个书签${skipped > 0 ? `，跳过 ${skipped} 个重复项` : ''}`
+      `${prefix} ${imported} 个书签${skipped > 0 ? `，跳过 ${skipped} 个重复项` : ''}${suffix}`
     )
   } else if (next.children.length > 0) {
-    showNotice('success', '已导入书签文件夹')
+    const prefix =
+      meta.fileCount > 1 ? `已从 ${meta.fileCount} 个文件导入书签文件夹` : '已导入书签文件夹'
+    showNotice('success', `${prefix}${suffix}`)
   } else {
-    showNotice('success', skipped > 0 ? `没有新增书签，已跳过 ${skipped} 个重复项` : '书签已导入')
+    const text = skipped > 0 ? `没有新增书签，已跳过 ${skipped} 个重复项` : '书签已导入'
+    showNotice('success', `${text}${suffix}`)
   }
 }
 
 function applyPendingImport(keepDuplicates: boolean) {
   const pending = pendingImport.value
   if (!pending) return
-  finishImport(pending.root, pending.analysis, keepDuplicates)
+  finishImport(pending.root, pending.analysis, keepDuplicates, pending)
 }
 
 function handleImportPrimary() {
@@ -1085,7 +1146,10 @@ function handleImportPrimary() {
     const skipped = pending.analysis.duplicates.length
     pendingImport.value = null
     importDialogOpen.value = false
-    showNotice('success', `没有新增书签，已跳过 ${skipped} 个重复项`)
+    showNotice(
+      'success',
+      `没有新增书签，已跳过 ${skipped} 个重复项${failedSuffix(pending.failedFiles)}`
+    )
     return
   }
 
@@ -1173,7 +1237,10 @@ onBeforeUnmount(() => {
           全部工具
         </RouterLink>
         <h1>书签管理</h1>
-        <p>导入 Chrome / Edge / Firefox / Safari 导出的书签 HTML，按文件夹整理，再导出通用格式。</p>
+        <p>
+          导入 Chrome / Edge / Firefox / Safari 导出的书签
+          HTML，可一次选择多个文件，按文件夹整理后合并，再导出通用格式。
+        </p>
       </div>
 
       <div class="tool-actions">
@@ -1488,6 +1555,7 @@ onBeforeUnmount(() => {
       class="visually-hidden"
       type="file"
       accept=".html,.htm,text/html"
+      multiple
       @change="onImportChange"
     />
 
@@ -1730,6 +1798,14 @@ onBeforeUnmount(() => {
         跳过重复项后，还会导入 {{ newBookmarkCount }} 个新书签。
       </p>
       <p v-else class="dialog-hint">没有新的书签需要导入。</p>
+      <p v-if="(pendingImport?.fileCount ?? 0) > 1" class="dialog-hint">
+        共读取 {{ pendingImport?.fileCount }} 个文件，同名文件夹会互相合并。
+      </p>
+      <p v-if="(pendingImport?.failedFiles.length ?? 0) > 0" class="dialog-hint is-error">
+        {{ pendingImport?.failedFiles.length }} 个文件未能读取：{{
+          pendingImport?.failedFiles.join('、')
+        }}
+      </p>
 
       <template #footer>
         <button

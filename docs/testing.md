@@ -22,7 +22,7 @@ pnpm build && pnpm smoke
 ## 单元测试
 
 - `scripts/test-json.mjs`：JSON 合法 / 非法样本、格式化、压缩、错误行列定位。
-- `scripts/test-bookmarks.mjs`：解析、导出、重复、同名文件夹合并、移动、排序记忆、拖动重排、批量删除、全局搜索匹配与路径（文件夹置顶）、收集全部文件夹 id、回收站快照 / 到期过滤 / 原位恢复 / 根目录回退 / 同名合并 / 重复跳过。
+- `scripts/test-bookmarks.mjs`：解析、导出、重复、同名文件夹合并、多文件导入合并与跨文件去重、移动、排序记忆、拖动重排、批量删除、全局搜索匹配与路径（文件夹置顶）、收集全部文件夹 id、回收站快照 / 到期过滤 / 原位恢复 / 根目录回退 / 同名合并 / 重复跳过。
 - 测试脚本直接用 Node 原生 TS 支持运行，要求 Node >= 22.18。Node 的 ESM 解析要求显式扩展名，所以被测试直接 import 的模块之间用 `.ts` 后缀；`tsconfig.json` 已开启 `allowImportingTsExtensions` 配合。
 - 修改对应逻辑时同步扩充样本；只改代码不加测试视为未完成。
 
@@ -33,6 +33,7 @@ pnpm build && pnpm smoke
   - 首页卡片与跳转、工具页懒加载。
   - JSON 格式化 + 按键名排序 / 压缩 / 错误定位 / 动作按钮高亮互斥 / 手机端状态弹窗。
   - 书签导入 / 重复弹窗 / 跳过重复 / 同名文件夹合并 / 文件夹浏览与置顶。
+  - 多文件批量导入：一次选两个文件、跨文件同名文件夹合并、跨文件重复只导入一次、提示含文件数；其中一个文件解析失败时继续导入可用文件并提示未读取数量。
   - 三种排序各自记忆 / 新建项按当前排序插入 / 切换排序不弹提示。
   - 管理模式勾选文件夹和书签 / 全选 / 批量移动 / 批量删除文件夹和书签。
   - 移动弹窗文件夹树：打开时全部展开 / 手动展开收起子文件夹 / 未选择时移动按钮禁用 / 选中后显示完整目标路径 / 移动文件夹时自身及子文件夹「不可选」/ 手机端弹窗高度超过视口 80% 且不超出屏幕。
@@ -57,6 +58,7 @@ pnpm build && pnpm smoke
   - `smoke-bookmarks-move-picker.png`（移动弹窗文件夹树与手机端高度）
   - `smoke-bookmarks-search.png`（搜索结果与所在路径）、`smoke-bookmarks-toolbar.png`（三列两行工具栏）
   - `smoke-bookmarks-trash.png`（回收站条目、路径与剩余天数）、`smoke-bookmarks-trash-empty.png`（清空后的空状态）
+  - `smoke-bookmarks-import-batch.png`（多文件导入后的合并结果）
 
 ## Playwright
 

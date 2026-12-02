@@ -13,6 +13,7 @@ import {
   listFolderOptions,
   mergeDuplicateSiblingFolders,
   mergeFolderChildren,
+  mergeImportRoots,
   moveItem,
   moveItemsToFolder,
   normalizeFolderOrder,
@@ -222,6 +223,39 @@ assert.equal(mergedB.children.length, 1)
 assert.equal(mergedB.children[0].title, 'X')
 assert.equal(scopedMerge.children[0].children.length, 1)
 console.log('✓ 同名文件夹只合并同一父级，不影响其他层级')
+
+const batchRootA = createRootFolder()
+const batchWorkA = createFolder('工作')
+batchWorkA.children.push(createBookmark('示例 A', 'https://example.com/batch-a'))
+batchRootA.children.push(batchWorkA, createBookmark('根书签', 'https://example.com/batch-root'))
+
+const batchRootB = createRootFolder()
+const batchStudy = createFolder('学习')
+batchStudy.children.push(createBookmark('示例 A', 'https://example.com/batch-a'))
+const batchWorkB = createFolder('工作')
+batchWorkB.children.push(createBookmark('示例 B', 'https://example.com/batch-b'))
+batchRootB.children.push(batchStudy, batchWorkB)
+
+const batchCombined = mergeImportRoots([batchRootA, batchRootB])
+assert.deepEqual(
+  batchCombined.children.map((item) => item.title),
+  ['工作', '学习', '根书签'],
+  '多文件合并没有按文件顺序合并或文件夹没有置顶'
+)
+const batchWork = batchCombined.children[0]
+assert.equal(batchWork.type, 'folder')
+if (batchWork.type !== 'folder') throw new Error('合并后工作文件夹丢失')
+assert.deepEqual(
+  batchWork.children.map((item) => item.title),
+  ['示例 A', '示例 B'],
+  '跨文件同名文件夹没有合并'
+)
+
+const batchAnalysis = analyzeImport(batchCombined, createRootFolder())
+assert.equal(batchAnalysis.totalBookmarkCount, 4)
+assert.equal(batchAnalysis.duplicates.length, 1)
+assert.equal(batchAnalysis.newBookmarkCount, 3)
+console.log('✓ 多文件导入：按顺序合并，跨文件同名文件夹合并并识别重复书签')
 
 const names = createRootFolder()
 names.children.push(createFolder('资料'), createBookmark('资料', 'https://example.com/names'))

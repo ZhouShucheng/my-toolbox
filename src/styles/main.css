@@ -998,6 +998,10 @@ body {
   line-height: 1.6;
 }
 
+.dialog-hint.is-error {
+  color: var(--danger);
+}
+
 .dialog-card.is-tall {
   height: min(76vh, 660px);
   max-height: calc(100vh - 32px);

@@ -790,6 +790,21 @@ export function mergeFolderChildren(target: BookmarkFolder, incoming: BookmarkIt
 }
 
 /**
+ * 把多个书签文件解析出的根合并成一个：
+ * 按文件顺序合并，跨文件的同名文件夹同样递归合并。
+ */
+export function mergeImportRoots(roots: BookmarkFolder[]): BookmarkFolder {
+  const combined = createRootFolder()
+
+  for (const root of roots) {
+    mergeFolderChildren(combined, root.children)
+  }
+
+  normalizeFolderOrder(combined)
+  return combined
+}
+
+/**
  * 合并同一父级下已经存在的同名文件夹（清理旧版本导入留下的重复结构）。
  * 保留第一个文件夹的 id、位置和日期，后来者的内容按顺序并入。
  */

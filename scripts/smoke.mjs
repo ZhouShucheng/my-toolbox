@@ -34,6 +34,45 @@ const BOOKMARKS_WITH_NEW_HTML = `<!DOCTYPE NETSCAPE-Bookmark-file-1>
     <DT><A HREF="https://example.com/c">示例 C</A>
 </DL><p>`
 
+const BATCH_IMPORT_A_HTML = `<!DOCTYPE NETSCAPE-Bookmark-file-1>
+<META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">
+<TITLE>Bookmarks</TITLE>
+<H1>Bookmarks</H1>
+<DL><p>
+    <DT><H3>批量甲</H3>
+    <DL><p>
+        <DT><A HREF="https://batch.example.com/a">批量书签 A</A>
+    </DL><p>
+    <DT><A HREF="https://batch.example.com/root">批量根书签</A>
+</DL><p>`
+
+const BATCH_IMPORT_B_HTML = `<!DOCTYPE NETSCAPE-Bookmark-file-1>
+<META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">
+<TITLE>Bookmarks</TITLE>
+<H1>Bookmarks</H1>
+<DL><p>
+    <DT><H3>批量乙</H3>
+    <DL><p>
+        <DT><A HREF="https://batch.example.com/b">批量书签 B</A>
+    </DL><p>
+    <DT><H3>批量甲</H3>
+    <DL><p>
+        <DT><A HREF="https://batch.example.com/a">批量书签 A</A>
+        <DT><A HREF="https://batch.example.com/a2">批量书签 A2</A>
+    </DL><p>
+</DL><p>`
+
+const BATCH_IMPORT_C_HTML = `<!DOCTYPE NETSCAPE-Bookmark-file-1>
+<META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">
+<TITLE>Bookmarks</TITLE>
+<H1>Bookmarks</H1>
+<DL><p>
+    <DT><H3>批量丙</H3>
+    <DL><p>
+        <DT><A HREF="https://batch.example.com/c">批量书签 C</A>
+    </DL><p>
+</DL><p>`
+
 let preview = null
 
 async function isUp() {
@@ -1827,6 +1866,75 @@ try {
   await trashDialog.getByRole('button', { name: '关闭', exact: true }).click()
   await page.waitForTimeout(200)
   console.log('✓ 删除进入回收站，可恢复、永久删除、清空，修改期限只影响新条目，过期自动清理')
+
+  // 批量导入：一次选择多个书签文件，跨文件同名文件夹合并、重复只导入一次
+  await page.evaluate(() => localStorage.removeItem('json-toolbox:bookmarks'))
+  await page.reload({ waitUntil: 'load' })
+  await page.getByRole('heading', { level: 1, name: '书签管理' }).waitFor()
+  await page.waitForTimeout(300)
+  assert((await page.getByText('还没有书签').count()) === 1, '清空书签后没有回到空状态')
+
+  await bookmarksFile.setInputFiles([
+    {
+      name: 'batch-a.html',
+      mimeType: 'text/html',
+      buffer: Buffer.from(BATCH_IMPORT_A_HTML)
+    },
+    {
+      name: 'batch-b.html',
+      mimeType: 'text/html',
+      buffer: Buffer.from(BATCH_IMPORT_B_HTML)
+    }
+  ])
+  const batchImportDialog = page.getByRole('dialog')
+  await batchImportDialog.waitFor()
+  const batchDialogText = (await batchImportDialog.innerText()) ?? ''
+  assert(batchDialogText.includes('发现 1 个重复书签'), `批量导入重复数量异常：${batchDialogText}`)
+  assert(batchDialogText.includes('还会导入 4 个新书签'), '批量导入没有合并跨文件重复项')
+  assert(batchDialogText.includes('共读取 2 个文件'), '批量导入没有说明读取的文件数')
+
+  await batchImportDialog.getByRole('button', { name: '跳过重复项导入' }).click()
+  await page
+    .getByRole('status')
+    .filter({ hasText: '已从 2 个文件导入 4 个书签，跳过 1 个重复项' })
+    .waitFor()
+  bookmarkNames = await page.locator('.bookmark-name').allTextContents()
+  assert(
+    textOf(bookmarkNames) === textOf(['批量甲', '批量乙', '批量根书签']),
+    `批量导入后根目录顺序异常：${textOf(bookmarkNames)}`
+  )
+  await page.getByRole('button', { name: /^批量甲/ }).click()
+  await page.waitForTimeout(250)
+  bookmarkNames = await page.locator('.bookmark-name').allTextContents()
+  assert(
+    textOf(bookmarkNames) === textOf(['批量书签 A', '批量书签 A2']),
+    `跨文件同名文件夹没有合并：${textOf(bookmarkNames)}`
+  )
+  await page.getByRole('button', { name: '全部书签' }).click()
+  await page.waitForTimeout(250)
+  await page.screenshot({ path: `${SHOT_DIR}/smoke-bookmarks-import-batch.png` })
+  console.log('✓ 一次导入多个文件，跨文件同名文件夹合并，重复书签只导入一次')
+
+  // 部分文件解析失败时继续导入可用文件，并在提示里说明跳过数量
+  await bookmarksFile.setInputFiles([
+    {
+      name: 'batch-c.html',
+      mimeType: 'text/html',
+      buffer: Buffer.from(BATCH_IMPORT_C_HTML)
+    },
+    {
+      name: 'broken.html',
+      mimeType: 'text/html',
+      buffer: Buffer.from('<html><body>没有书签</body></html>')
+    }
+  ])
+  await page.getByRole('status').filter({ hasText: '已导入 1 个书签，1 个文件未能读取' }).waitFor()
+  bookmarkNames = await page.locator('.bookmark-name').allTextContents()
+  assert(
+    bookmarkNames.includes('批量丙'),
+    `部分文件失败时可用文件没有导入：${textOf(bookmarkNames)}`
+  )
+  console.log('✓ 部分文件解析失败时继续导入可用文件，并提示未读取的文件数')
 
   assert(consoleErrors.length === 0, `浏览器控制台报错：\n${consoleErrors.join('\n')}`)
   console.log('✓ 无控制台报错')
