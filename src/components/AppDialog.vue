@@ -8,7 +8,7 @@ let initialBodyOverflow = ''
 </script>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import { X } from 'lucide-vue-next'
 
 const props = defineProps<{
@@ -22,6 +22,7 @@ const emit = defineEmits<{
 }>()
 
 const card = ref<HTMLElement | null>(null)
+const titleId = useId()
 const dialogId = Symbol('app-dialog')
 const isTopmost = computed(() => dialogStack[dialogStack.length - 1] === dialogId)
 let previousFocus: HTMLElement | null = null
@@ -130,10 +131,10 @@ onBeforeUnmount(() => {
           :class="{ 'is-tall': tall }"
           role="dialog"
           aria-modal="true"
-          :aria-label="title"
+          :aria-labelledby="titleId"
         >
           <header class="dialog-head">
-            <h2>{{ title }}</h2>
+            <h2 :id="titleId">{{ title }}</h2>
             <button class="dialog-close" type="button" aria-label="关闭弹窗" @click="close">
               <X :size="18" />
             </button>
