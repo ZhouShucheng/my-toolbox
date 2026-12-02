@@ -64,6 +64,7 @@ NODE_OPTIONS="--dns-result-order=ipv4first --no-network-family-autoselection" \
 ## 环境与坑
 
 - 运行在 Android 手机上的 Ubuntu，无显示器；已装 Playwright headless Chromium，可做 UI 验证。
+- 已配置全局 Playwright MCP（headless、390×844 视口、空闲 5 分钟自动关浏览器），交互式看页面 / 点流程优先用它；用完调用 `browser_close` 释放内存。
 - 内存 / CPU 有限：只跑一个 Chromium 实例，不要并行多开，用完关掉本地服务。
 - 不要在手机上跑 Gradle / Android SDK / 大型构建；这个项目只做 Web / PWA。
 - 改 UI 后必须 `pnpm build && pnpm smoke`，光看类型检查不够。
