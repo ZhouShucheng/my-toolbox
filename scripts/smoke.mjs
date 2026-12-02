@@ -1673,6 +1673,11 @@ try {
     const dialog = page.getByRole('dialog', { name: '回收站' })
     await dialog.waitFor()
     await page.waitForTimeout(250)
+    assert(
+      (await page.evaluate(() => document.activeElement?.classList.contains('dialog-card'))) ===
+        true,
+      '打开回收站时焦点没有落在弹窗上（不应自动聚焦保留天数输入框）'
+    )
     return dialog
   }
   const trashRow = (title) =>

@@ -15,6 +15,8 @@ const props = defineProps<{
   open: boolean
   title: string
   tall?: boolean
+  /** 打开时是否聚焦第一个输入框；关闭时改为聚焦弹窗本身 */
+  autofocusInput?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -94,6 +96,12 @@ watch(
       pushDialog()
       previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
       await nextTick()
+
+      if (props.autofocusInput === false) {
+        card.value?.focus()
+        return
+      }
+
       const target =
         card.value?.querySelector<HTMLElement>(
           '.dialog-body input, .dialog-body select, .dialog-body textarea, .dialog-body button'
@@ -129,6 +137,7 @@ onBeforeUnmount(() => {
           ref="card"
           class="dialog-card"
           :class="{ 'is-tall': tall }"
+          tabindex="-1"
           role="dialog"
           aria-modal="true"
           :aria-labelledby="titleId"

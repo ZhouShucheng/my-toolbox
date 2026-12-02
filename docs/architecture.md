@@ -92,7 +92,7 @@ index.html
 
 - 主题按钮有 `aria-label`，缩进按钮和 JSON 动作按钮有 `aria-pressed`，状态条 `role="status"` + `aria-live="polite"`，关闭提示按钮有 `aria-label`。
 - 首页工具卡片是真实 `RouterLink`，可键盘聚焦；工具页有「全部工具」返回链接。
-- `AppDialog`：`role="dialog"` + `aria-modal`，标题用 `aria-labelledby` 关联可见的 `<h2>`，Esc / 遮罩 / 关闭按钮都能关闭，打开时锁定背景滚动、聚焦第一个输入框，并做简单 Tab 焦点循环；可选 `tall` 属性给需要大面积的弹窗（如移动目标树、回收站），只改高度上限，宽度不变。多个弹窗可以叠加：模块级栈记录打开顺序，只有最上层响应 Esc 和 Tab，下层设为 `inert` / `aria-hidden`；滚动锁按打开数量计数，全部关闭后才恢复页面滚动。进出动画只在 `prefers-reduced-motion: no-preference` 下启用，手机端的 `tall` 弹窗从底部略微抬起。
+- `AppDialog`：`role="dialog"` + `aria-modal`，标题用 `aria-labelledby` 关联可见的 `<h2>`，Esc / 遮罩 / 关闭按钮都能关闭，打开时锁定背景滚动、默认聚焦第一个输入框（`:autofocus-input="false"` 时改为聚焦弹窗本身，回收站用它避免一打开就弹出数字键盘），并做简单 Tab 焦点循环；可选 `tall` 属性给需要大面积的弹窗（如移动目标树、回收站），只改高度上限，宽度不变。多个弹窗可以叠加：模块级栈记录打开顺序，只有最上层响应 Esc 和 Tab，下层设为 `inert` / `aria-hidden`；滚动锁按打开数量计数，全部关闭后才恢复页面滚动。进出动画只在 `prefers-reduced-motion: no-preference` 下启用，手机端的 `tall` 弹窗从底部略微抬起。
 - 保持 42px 左右的触控目标；不要用 `div` 冒充按钮。
 - 用户输入只通过 `{{ }}` 渲染，**禁止 `v-html`**。
 

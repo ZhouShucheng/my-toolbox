@@ -894,6 +894,10 @@ body {
   overflow: hidden;
 }
 
+.dialog-card:focus {
+  outline: none;
+}
+
 .dialog-head {
   display: flex;
   align-items: center;
@@ -1497,23 +1501,23 @@ body {
 }
 
 .dialog-enter-active {
-  transition: opacity 0.2s ease-out;
+  transition: opacity 0.22s ease-out;
 }
 
 .dialog-leave-active {
-  transition: opacity 0.14s ease-in;
+  transition: opacity 0.16s ease-in;
 }
 
 .dialog-enter-active .dialog-card {
   transition:
-    opacity 0.18s ease-out,
-    transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+    opacity 0.2s ease-out,
+    transform 0.3s cubic-bezier(0.2, 0.9, 0.25, 1);
 }
 
 .dialog-leave-active .dialog-card {
   transition:
-    opacity 0.12s ease-in,
-    transform 0.16s ease-in;
+    opacity 0.14s ease-in,
+    transform 0.18s ease-in;
 }
 
 .dialog-enter-from,
@@ -1524,24 +1528,24 @@ body {
 @media (prefers-reduced-motion: no-preference) {
   .dialog-enter-from .dialog-card {
     opacity: 0;
-    transform: translateY(10px) scale(0.98);
+    transform: translateY(12px) scale(0.97);
   }
 
   .dialog-leave-to .dialog-card {
     opacity: 0;
-    transform: translateY(4px) scale(0.99);
+    transform: translateY(6px) scale(0.985);
   }
 }
 
 @media (prefers-reduced-motion: no-preference) and (max-width: 640px) {
   .dialog-enter-from .dialog-card.is-tall {
     opacity: 0;
-    transform: translateY(28px) scale(0.985);
+    transform: translateY(56px) scale(0.96);
   }
 
   .dialog-leave-to .dialog-card.is-tall {
     opacity: 0;
-    transform: translateY(10px) scale(0.99);
+    transform: translateY(24px) scale(0.98);
   }
 }
 

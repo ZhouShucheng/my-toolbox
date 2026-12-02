@@ -158,7 +158,7 @@ onBeforeUnmount(clearStatusTimer)
 </script>
 
 <template>
-  <AppDialog :open="open" title="回收站" tall @close="close">
+  <AppDialog :open="open" title="回收站" tall :autofocus-input="false" @close="close">
     <div class="trash-picker">
       <div class="trash-toolbar">
         <span class="trash-count">共 {{ store.trashEntries.length }} 项</span>
