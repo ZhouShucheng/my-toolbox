@@ -1,0 +1,118 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { extractRouterData, readShareItem, toResolvedMedia } from '../douyin/share.ts'
+
+function shareHtml(payload: unknown) {
+  return `<html><script>window._ROUTER_DATA = ${JSON.stringify(payload)};</script></html>`
+}
+
+const videoHtml = shareHtml({
+  loaderData: {
+    'video_(id)/page': {
+      videoInfoRes: {
+        item_list: [
+          {
+            aweme_id: '7624728488368732900',
+            desc: '含 } 和 { 的文案 #测试',
+            create_time: 1782648326,
+            author: { nickname: '作者甲' },
+            video: {
+              play_addr: { uri: 'v0300fg10000abc' },
+              cover: { url_list: ['https://p3.douyinpic.com/cover.webp'] },
+              duration: 15000,
+              width: 1080,
+              height: 1920
+            }
+          }
+        ]
+      }
+    },
+    video_layout: { layout: 'x' }
+  },
+  errors: null
+})
+
+const noteHtml = shareHtml({
+  loaderData: {
+    'note_(id)/page': {
+      videoInfoRes: {
+        item_list: [
+          {
+            aweme_id: '7643104807914401929',
+            desc: '图文作品',
+            author: { nickname: '作者乙' },
+            images: [
+              {
+                url_list: ['https://p5.douyinpic.com/clean~tplv-dy-aweme-images:q75.webp'],
+                download_url_list: ['https://p5.douyinpic.com/water~tplv-dy-water-v2.webp'],
+                width: 1080,
+                height: 1920
+              },
+              {
+                url_list: ['https://p26.douyinpic.com/clean2~tplv-dy-aweme-images:q75.webp'],
+                width: 1080,
+                height: 1920
+              }
+            ]
+          }
+        ]
+      }
+    }
+  }
+})
+
+test('解析分享页 SSR 数据', () => {
+  const data = extractRouterData(videoHtml)
+  assert.ok(data?.loaderData)
+  assert.ok(data.loaderData['video_(id)/page'])
+})
+
+test('大括号出现在字符串里也能正确切分', () => {
+  const item = readShareItem(videoHtml, 'video')
+  assert.equal(item?.desc, '含 } 和 { 的文案 #测试')
+})
+
+test('视频作品映射到播放 uri', () => {
+  const item = readShareItem(videoHtml, 'video')
+  assert.ok(item)
+  const resolved = toResolvedMedia(item, '7624728488368732900')
+  assert.equal(resolved.kind, 'video')
+  assert.equal(resolved.title, '含 } 和 { 的文案 #测试')
+  assert.equal(resolved.author, '作者甲')
+  assert.equal(resolved.durationMs, 15000)
+  assert.equal(resolved.items.length, 1)
+  assert.equal(resolved.items[0]?.source, 'v0300fg10000abc')
+  assert.equal(resolved.items[0]?.kind, 'video')
+  assert.equal(resolved.cover, 'https://p3.douyinpic.com/cover.webp')
+})
+
+test('图文只使用无水印地址', () => {
+  const item = readShareItem(noteHtml, 'note')
+  assert.ok(item)
+  const resolved = toResolvedMedia(item, '7643104807914401929')
+  assert.equal(resolved.kind, 'images')
+  assert.equal(resolved.items.length, 2)
+  for (const media of resolved.items) {
+    assert.equal(media.source.includes('water-v2'), false)
+    assert.equal(media.source.includes('aweme-images'), true)
+  }
+})
+
+test('请求 video 时也能读到 note 页面', () => {
+  const item = readShareItem(noteHtml, 'video')
+  assert.ok(item)
+  assert.equal(item?.aweme_id, '7643104807914401929')
+})
+
+test('没有媒体地址时返回空列表', () => {
+  const html = shareHtml({
+    loaderData: {
+      'video_(id)/page': {
+        videoInfoRes: { item_list: [{ aweme_id: '1', desc: '空' }] }
+      }
+    }
+  })
+  const item = readShareItem(html, 'video')
+  assert.ok(item)
+  assert.equal(toResolvedMedia(item, '1').items.length, 0)
+})

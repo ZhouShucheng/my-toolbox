@@ -1,0 +1,74 @@
+import { config } from '../src/config.ts'
+import { AppError } from '../src/errors.ts'
+import type { ResolvedMedia } from '../src/platform.ts'
+import { getTtwid, refreshTtwid } from './session.ts'
+import { readShareItem, toResolvedMedia, type DouyinItem } from './share.ts'
+import { expandShortLink, extractUrl, parseAwemeTarget, type AwemeKind } from './url.ts'
+
+const SHARE_BASE = 'https://m.douyin.com/share'
+
+async function fetchShareHtml(
+  kind: AwemeKind,
+  id: string,
+  ttwid: string,
+  signal: AbortSignal
+): Promise<string> {
+  const response = await fetch(`${SHARE_BASE}/${kind}/${id}`, {
+    headers: {
+      'user-agent': config.userAgent,
+      cookie: `ttwid=${ttwid}`,
+      referer: 'https://www.douyin.com/',
+      accept: 'text/html,application/xhtml+xml'
+    },
+    signal
+  })
+
+  if (response.status === 404) return ''
+  if (!response.ok) {
+    await response.body?.cancel().catch(() => undefined)
+    throw new AppError('RESOLVE_FAILED', `分享页返回 ${response.status}`)
+  }
+  return response.text()
+}
+
+async function tryKinds(
+  kinds: AwemeKind[],
+  id: string,
+  ttwid: string,
+  signal: AbortSignal
+): Promise<DouyinItem | null> {
+  for (const kind of kinds) {
+    const html = await fetchShareHtml(kind, id, ttwid, signal)
+    const item = readShareItem(html, kind)
+    if (item) return item
+  }
+  return null
+}
+
+export async function resolveDouyin(input: string, signal: AbortSignal): Promise<ResolvedMedia> {
+  const extracted = extractUrl(input)
+  if (!extracted) throw new AppError('INVALID_URL', '没有找到抖音链接', 400)
+
+  const expanded = await expandShortLink(new URL(extracted), signal)
+  const target = parseAwemeTarget(expanded)
+  if (!target) throw new AppError('INVALID_URL', '链接里没有作品 ID', 400)
+
+  const kinds = [
+    ...new Set<AwemeKind>([
+      target.kind === 'unknown' ? 'video' : target.kind,
+      'video',
+      'note',
+      'slides'
+    ])
+  ]
+
+  const ttwid = await getTtwid(signal)
+  const item = await tryKinds(kinds, target.id, ttwid, signal)
+  if (item) return toResolvedMedia(item, target.id)
+
+  const refreshed = await refreshTtwid(signal)
+  const retried = await tryKinds(kinds, target.id, refreshed, signal)
+  if (retried) return toResolvedMedia(retried, target.id)
+
+  throw new AppError('RESOLVE_FAILED', '作品不存在、已删除，或暂时无法解析', 422)
+}

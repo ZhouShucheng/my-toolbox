@@ -1,0 +1,24 @@
+import { config } from '../src/config.ts'
+import type { PlatformAdapter } from '../src/platform.ts'
+import { downloadDouyinImage, downloadDouyinVideo } from './download.ts'
+import { resolveDouyin } from './resolve.ts'
+import { DOUYIN_HOSTS, extractUrl } from './url.ts'
+
+export const douyinAdapter: PlatformAdapter = {
+  id: 'douyin',
+  hosts: [...DOUYIN_HOSTS],
+  match(input) {
+    return extractUrl(input) !== null
+  },
+  resolve(input, signal) {
+    const timeout = AbortSignal.any([signal, AbortSignal.timeout(config.resolveTimeoutMs)])
+    return resolveDouyin(input, timeout)
+  },
+  download(item, dir, onProgress, signal) {
+    const timeout = AbortSignal.any([signal, AbortSignal.timeout(config.downloadTimeoutMs)])
+    if (item.kind === 'video') {
+      return downloadDouyinVideo(item.source, dir, item.fileNameBase, onProgress, timeout)
+    }
+    return downloadDouyinImage(item.source, dir, item.fileNameBase, onProgress, timeout)
+  }
+}

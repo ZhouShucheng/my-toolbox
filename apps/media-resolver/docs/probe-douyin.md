@@ -1,0 +1,107 @@
+# 抖音探测记录
+
+环境：Android 手机上的 Ubuntu（aarch64），网络仅 IPv4 可用，`www.iesdouyin.com` 在这条链路上 TLS 连接失败。探测日期 2026-12-02，yt-dlp 2026.11.23。
+
+## 结论
+
+抖音可以做成**纯 HTTP**：不需要账号 Cookie，不需要浏览器，不需要 yt-dlp。
+
+```text
+分享文案 → 提取 URL → 短链 302 展开 → 作品 ID
+         → ttwid（匿名访问标识）→ m.douyin.com 分享页 SSR
+         → video.play_addr.uri → aweme/v1/play → 干净 mp4
+         → images[].url_list → 干净图片
+```
+
+## 逐项验证
+
+### 1. yt-dlp 不可用（已放弃）
+
+```text
+ERROR: [Douyin] 6961737553342991651: Fresh cookies (not necessarily logged in) are needed
+```
+
+源码位置 `yt_dlp/extractor/tiktok.py` 的 `DouyinIE`：它请求 `aweme/v1/web/aweme/detail/`，需要 `s_v_web_id` 验证 Cookie。用真实浏览器打开视频页也拿不到该 Cookie，只有 `ttwid` / `__ac_signature` / `gfkadpd` 等；补 `s_v_web_id` 属于伪造验证参数，不做。
+
+结论：抖音走自己的解析链路；yt-dlp 留给后续 B 站。
+
+### 2. 短链展开
+
+```bash
+curl -A "<mobile UA>" "https://v.douyin.com/J4IQiholWbo/"
+# 302 Location: https://www.iesdouyin.com/share/video/7624728488368732900/?...
+```
+
+- 普通 302，`Location` 里直接带作品 ID，不需要 JS、不需要 Cookie。
+- `www.iesdouyin.com` 在当前网络 TLS 失败（`ECONNRESET`），所以服务端统一改写成 `https://m.douyin.com/share/{video|note|slides}/<id>`。
+- 每跳都校验域名，只允许抖音域名，最多 6 跳。
+
+### 3. 匿名访问标识 `ttwid`
+
+分享页在没有 `ttwid` 时返回 200，但 `_ROUTER_DATA` 里的 `item_list` 为空。带上 `ttwid` 后正常。
+
+获取方式（字节自家站点在用的注册接口，不是账号登录）：
+
+```bash
+POST https://ttwid.bytedance.com/ttwid/union/register/
+Content-Type: application/json
+{"region":"cn","aid":1768,"needFid":false,"service":"www.ixigua.com","migrate_info":{"ticket":"","source":"node"},"cbUrlProtocol":"https","union":true}
+# → {"redirect_url":"https://www.ixigua.com/ttwid/union/register/callback/?..."}
+# 请求 redirect_url，200 响应 Set-Cookie: ttwid=...
+```
+
+- 该 `ttwid` 对 `m.douyin.com` 分享页直接有效，实测拿到完整作品数据。
+- Cookie 里其余字段（`__ac_nonce` / `__ac_signature` 等）不是必要条件；用删除法验证过，只有 `ttwid` 是必须的。
+- 服务端缓存在 `data/state/ttwid.json`，TTL 7 天；分享页解析不到内容时刷新一次再试。
+
+### 4. 视频：干净源与清晰度
+
+分享页 `_ROUTER_DATA.loaderData.['video_(id)/page'].videoInfoRes.item_list[0].video.play_addr.uri` 拿到播放 ID，再构造：
+
+```text
+https://aweme.snssdk.com/aweme/v1/play/?video_id=<uri>&ratio=1080p&line=0
+```
+
+实测（作品 `7624728488368732900`，1920×1080，176 秒）：
+
+| ratio | 大小    | 结果                     |
+| ----- | ------- | ------------------------ |
+| 1080p | 26.8 MB | 1920×1080，h264 + aac    |
+| 720p  | 15.5 MB | 可用                     |
+| 540p  | 20.0 MB | 可用，体积反而比 720p 大 |
+
+- 抽帧检查：画面没有抖音号 / @作者 / 抖音 logo 水印。
+- 老作品（`6961737553342991651`，竖屏）1080p 为 1080×1920，同样无水印。
+- `playwm` 与 `play` 现在返回**完全相同的字节**（md5 一致），所以「把 playwm 换成 play」这个老技巧在当前接口上无效；直接用 `play` 即可。
+- 播放接口对 `HEAD` / `Range: bytes=0-0` 返回 `text/plain` 小段错误文本，只有完整 `GET` 才返回 `video/mp4`。所以不能先探测大小，只能按 1080p → 720p → 540p 依次 GET，按 `Content-Type` 判断成功。
+
+### 5. 图文：用 `url_list`，不要用 `download_url_list`
+
+作品 `7643104807914401929`（3 图）的每张图有两组地址：
+
+- `url_list`：`~tplv-dy-aweme-images:q75.webp`，**无水印**，实测下载后画面没有抖音水印。
+- `download_url_list`：`~tplv-dy-water-v2`，**带水印**，禁止使用。
+
+### 6. 失败形态
+
+- 作品已删除（`6950251282489675042`）：分享页 200，`item_list` 为空；刷新 `ttwid` 重试仍为空 → `RESOLVE_FAILED`。
+- 作品 ID 不存在：同上。
+- 分享页 404：直接当作不可解析。
+
+失败路径会尝试 `video` / `note` / `slides` 三种页面各一次，再刷新一次 `ttwid` 重试，最坏约 20 秒；正常视频首次请求即命中。
+
+## 已知限制
+
+- 只按匿名可访问范围解析；需要登录、付费、DRM 的内容一律失败，不绕过。
+- `ratio` 不是严格的画质档位，部分作品缺失 1080p 时自动降级。
+- 平台改版可能改 `_ROUTER_DATA` 结构或播放接口；失效时优先检查：分享页是否还有 `_ROUTER_DATA`、`item_list` 路径是否变化、`aweme/v1/play` 是否新增签名参数。
+- `m.douyin.com` 的网络延迟约 2–3 秒，解析总耗时通常在 3–6 秒。
+
+## 复现用链接
+
+```text
+https://v.douyin.com/J4IQiholWbo/                 # 短链，视频
+https://www.douyin.com/video/7624728488368732900  # 长链，视频
+https://www.douyin.com/note/7643104807914401929   # 图文
+https://www.douyin.com/video/6950251282489675042  # 已删除，验证失败路径
+```
