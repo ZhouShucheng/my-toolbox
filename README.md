@@ -4,9 +4,9 @@
 
 ## 服务
 
-| 服务             | 端口 | 说明                                                     |
-| ---------------- | ---- | -------------------------------------------------------- |
-| `media-resolver` | 8787 | 抖音视频 / 图文解析与下载，供 PWA 的「视频解析」页面调用 |
+| 服务             | 端口 | 说明                                                           |
+| ---------------- | ---- | -------------------------------------------------------------- |
+| `media-resolver` | 8787 | 抖音 / 快手视频与图文解析、下载，供 PWA 的「视频解析」页面调用 |
 
 ## 快速开始
 
@@ -34,10 +34,11 @@ pnpm format:check  # Prettier 只检查
 ## 目录
 
 ```text
-apps/media-resolver/   抖音解析服务
+apps/media-resolver/   抖音 / 快手解析服务
   src/                 与平台无关的核心：配置、任务队列、HTTP 路由
   douyin/              抖音适配器：短链、分享页、播放地址、下载
-  docs/                接口契约、抖音探测记录
+  kuaishou/            快手适配器：短链、INIT_STATE、图集、下载
+  docs/                接口契约、平台探测记录
   test/                单元测试（固定样本，不访问真实平台）
 docs/                  端口分配、接口索引
 data/                  Token、临时文件、ttwid 状态（不进 git）
@@ -53,6 +54,7 @@ data/                  Token、临时文件、ttwid 状态（不进 git）
 ## 说明
 
 - 抖音使用官方匿名访问标识 `ttwid` 和移动分享页 SSR 数据，不需要账号 Cookie 或浏览器。
-- 视频只下载平台提供的无水印源；图文使用 `url_list`，不使用带 `~tplv-dy-water-v2` 的 `download_url_list`。
+- 快手使用移动分享页的 `window.INIT_STATE`，仍不需要 Cookie 或浏览器；请求分享页必须带 `Accept: */*`。
+- 视频只下载平台提供的无水印源；抖音图文使用 `url_list`，不使用带 `~tplv-dy-water-v2` 的 `download_url_list`；快手图集使用 `ext_params.atlas.list`。
 - 不绕过登录、付费或 DRM；只处理公开可访问内容，仅个人使用。
-- 平台改版导致失效时，先看 `apps/media-resolver/docs/probe-douyin.md` 的排查顺序。
+- 平台改版导致失效时，先看 `apps/media-resolver/docs/probe-douyin.md` 或 `probe-kuaishou.md` 的排查顺序。

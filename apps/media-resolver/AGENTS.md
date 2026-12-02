@@ -1,6 +1,6 @@
 # media-resolver
 
-抖音视频 / 图文解析与下载服务，供 PWA `/media` 页面调用。
+抖音、快手视频 / 图文解析与下载服务，供 PWA `/media` 页面调用。
 
 ## 结构
 
@@ -8,6 +8,7 @@
 server.ts            启动入口：建目录、读 Token、起队列、监听 8787
 src/                 与平台无关的核心：配置、错误、任务队列、HTTP 路由
 douyin/              抖音适配器（短链、分享页、播放地址、下载）
+kuaishou/            快手适配器（短链、INIT_STATE、图集、下载）
 docs/                接口契约、探测记录
 test/                单元测试（固定样本，不访问真实平台）
 ```
@@ -22,6 +23,17 @@ test/                单元测试（固定样本，不访问真实平台）
 - 视频下载用 `aweme.snssdk.com/aweme/v1/play/?video_id=<uri>&ratio=1080p|720p|540p`，从高到低尝试；返回 `video/mp4` 才算成功。
 - 图文只用 `images[].url_list`（无水印）。`download_url_list` 带 `~tplv-dy-water-v2`，是水印图，禁止使用。
 - 详情见 `docs/probe-douyin.md`。
+
+## 平台实现要点（快手）
+
+- 不需要 Cookie 或浏览器。分享页 `https://v.m.chenzhongtech.com/fw/photo/<id>`（备用 `m.gifshow.com`）里有 `window.INIT_STATE`。
+- **请求分享页必须带 `Accept: */*`**；带 `text/html` 时页面返回 200 但 `INIT_STATE` 是空对象。
+- `INIT_STATE` 顶层 key 被逐字符混淆，不按 key 取；递归查找带 `photoId` + `photoType` 的节点。
+- 短链 `v.kuaishou.com/...` 302 展开，逐跳校验域名；长链 `/short-video/<id>`、`/fw/photo/<id>` 直接取 ID。
+- 视频从 `manifest.adaptationSet[].representation[]` 按分辨率选，同分辨率优先 `avc`；`mainMvUrls[0]` 兜底。
+- 图集用 `ext_params.atlas.list[]` 拼 `cdnList` 里的 host；单图用 `coverUrls[0]`。
+- 本机网络会重置部分 `*.a.yximgs.com` 节点；图片在 `p6 / p17 / p24 / p3` 之间重试，封面也换到可用节点。
+- 详情见 `docs/probe-kuaishou.md`。
 
 ## 环境变量
 

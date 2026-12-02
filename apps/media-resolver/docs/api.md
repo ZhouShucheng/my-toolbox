@@ -15,13 +15,13 @@ Token 首次启动生成到 `data/token.txt`，权限 `600`。
 无需 Token，用于前端判断服务是否启动。
 
 ```json
-{ "ok": true, "version": "0.1.0", "platforms": ["douyin"], "uptimeSeconds": 26 }
+{ "ok": true, "version": "0.1.0", "platforms": ["douyin", "kuaishou"], "uptimeSeconds": 26 }
 ```
 
 ## GET /api/config
 
 ```json
-{ "platforms": ["douyin"], "maxFileMb": 512, "jobTtlMinutes": 60, "version": "0.1.0" }
+{ "platforms": ["douyin", "kuaishou"], "maxFileMb": 512, "jobTtlMinutes": 60, "version": "0.1.0" }
 ```
 
 ## POST /api/resolve
@@ -32,7 +32,13 @@ Token 首次启动生成到 `data/token.txt`，权限 `600`。
 { "text": "3.14 复制打开抖音，看看【...】 https://v.douyin.com/xxxx/ 复制此链接" }
 ```
 
-`text` 可以是完整分享文案、长链接、短链、`iesdouyin` 分享页链接；服务端自己提取第一个抖音 URL。
+也可以直接传快手分享文案：
+
+```json
+{ "text": "陪伴是最长情的告白 https://v.kuaishou.com/xxxxx 复制此链接，打开【快手App】直接观看！" }
+```
+
+`text` 可以是完整分享文案、长链接、短链、分享页链接；服务端自己提取第一个受支持的平台 URL。抖音支持 `iesdouyin` 分享页，快手支持 `v.kuaishou.com`、`www.kuaishou.com/short-video/...`、`chenzhongtech.com/fw/photo/...` 等。
 
 响应 `202`：
 
@@ -98,9 +104,9 @@ Token 首次启动生成到 `data/token.txt`，权限 `600`。
 }
 ```
 
-- `kind` 为 `video` 或 `images`；图文时 `media` 有多项，每项一张图。
+- `platform` 为 `douyin` 或 `kuaishou`；`kind` 为 `video` 或 `images`；图文时 `media` 有多项，每项一张图。
 - `url` 只在 `ready` 后出现，是相对路径；前端拼上 Base URL 即可下载。
-- `label` 是实际使用的清晰度（`1080p` / `720p` / `540p`）；图文是图片尺寸（如 `1080×1920`），拿不到尺寸时是「图片 N」。
+- `label` 是实际使用的清晰度（如 `1080p` / `720p` / `540p`）；图文是图片尺寸（如 `1080×1920`），拿不到尺寸时是「图片 N」。快手视频拿不到 `qualityType` 时也可能显示 `宽×高`。
 
 ## GET /api/jobs/:id/file
 
@@ -116,24 +122,24 @@ Token 首次启动生成到 `data/token.txt`，权限 `600`。
 
 ## 错误码
 
-| code                   | HTTP | 含义                                   |
-| ---------------------- | ---- | -------------------------------------- |
-| `BAD_REQUEST`          | 400  | 参数不合法（空文本、超长、Range 非法） |
-| `UNSUPPORTED_PLATFORM` | 400  | 链接里没有抖音地址，或暂不支持该平台   |
-| `INVALID_URL`          | 400  | 有抖音域名但提取不到作品 ID            |
-| `UNAUTHORIZED`         | 401  | Token 缺失或错误                       |
-| `NOT_FOUND`            | 404  | 任务 / 文件不存在或已过期              |
-| `NOT_READY`            | 409  | 文件还没下载完                         |
-| `TOO_LARGE`            | 413  | 超过单文件上限                         |
-| `RESOLVE_FAILED`       | 422  | 作品不存在 / 已删除 / 平台暂时不可用   |
-| `NO_MEDIA`             | 422  | 解析成功但没有可下载媒体               |
-| `BUSY`                 | 429  | 队列满                                 |
-| `SHORTLINK_FAILED`     | 502  | 短链没有跳转或跳到非抖音域名           |
-| `DOWNLOAD_FAILED`      | 502  | 媒体下载失败（链接过期、CDN 拒绝）     |
-| `TTWID_FAILED`         | 502  | 获取匿名访问标识失败                   |
-| `TIMEOUT`              | 504  | 平台响应超时                           |
-| `CANCELED`             | —    | 任务被取消（轮询状态里出现）           |
-| `INTERNAL`             | 500  | 服务内部错误                           |
+| code                   | HTTP | 含义                                        |
+| ---------------------- | ---- | ------------------------------------------- |
+| `BAD_REQUEST`          | 400  | 参数不合法（空文本、超长、Range 非法）      |
+| `UNSUPPORTED_PLATFORM` | 400  | 链接里没有抖音 / 快手地址，或暂不支持该平台 |
+| `INVALID_URL`          | 400  | 有平台域名但提取不到作品 ID                 |
+| `UNAUTHORIZED`         | 401  | Token 缺失或错误                            |
+| `NOT_FOUND`            | 404  | 任务 / 文件不存在或已过期                   |
+| `NOT_READY`            | 409  | 文件还没下载完                              |
+| `TOO_LARGE`            | 413  | 超过单文件上限                              |
+| `RESOLVE_FAILED`       | 422  | 作品不存在 / 已删除 / 平台暂时不可用        |
+| `NO_MEDIA`             | 422  | 解析成功但没有可下载媒体                    |
+| `BUSY`                 | 429  | 队列满                                      |
+| `SHORTLINK_FAILED`     | 502  | 短链没有跳转或跳到非平台域名                |
+| `DOWNLOAD_FAILED`      | 502  | 媒体下载失败（链接过期、CDN 拒绝）          |
+| `TTWID_FAILED`         | 502  | 获取匿名访问标识失败                        |
+| `TIMEOUT`              | 504  | 平台响应超时                                |
+| `CANCELED`             | —    | 任务被取消（轮询状态里出现）                |
+| `INTERNAL`             | 500  | 服务内部错误                                |
 
 ## 客户端建议
 

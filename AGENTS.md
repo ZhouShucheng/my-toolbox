@@ -1,6 +1,6 @@
 # AGENTS.md
 
-面向接手本仓库的 AI agent。这是**本机服务集合**，第一个服务是抖音媒体解析（`apps/media-resolver`），配套前端在 `/root/projects/my-app`（PWA 工具箱，纯前端）。
+面向接手本仓库的 AI agent。这是**本机服务集合**，第一个服务是抖音 / 快手媒体解析（`apps/media-resolver`），配套前端在 `/root/projects/my-app`（PWA 工具箱，纯前端）。
 
 ## 维护规则
 
@@ -48,9 +48,9 @@ NODE_OPTIONS="--dns-result-order=ipv4first --no-network-family-autoselection" \
 
 ## 服务清单
 
-| 服务           | 目录                  | 端口 | 说明                                                |
-| -------------- | --------------------- | ---- | --------------------------------------------------- |
-| media-resolver | `apps/media-resolver` | 8787 | 抖音视频 / 图文解析与下载，供 PWA `/media` 页面调用 |
+| 服务           | 目录                  | 端口 | 说明                                                      |
+| -------------- | --------------------- | ---- | --------------------------------------------------------- |
+| media-resolver | `apps/media-resolver` | 8787 | 抖音 / 快手视频与图文解析、下载，供 PWA `/media` 页面调用 |
 
 ## 前端对接
 

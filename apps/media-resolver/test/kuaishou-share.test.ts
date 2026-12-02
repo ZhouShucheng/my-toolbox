@@ -1,0 +1,196 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { extractInitState, pickVideo, readPhoto, toResolvedMedia } from '../kuaishou/share.ts'
+
+function shareHtml(payload: unknown) {
+  return `<html><script>window.INIT_STATE = ${JSON.stringify(payload)};</script></html>`
+}
+
+const videoState = {
+  'tusjoh.0sftu0{u0tibsf0x0xfc': {
+    result: 1,
+    photo: {
+      photoId: '3xq8t5ribufar4i',
+      photoType: 'VIDEO',
+      caption: '含 } 和 { 的文案 #测试',
+      userName: '作者甲',
+      duration: 9533,
+      width: 720,
+      height: 1280,
+      coverUrls: [{ url: 'https://p23.a.yximgs.com/upic/cover.jpg' }],
+      mainMvUrls: [{ url: 'https://txmov2.a.kwimgs.com/upic/720.mp4' }],
+      manifest: {
+        adaptationSet: [
+          {
+            representation: [
+              {
+                width: 720,
+                height: 1280,
+                videoCodec: 'hevc',
+                qualityType: '720p',
+                fileSize: 100,
+                url: 'https://v23-3.kwaicdn.com/hevc-720.mp4'
+              },
+              {
+                width: 1080,
+                height: 1920,
+                videoCodec: 'avc',
+                qualityType: '1080p',
+                fileSize: 200,
+                url: 'https://v23-3.kwaicdn.com/avc-1080.mp4'
+              }
+            ]
+          }
+        ]
+      }
+    }
+  }
+}
+
+const atlasState = {
+  weird_key: {
+    result: 1,
+    photo: {
+      photoId: '5234871758319383836',
+      photoType: 'VERTICAL_ATLAS',
+      caption: '自由的味道',
+      userName: '作者乙',
+      width: 1080,
+      height: 1440,
+      coverUrls: [{ url: 'https://p4.a.yximgs.com/upic/cover.jpg' }],
+      mainMvUrls: [],
+      ext_params: {
+        atlas: {
+          cdnList: [{ cdn: 'p23.a.yximgs.com' }],
+          cdn: ['p2.a.yximgs.com'],
+          list: ['/ufile/atlas/a_0.webp', '/ufile/atlas/a_1.webp', '/ufile/atlas/a_0.webp'],
+          size: [
+            { w: 1080, h: 1440 },
+            { w: 1080, h: 1458 }
+          ]
+        }
+      }
+    }
+  }
+}
+
+const singlePictureState = {
+  photo: {
+    photoId: '3x2rv2wcjtsk9km',
+    photoType: 'SINGLE_PICTURE',
+    caption: '只有一张图',
+    userName: '作者丙',
+    width: 1080,
+    height: 1440,
+    coverUrls: [{ url: 'https://p4.a.yximgs.com/upic/single.jpg' }]
+  }
+}
+
+test('解析 INIT_STATE 里的 photo 节点', () => {
+  const photo = readPhoto(shareHtml(videoState))
+  assert.ok(photo)
+  assert.equal(photo?.caption, '含 } 和 { 的文案 #测试')
+})
+
+test('顶层 key 被混淆也能递归找到 photo', () => {
+  const photo = readPhoto(shareHtml(atlasState))
+  assert.equal(photo?.photoId, '5234871758319383836')
+})
+
+test('视频优先选最高分辨率，同分辨率优先 avc', () => {
+  const photo = readPhoto(shareHtml(videoState))
+  assert.ok(photo)
+  const video = pickVideo(photo)
+  assert.equal(video?.label, '1080p')
+  assert.equal(video?.url, 'https://v23-3.kwaicdn.com/avc-1080.mp4')
+})
+
+test('没有 manifest 时退回 mainMvUrls', () => {
+  const html = shareHtml({
+    photo: {
+      photoId: '3x0000000000000',
+      photoType: 'VIDEO',
+      caption: '普通视频',
+      width: 720,
+      height: 1280,
+      mainMvUrls: [{ url: 'https://txmov2.a.kwimgs.com/upic/720.mp4' }]
+    }
+  })
+  const photo = readPhoto(html)
+  assert.ok(photo)
+  const video = pickVideo(photo)
+  assert.equal(video?.url, 'https://txmov2.a.kwimgs.com/upic/720.mp4')
+  assert.equal(video?.label, '720×1280')
+})
+
+test('非白名单媒体地址被忽略', () => {
+  const html = shareHtml({
+    photo: {
+      photoId: '3x0000000000000',
+      photoType: 'VIDEO',
+      caption: '坏地址',
+      manifest: {
+        adaptationSet: [
+          { representation: [{ width: 1080, height: 1920, url: 'https://evil.com/x.mp4' }] }
+        ]
+      },
+      mainMvUrls: [{ url: 'https://evil.com/y.mp4' }]
+    }
+  })
+  const photo = readPhoto(html)
+  assert.ok(photo)
+  assert.equal(pickVideo(photo), null)
+})
+
+test('视频映射为可下载媒体', () => {
+  const photo = readPhoto(shareHtml(videoState))
+  assert.ok(photo)
+  const resolved = toResolvedMedia(photo, '3xq8t5ribufar4i')
+  assert.equal(resolved.platform, 'kuaishou')
+  assert.equal(resolved.kind, 'video')
+  assert.equal(resolved.title, '含 } 和 { 的文案 #测试')
+  assert.equal(resolved.author, '作者甲')
+  assert.equal(resolved.durationMs, 9533)
+  assert.equal(resolved.cover, 'https://p6.a.yximgs.com/upic/cover.jpg')
+  assert.equal(resolved.items.length, 1)
+  assert.equal(resolved.items[0]?.source, 'https://v23-3.kwaicdn.com/avc-1080.mp4')
+  assert.equal(resolved.items[0]?.label, '1080p')
+})
+
+test('图集去重、按尺寸标注并换到可用 CDN', () => {
+  const photo = readPhoto(shareHtml(atlasState))
+  assert.ok(photo)
+  const resolved = toResolvedMedia(photo, '5234871758319383836')
+  assert.equal(resolved.kind, 'images')
+  assert.equal(resolved.items.length, 2)
+  assert.equal(resolved.items[0]?.label, '1080×1440')
+  assert.equal(resolved.items[1]?.label, '1080×1458')
+  assert.equal(resolved.items[0]?.source, 'https://p6.a.yximgs.com/ufile/atlas/a_0.webp')
+  assert.equal(resolved.items[1]?.source, 'https://p6.a.yximgs.com/ufile/atlas/a_1.webp')
+  assert.equal(resolved.items[0]?.fileNameBase, '自由的味道_1')
+})
+
+test('单图作品映射为一张图片', () => {
+  const photo = readPhoto(shareHtml(singlePictureState))
+  assert.ok(photo)
+  const resolved = toResolvedMedia(photo, '3x2rv2wcjtsk9km')
+  assert.equal(resolved.kind, 'images')
+  assert.equal(resolved.items.length, 1)
+  assert.equal(resolved.items[0]?.kind, 'image')
+  assert.equal(resolved.items[0]?.label, '1080×1440')
+  assert.equal(resolved.items[0]?.source, 'https://p6.a.yximgs.com/upic/single.jpg')
+})
+
+test('没有媒体地址时返回空列表', () => {
+  const photo = readPhoto(
+    shareHtml({ photo: { photoId: '3x0000000000000', photoType: 'VIDEO', caption: '空' } })
+  )
+  assert.ok(photo)
+  assert.equal(toResolvedMedia(photo, '3x0000000000000').items.length, 0)
+})
+
+test('空 INIT_STATE 或坏 JSON 不抛错', () => {
+  assert.deepEqual(extractInitState('<script>window.INIT_STATE = {};</script>'), {})
+  assert.equal(extractInitState('<script>window.INIT_STATE = {bad};</script>'), null)
+  assert.equal(readPhoto('<script>window.INIT_STATE = {};</script>'), null)
+})
