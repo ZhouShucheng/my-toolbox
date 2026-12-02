@@ -60,6 +60,14 @@ pnpm build && pnpm smoke
   - `smoke-bookmarks-trash.png`（回收站条目、路径与剩余天数）、`smoke-bookmarks-trash-empty.png`（清空后的空状态）
   - `smoke-bookmarks-import-batch.png`（多文件导入后的合并结果）
 
+## MCP、shot、smoke 的分工
+
+- 全局 Playwright MCP 由 OpenCode 管理，工具名是 `tools.playwright.*`，由 agent 在需要时调用，不会自动监听页面或文件变化。
+- MCP 适合开发中的探索式检查：打开页面、点流程、看焦点和布局、查控制台、临时截图。它不是回归测试，不保留可重复的断言结果。
+- `pnpm shot`：需要确定的截图或动效帧时用；MCP 已经截过的图不必重复跑。
+- `pnpm smoke`：提交前的确定性回归闸门。MCP 跑通不能替代 smoke；改 UI 后仍跑全量。
+- 典型顺序：开发中用 MCP 快速确认，提交前跑 `format:check` / `lint` / `test` / `build` / `smoke`。
+
 ## 手动截图 / 动效帧
 
 - `pnpm shot`：打开 `SHOT_URL`（默认 `http://127.0.0.1:4173/`），等页面加载后截一张图到 `/tmp/opencode/shot-<时间>.png`。
@@ -82,7 +90,7 @@ pnpm build && pnpm smoke
 - 主题三态循环；刷新不闪（冒烟只测切换）。
 - 安装到主屏幕；断网后重新打开仍可用。
 - 深色模式对比度、iOS 真机字体与安全区。
-- 路径位置、管理工具栏整体吸顶、短文件夹补白、顶栏悬浮提示、三点菜单弹出方向、三列工具栏、搜索结果路径这类视觉细节，以截图为准。
+- 路径位置、管理工具栏整体吸顶、短文件夹补白、顶栏悬浮提示、三点菜单弹出方向、三列工具栏、搜索结果路径这类视觉细节，以截图或 MCP 交互复现为准。
 
 ## PWA / 部署检查
 

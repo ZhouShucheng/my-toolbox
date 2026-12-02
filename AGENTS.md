@@ -86,4 +86,6 @@ pnpm build
 pnpm build && pnpm smoke
 ```
 
+Playwright MCP 只用于开发中的探索式检查，不能替代 `pnpm smoke`；改 UI 后仍要跑全量 smoke。
+
 最后统一更新一次文档。涉及 PWA / 部署时按 `docs/testing.md` 做 `curl` 检查。
