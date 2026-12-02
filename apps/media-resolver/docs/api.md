@@ -100,7 +100,7 @@ Token 首次启动生成到 `data/token.txt`，权限 `600`。
 
 - `kind` 为 `video` 或 `images`；图文时 `media` 有多项，每项一张图。
 - `url` 只在 `ready` 后出现，是相对路径；前端拼上 Base URL 即可下载。
-- `label` 是实际使用的清晰度（`1080p` / `720p` / `540p`），图文是「图片 N」。
+- `label` 是实际使用的清晰度（`1080p` / `720p` / `540p`）；图文是图片尺寸（如 `1080×1920`），拿不到尺寸时是「图片 N」。
 
 ## GET /api/jobs/:id/file
 
@@ -123,7 +123,7 @@ Token 首次启动生成到 `data/token.txt`，权限 `600`。
 | `INVALID_URL`          | 400  | 有抖音域名但提取不到作品 ID            |
 | `UNAUTHORIZED`         | 401  | Token 缺失或错误                       |
 | `NOT_FOUND`            | 404  | 任务 / 文件不存在或已过期              |
-| `NOT_READY` 语义       | 409  | 用 `404` 表达「文件尚未就绪」          |
+| `NOT_READY`            | 409  | 文件还没下载完                         |
 | `TOO_LARGE`            | 413  | 超过单文件上限                         |
 | `RESOLVE_FAILED`       | 422  | 作品不存在 / 已删除 / 平台暂时不可用   |
 | `NO_MEDIA`             | 422  | 解析成功但没有可下载媒体               |

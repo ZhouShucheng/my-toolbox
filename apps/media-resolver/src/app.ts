@@ -140,7 +140,7 @@ export function buildServer(options: ServerOptions): FastifyInstance {
         throw new AppError('UNAUTHORIZED', '下载链接无效或已过期', 401)
       }
       if (job.status !== 'ready') {
-        throw new AppError('NOT_FOUND', '文件尚未就绪', 409)
+        throw new AppError('NOT_READY', '文件尚未就绪', 409)
       }
 
       const index = Number(request.query.index ?? '0')

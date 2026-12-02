@@ -11,6 +11,7 @@ export type ErrorCode =
   | 'BUSY'
   | 'UNAUTHORIZED'
   | 'NOT_FOUND'
+  | 'NOT_READY'
   | 'CANCELED'
   | 'BAD_REQUEST'
   | 'INTERNAL'

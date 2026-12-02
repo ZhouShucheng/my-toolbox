@@ -113,7 +113,7 @@ export function toResolvedMedia(item: DouyinItem, fallbackId: string): ResolvedM
       items.push({
         index,
         kind: 'image',
-        label: `图片 ${index + 1}`,
+        label: image.width && image.height ? `${image.width}×${image.height}` : `图片 ${index + 1}`,
         fileNameBase: `${baseName}_${index + 1}`,
         source: url
       })
@@ -137,7 +137,7 @@ export function toResolvedMedia(item: DouyinItem, fallbackId: string): ResolvedM
   items.push({
     index: 0,
     kind: 'video',
-    label: '视频',
+    label: '待下载',
     fileNameBase: baseName,
     source: uri
   })

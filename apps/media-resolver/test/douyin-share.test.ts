@@ -92,6 +92,7 @@ test('图文只使用无水印地址', () => {
   const resolved = toResolvedMedia(item, '7643104807914401929')
   assert.equal(resolved.kind, 'images')
   assert.equal(resolved.items.length, 2)
+  assert.equal(resolved.items[0]?.label, '1080×1920')
   for (const media of resolved.items) {
     assert.equal(media.source.includes('water-v2'), false)
     assert.equal(media.source.includes('aweme-images'), true)
