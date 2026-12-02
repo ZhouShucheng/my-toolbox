@@ -26,6 +26,8 @@
 - 不引入 UI 组件库；图标优先 lucide，其次内联 SVG。
 - `lucide-vue-next` 在 `package.json` 里用 tarball URL 锁版本；不要随手改回 `^0.468.0` 后不验证安装。
 - 不手改 `pnpm-lock.yaml`；新增依赖前先确认必要性。
+- 改 UI 或使用现代 Web API 前，可按需加载 `modern-web-guidance` skill（或 `@modern-web-guidance`）查相关指南；指南只是参考，不覆盖本项目约束，落地后仍要跑测试和 UI 冒烟。
+- 新特性以 Baseline Widely available 为底线；不够 Baseline 时必须特性检测或给轻量回退，不引入 polyfill 依赖。
 - 本地服务器只绑定 `127.0.0.1`。
 
 ## 常用命令
