@@ -12,9 +12,10 @@
 
 ## 项目概览
 
-- 一个自用的**本地小工具 PWA**：首页用卡片展示工具，纯前端、数据不上传；手机 / 电脑可用，可安装到主屏幕，离线可用。
-- 现有 **JSON 格式化** 和 **书签管理** 两个工具；工具注册表在 `src/tools.ts`，路由在 `src/router/index.ts`，工具页全部懒加载。
-- 技术栈：Vue 3 + TypeScript + Vite 6，Vue Router（hash 模式），Pinia（仅主题），原生 CSS，手写 Service Worker；pnpm 10、Node >= 22.18。详细版本见 `docs/architecture.md`。
+- 一个自用的**本地小工具 PWA**：首页用卡片展示工具；手机 / 电脑可用，可安装到主屏幕，离线可用。书签与 JSON 数据只在浏览器里处理。
+- 现有 **JSON 格式化**、**书签管理** 和 **视频解析** 三个工具；工具注册表在 `src/tools.ts`，路由在 `src/router/index.ts`，工具页全部懒加载。
+- 视频解析由独立的本机服务 `media-resolver` 提供（`/root/projects/my-app-services/apps/media-resolver`，端口 8787）；PWA 页面只负责粘贴、轮询和下载。服务没启动时页面给出启动命令。
+- 技术栈：Vue 3 + TypeScript + Vite 6，Vue Router（hash 模式），Pinia（主题 + 解析服务配置），原生 CSS，手写 Service Worker；pnpm 10、Node >= 22.18。详细版本见 `docs/architecture.md`。
 
 ## 关键规则
 
@@ -28,6 +29,7 @@
 - 不手改 `pnpm-lock.yaml`；新增依赖前先确认必要性。
 - 改 UI 或使用现代 Web API 前，可按需加载 `modern-web-guidance` skill（或 `@modern-web-guidance`）查相关指南；指南只是参考，不覆盖本项目约束，落地后仍要跑测试和 UI 冒烟。
 - 新特性以 Baseline Widely available 为底线；不够 Baseline 时必须特性检测或给轻量回退，不引入 polyfill 依赖。
+- 视频解析不要把链接发给第三方解析 API；只调用本机 `127.0.0.1:8787`。去水印只使用平台返回的干净源，不做像素处理。
 - 本地服务器只绑定 `127.0.0.1`。
 
 ## 常用命令
@@ -61,6 +63,7 @@ NODE_OPTIONS="--dns-result-order=ipv4first --no-network-family-autoselection" \
 | 启动流程、路由、加工具、PWA、主题、样式 / 响应式 / 可访问性                            | `docs/architecture.md` |
 | 书签导入导出、文件夹、排序记忆、拖动、批量操作、行内菜单、搜索、布局 / 吸顶 / 滚动记忆 | `docs/bookmarks.md`    |
 | JSON 校验器、格式化 / 压缩、草稿与选项、动作按钮和状态提示                             | `docs/json-tool.md`    |
+| 视频解析页面、服务设置、任务轮询、下载链接、错误映射、隐私边界                         | `docs/media.md`        |
 | 单元测试、冒烟、截图、Playwright、验收清单、部署后的 PWA 检查                          | `docs/testing.md`      |
 
 ## 环境与坑
@@ -69,7 +72,8 @@ NODE_OPTIONS="--dns-result-order=ipv4first --no-network-family-autoselection" \
 - 已配置全局 Playwright MCP（headless、390×844 视口、空闲 5 分钟自动关浏览器），交互式看页面 / 点流程优先用它；用完调用 `browser_close` 释放内存。
 - 内存 / CPU 有限：只跑一个 Chromium 实例，不要并行多开，用完关掉本地服务。
 - 不要在手机上跑 Gradle / Android SDK / 大型构建；这个项目只做 Web / PWA。
-- 改 UI 后必须 `pnpm build && pnpm smoke`，光看类型检查不够。
+- 改 UI 后必须 `pnpm build && pnpm smoke`，光看类型检查不够。smoke 里的视频解析用本地 mock 服务，不访问真实抖音。
+- 本机解析服务需要时手动启动：`cd /root/projects/my-app-services/apps/media-resolver && pnpm start`；Token 在 `my-app-services/data/token.txt`。
 
 ## 完成标准
 

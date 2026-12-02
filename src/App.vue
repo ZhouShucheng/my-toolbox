@@ -50,7 +50,7 @@ const themeLabel = computed(() => {
 
     <footer class="app-footer">
       <ShieldCheck :size="14" aria-hidden="true" />
-      <span>所有数据仅在本机处理，不会上传</span>
+      <span>书签与 JSON 数据仅在本机处理</span>
     </footer>
   </div>
 </template>

@@ -1,5 +1,5 @@
 import type { Component } from 'vue'
-import { Bookmark, Braces } from 'lucide-vue-next'
+import { Bookmark, Braces, Clapperboard } from 'lucide-vue-next'
 
 export interface ToolDefinition {
   id: string
@@ -27,5 +27,13 @@ export const tools: ToolDefinition[] = [
     to: '/bookmarks',
     icon: Bookmark,
     tags: ['导入', '文件夹', '导出']
+  },
+  {
+    id: 'media',
+    name: '视频解析',
+    summary: '粘贴抖音分享文案，解析标题与封面，下载无水印视频或图文；媒体处理在本机服务完成。',
+    to: '/media',
+    icon: Clapperboard,
+    tags: ['抖音', '无水印', '下载']
   }
 ]

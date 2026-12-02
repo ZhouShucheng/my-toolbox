@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process'
 import { mkdir, readFile } from 'node:fs/promises'
+import { createServer } from 'node:http'
 import { chromium } from 'playwright'
 
 const BASE_URL = process.env.SMOKE_URL ?? 'http://127.0.0.1:4173'
@@ -73,6 +74,157 @@ const BATCH_IMPORT_C_HTML = `<!DOCTYPE NETSCAPE-Bookmark-file-1>
     </DL><p>
 </DL><p>`
 
+const MEDIA_MOCK_TOKEN = 'smoke-token'
+const mediaMock = { deletes: 0, mode: 'video', readyAt: 0, offline: false }
+let mediaMockServer = null
+let MEDIA_MOCK_URL = ''
+
+function mockMediaJob() {
+  const now = Date.now()
+  const ready = mediaMock.readyAt > 0 && now >= mediaMock.readyAt
+  const downloading = mediaMock.readyAt > 0 && !ready && now >= mediaMock.readyAt - 1100
+  const status = ready ? 'ready' : downloading ? 'downloading' : 'queued'
+  const media =
+    mediaMock.mode === 'images'
+      ? [
+          {
+            index: 0,
+            kind: 'image',
+            label: '图片 1',
+            fileName: '冒烟图片_1.webp',
+            size: 2048,
+            state: 'ready',
+            url: '/api/jobs/job_mock/file?index=0&token=file-token'
+          },
+          {
+            index: 1,
+            kind: 'image',
+            label: '图片 2',
+            fileName: '冒烟图片_2.webp',
+            size: 4096,
+            state: 'ready',
+            url: '/api/jobs/job_mock/file?index=1&token=file-token'
+          }
+        ]
+      : [
+          {
+            index: 0,
+            kind: 'video',
+            label: '1080p',
+            fileName: '冒烟测试视频_1080p.mp4',
+            size: 1048576,
+            state: 'ready',
+            url: '/api/jobs/job_mock/file?index=0&token=file-token'
+          }
+        ]
+
+  return {
+    id: 'job_mock',
+    status,
+    progress: ready ? 100 : downloading ? 42 : 0,
+    createdAt: Date.now() - 5000,
+    updatedAt: Date.now(),
+    error: null,
+    result: ready
+      ? {
+          platform: 'douyin',
+          kind: mediaMock.mode,
+          title: mediaMock.mode === 'images' ? '冒烟测试图文' : '冒烟测试视频',
+          desc: '',
+          author: '测试作者',
+          cover: '',
+          durationMs: mediaMock.mode === 'images' ? undefined : 65000,
+          media
+        }
+      : null
+  }
+}
+
+async function startMediaMock() {
+  const server = createServer(async (request, response) => {
+    const cors = {
+      'access-control-allow-origin': '*',
+      'access-control-allow-headers': 'authorization, content-type',
+      'access-control-allow-methods': 'GET, POST, DELETE, OPTIONS'
+    }
+    const sendJson = (status, body) => {
+      response.writeHead(status, { 'content-type': 'application/json', ...cors })
+      response.end(JSON.stringify(body))
+    }
+
+    if (request.method === 'OPTIONS') {
+      response.writeHead(204, cors)
+      response.end()
+      return
+    }
+
+    const url = new URL(request.url ?? '/', 'http://127.0.0.1')
+
+    if (url.pathname === '/health') {
+      if (mediaMock.offline) {
+        sendJson(503, { ok: false })
+        return
+      }
+      sendJson(200, { ok: true, version: '0.1.0-mock', platforms: ['douyin'], uptimeSeconds: 1 })
+      return
+    }
+    if (url.pathname === '/__state') {
+      sendJson(200, { deletes: mediaMock.deletes })
+      return
+    }
+    if (url.pathname === '/api/resolve' && request.method === 'POST') {
+      const chunks = []
+      for await (const chunk of request) chunks.push(chunk)
+      const body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')
+      const text = String(body.text ?? '')
+      if (text.includes('bad')) {
+        sendJson(400, { error: { code: 'UNSUPPORTED_PLATFORM', message: 'mock 不支持' } })
+        return
+      }
+      mediaMock.mode = text.includes('图文') ? 'images' : 'video'
+      mediaMock.readyAt = Date.now() + 1600
+      sendJson(202, { job: mockMediaJob() })
+      return
+    }
+    if (url.pathname === '/api/jobs/job_mock' && request.method === 'GET') {
+      sendJson(200, { job: mockMediaJob() })
+      return
+    }
+    if (url.pathname === '/api/jobs/job_mock' && request.method === 'DELETE') {
+      mediaMock.deletes += 1
+      mediaMock.readyAt = 0
+      response.writeHead(204, cors)
+      response.end()
+      return
+    }
+    if (url.pathname === '/api/jobs/job_mock/file' && request.method === 'GET') {
+      response.writeHead(200, {
+        'content-type': 'video/mp4',
+        'content-disposition': 'attachment; filename="mock.mp4"',
+        ...cors
+      })
+      response.end('mock')
+      return
+    }
+
+    sendJson(404, { error: { code: 'NOT_FOUND', message: 'mock not found' } })
+  })
+
+  await new Promise((resolve, reject) => {
+    server.once('error', reject)
+    server.listen(0, '127.0.0.1', resolve)
+  })
+  const address = server.address()
+  const port = typeof address === 'object' && address ? address.port : 0
+  MEDIA_MOCK_URL = `http://127.0.0.1:${port}`
+  mediaMockServer = server
+}
+
+function stopMediaMock() {
+  mediaMockServer?.close()
+  mediaMockServer = null
+}
+
 let preview = null
 
 async function isUp() {
@@ -121,6 +273,7 @@ const moveTreeRow = (dialog, title) =>
   })
 
 await ensurePreview()
+await startMediaMock()
 await mkdir(SHOT_DIR, { recursive: true })
 
 const browser = await chromium.launch({
@@ -130,9 +283,18 @@ const browser = await chromium.launch({
 
 const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
 const consoleErrors = []
+let ignoreExpectedHttpErrors = false
 
 page.on('console', (message) => {
-  if (message.type() === 'error') consoleErrors.push(message.text())
+  if (message.type() !== 'error') return
+  const text = message.text()
+  if (
+    ignoreExpectedHttpErrors &&
+    /Failed to load resource: the server responded with a status of (400|503)/.test(text)
+  ) {
+    return
+  }
+  consoleErrors.push(text)
 })
 page.on('pageerror', (error) => consoleErrors.push(error.message))
 
@@ -1941,11 +2103,74 @@ try {
   )
   console.log('✓ 部分文件解析失败时继续导入可用文件，并提示未读取的文件数')
 
+  // 视频解析：设置、解析、下载链接、清空、图文、错误映射、离线提示
+  await page.goto(`${BASE_URL}/#/media`)
+  await page.getByRole('heading', { level: 1, name: '视频解析' }).waitFor()
+  const mediaBaseInput = page.getByRole('textbox', { name: '服务地址' })
+  await mediaBaseInput.waitFor()
+  await mediaBaseInput.fill(MEDIA_MOCK_URL)
+  await page.getByRole('textbox', { name: '访问 Token' }).fill(MEDIA_MOCK_TOKEN)
+  await page.getByRole('button', { name: '保存设置' }).click()
+  await page.getByText('解析服务已连接 · v0.1.0-mock').waitFor()
+  console.log('✓ 视频解析：设置服务地址与 Token 后连接成功')
+
+  const shareInput = page.getByLabel('抖音分享文案')
+  await shareInput.fill('3.14 复制打开抖音，看看【冒烟】 https://v.douyin.com/mock/ 复制此链接')
+  await page.getByRole('button', { name: '解析', exact: true }).click()
+  await page.getByRole('progressbar', { name: '解析进度' }).waitFor()
+  await page.getByRole('heading', { level: 2, name: '冒烟测试视频' }).waitFor()
+  assert((await page.getByText('@测试作者').count()) === 1, '解析结果缺少作者')
+  const mediaDownload = page.getByRole('link', { name: '下载' }).first()
+  const mediaHref = await mediaDownload.getAttribute('href')
+  assert(
+    Boolean(mediaHref?.startsWith(`${MEDIA_MOCK_URL}/api/jobs/job_mock/file?`)),
+    `下载链接异常：${mediaHref}`
+  )
+  await page.locator('.media-progress').waitFor({ state: 'detached' })
+  await page.screenshot({ path: `${SHOT_DIR}/smoke-media-video.png` })
+  console.log('✓ 视频解析：进度、标题、作者、下载链接')
+
+  await page.getByRole('button', { name: '清空结果' }).click()
+  await page.getByRole('heading', { level: 2, name: '冒烟测试视频' }).waitFor({ state: 'detached' })
+  const mockState = await (await page.request.get(`${MEDIA_MOCK_URL}/__state`)).json()
+  assert(mockState.deletes >= 1, '清空结果没有调用 DELETE')
+  console.log('✓ 清空结果会调用 DELETE 清理任务')
+
+  await shareInput.fill('图文作品 https://v.douyin.com/mock-note/')
+  await page.getByRole('button', { name: '解析', exact: true }).click()
+  await page.getByRole('heading', { level: 2, name: '冒烟测试图文' }).waitFor()
+  assert((await page.locator('.media-thumb').count()) === 2, '图文缩略图数量异常')
+  assert((await page.getByRole('link', { name: '下载' }).count()) === 2, '图文下载按钮数量异常')
+  await page.screenshot({ path: `${SHOT_DIR}/smoke-media-images.png` })
+  console.log('✓ 图文解析：缩略图与逐张下载')
+
+  ignoreExpectedHttpErrors = true
+  await shareInput.fill('bad share text')
+  await page.getByRole('button', { name: '解析', exact: true }).click()
+  const mediaAlert = page.getByRole('alert')
+  await mediaAlert.waitFor()
+  assert(
+    ((await mediaAlert.innerText()) ?? '').includes('暂不支持这个平台'),
+    `错误提示没有映射：${await mediaAlert.innerText()}`
+  )
+  console.log('✓ 解析错误映射成中文提示')
+
+  mediaMock.offline = true
+  await page.getByRole('button', { name: '检查' }).click()
+  await page.getByText('解析服务未启动').waitFor()
+  assert(
+    ((await page.locator('.media-command').innerText()) ?? '').includes('pnpm start'),
+    '服务离线时没有给出启动命令'
+  )
+  console.log('✓ 服务离线时提示启动命令')
+  await page.waitForTimeout(300)
+
   assert(consoleErrors.length === 0, `浏览器控制台报错：\n${consoleErrors.join('\n')}`)
   console.log('✓ 无控制台报错')
 
   console.log('\nUI 冒烟测试全部通过。')
 } finally {
   await browser.close()
+  stopMediaMock()
   preview?.kill('SIGTERM')
 }

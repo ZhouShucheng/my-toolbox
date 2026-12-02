@@ -1,0 +1,446 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { RouterLink } from 'vue-router'
+import {
+  AlertCircle,
+  ArrowLeft,
+  Clapperboard,
+  Download,
+  Link2,
+  Loader2,
+  Settings2,
+  Sparkles,
+  Trash2,
+  Wifi,
+  WifiOff,
+  X
+} from 'lucide-vue-next'
+import { useResolverStore } from '../stores/resolver'
+import {
+  DEFAULT_BASE_URL,
+  describeJob,
+  errorHint,
+  formatBytes,
+  formatDuration,
+  isBusy,
+  joinUrl,
+  normalizeBaseUrl,
+  type MediaItem,
+  type ResolveJob
+} from '../utils/media'
+
+const resolver = useResolverStore()
+
+const input = ref('')
+const job = ref<ResolveJob | null>(null)
+const error = ref('')
+const health = ref<'unknown' | 'checking' | 'online' | 'offline'>('unknown')
+const healthVersion = ref('')
+const showSettings = ref(!resolver.configured)
+const draftBaseUrl = ref(resolver.baseUrl)
+const draftToken = ref(resolver.token)
+const settingsError = ref('')
+
+let pollTimer: number | undefined
+
+const START_COMMAND = 'cd /root/projects/my-app-services/apps/media-resolver && pnpm start'
+
+const busy = computed(() => isBusy(job.value))
+const result = computed(() => job.value?.result ?? null)
+const durationText = computed(() => formatDuration(result.value?.durationMs))
+const healthTone = computed(() => {
+  if (health.value === 'online') return 'is-online'
+  if (health.value === 'offline') return 'is-offline'
+  return ''
+})
+const settingsDescribedBy = computed(() =>
+  settingsError.value ? 'resolver-help resolver-error' : 'resolver-help'
+)
+
+async function apiFetch(path: string, init: RequestInit = {}) {
+  return fetch(joinUrl(resolver.baseUrl, path), {
+    ...init,
+    signal: AbortSignal.timeout(10_000),
+    headers: {
+      authorization: `Bearer ${resolver.token}`,
+      ...(init.headers ?? {})
+    }
+  })
+}
+
+async function checkHealth() {
+  health.value = 'checking'
+  try {
+    const response = await fetch(joinUrl(resolver.baseUrl, '/health'), {
+      signal: AbortSignal.timeout(4_000)
+    })
+    if (!response.ok) throw new Error('unhealthy')
+    const data = (await response.json()) as { version?: string }
+    healthVersion.value = data.version ?? ''
+    health.value = 'online'
+  } catch {
+    health.value = 'offline'
+    healthVersion.value = ''
+  }
+}
+
+function openSettings() {
+  draftBaseUrl.value = resolver.baseUrl
+  draftToken.value = resolver.token
+  settingsError.value = ''
+  showSettings.value = true
+}
+
+function saveSettings() {
+  const normalized = normalizeBaseUrl(draftBaseUrl.value)
+  if (!normalized) {
+    settingsError.value = '服务地址格式不正确'
+    return
+  }
+  if (!draftToken.value.trim()) {
+    settingsError.value = '请填写 Token'
+    return
+  }
+  resolver.save({ baseUrl: normalized, token: draftToken.value })
+  settingsError.value = ''
+  showSettings.value = false
+  void checkHealth()
+}
+
+function stopPolling() {
+  if (pollTimer !== undefined) {
+    window.clearInterval(pollTimer)
+    pollTimer = undefined
+  }
+}
+
+function forgetRemote(id: string) {
+  void apiFetch(`/api/jobs/${id}`, { method: 'DELETE' }).catch(() => undefined)
+}
+
+function resetJob(removeRemote = true) {
+  stopPolling()
+  if (job.value && removeRemote) forgetRemote(job.value.id)
+  job.value = null
+  error.value = ''
+}
+
+function startPolling(id: string) {
+  stopPolling()
+
+  const tick = async () => {
+    try {
+      const response = await apiFetch(`/api/jobs/${id}`)
+      if (response.status === 401) {
+        stopPolling()
+        error.value = errorHint('UNAUTHORIZED')
+        openSettings()
+        return
+      }
+      if (response.status === 404) {
+        stopPolling()
+        job.value = null
+        error.value = errorHint('NOT_FOUND')
+        return
+      }
+      const data = (await response.json()) as { job: ResolveJob }
+      job.value = data.job
+
+      if (['ready', 'failed', 'canceled'].includes(data.job.status)) {
+        stopPolling()
+        if (data.job.status === 'failed') error.value = errorHint(data.job.error?.code)
+      }
+    } catch {
+      // 单次轮询失败不立刻终止，下一次继续
+    }
+  }
+
+  void tick()
+  pollTimer = window.setInterval(tick, 1000)
+}
+
+async function resolve() {
+  if (!resolver.configured) {
+    openSettings()
+    return
+  }
+  const text = input.value.trim()
+  if (!text || busy.value) return
+
+  if (job.value) resetJob()
+  error.value = ''
+  health.value = 'online'
+
+  try {
+    const response = await apiFetch('/api/resolve', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ text })
+    })
+    const data = (await response.json().catch(() => null)) as {
+      job?: ResolveJob
+      error?: { code?: string }
+    } | null
+
+    if (response.status === 401) {
+      error.value = errorHint('UNAUTHORIZED')
+      openSettings()
+      return
+    }
+    if (!response.ok || !data?.job) {
+      error.value = errorHint(data?.error?.code)
+      return
+    }
+
+    job.value = data.job
+    startPolling(data.job.id)
+  } catch {
+    health.value = 'offline'
+    error.value = '连接不上解析服务，请先启动它'
+  }
+}
+
+function downloadHref(media: MediaItem) {
+  return media.url ? joinUrl(resolver.baseUrl, media.url) : '#'
+}
+
+function coverSource(url: string | undefined) {
+  if (!url) return ''
+  return /^https?:\/\//i.test(url) ? url : joinUrl(resolver.baseUrl, url)
+}
+
+onMounted(() => {
+  if (resolver.configured) void checkHealth()
+})
+
+onBeforeUnmount(() => {
+  stopPolling()
+  if (job.value) forgetRemote(job.value.id)
+})
+</script>
+
+<template>
+  <section class="tool">
+    <div class="tool-head">
+      <div class="tool-title">
+        <RouterLink class="back-link" to="/">
+          <ArrowLeft :size="14" aria-hidden="true" />
+          全部工具
+        </RouterLink>
+        <h1>视频解析</h1>
+        <p>粘贴抖音分享文案，解析标题、封面，下载无水印视频或图文。</p>
+      </div>
+    </div>
+
+    <div class="media-service" :class="healthTone">
+      <component
+        :is="health === 'online' ? Wifi : health === 'offline' ? WifiOff : Loader2"
+        :size="15"
+        :class="{ spin: health === 'checking' }"
+        aria-hidden="true"
+      />
+      <span v-if="health === 'online'"
+        >解析服务已连接{{ healthVersion ? ` · v${healthVersion}` : '' }}</span
+      >
+      <span v-else-if="health === 'checking'">正在检查解析服务…</span>
+      <span v-else-if="health === 'offline'">解析服务未启动</span>
+      <span v-else>解析服务状态未知</span>
+      <div class="media-service-actions">
+        <button class="btn btn-ghost btn-sm" type="button" @click="openSettings">
+          <Settings2 :size="15" />
+          设置
+        </button>
+        <button class="btn btn-ghost btn-sm" type="button" @click="checkHealth">检查</button>
+      </div>
+    </div>
+
+    <p v-if="health === 'offline'" class="media-command">
+      在终端运行：<code>{{ START_COMMAND }}</code>
+    </p>
+
+    <form
+      v-if="showSettings"
+      class="panel media-settings"
+      aria-labelledby="resolver-form-title"
+      @submit.prevent="saveSettings"
+    >
+      <div class="panel-head">
+        <span id="resolver-form-title" class="panel-title">
+          <Settings2 :size="16" />
+          解析服务
+        </span>
+      </div>
+
+      <div class="media-form">
+        <label class="media-field" for="resolver-base">
+          <span>服务地址</span>
+          <input
+            id="resolver-base"
+            v-model="draftBaseUrl"
+            name="baseUrl"
+            type="text"
+            inputmode="url"
+            autocomplete="off"
+            autocapitalize="off"
+            spellcheck="false"
+            required
+            :aria-invalid="Boolean(settingsError)"
+            :aria-describedby="settingsDescribedBy"
+            :placeholder="DEFAULT_BASE_URL"
+          />
+        </label>
+        <label class="media-field" for="resolver-token">
+          <span>访问 Token</span>
+          <input
+            id="resolver-token"
+            v-model="draftToken"
+            name="token"
+            type="text"
+            autocomplete="off"
+            autocapitalize="off"
+            spellcheck="false"
+            required
+            :aria-invalid="Boolean(settingsError)"
+            :aria-describedby="settingsDescribedBy"
+            placeholder="data/token.txt 里的内容"
+          />
+        </label>
+      </div>
+
+      <p id="resolver-help" class="media-hint">
+        Token 在 <code>my-app-services/data/token.txt</code>，只保存在本机浏览器，不会上传。
+      </p>
+      <p v-if="settingsError" id="resolver-error" class="media-form-error" role="alert">
+        {{ settingsError }}
+      </p>
+
+      <div class="media-form-actions">
+        <button class="btn btn-primary" type="submit">保存设置</button>
+        <button
+          v-if="resolver.configured"
+          class="btn btn-ghost"
+          type="button"
+          @click="showSettings = false"
+        >
+          取消
+        </button>
+      </div>
+    </form>
+
+    <form class="media-parse" aria-labelledby="media-parse-title" @submit.prevent="resolve">
+      <div class="panel">
+        <div class="panel-head">
+          <span id="media-parse-title" class="panel-title">
+            <Link2 :size="16" />
+            分享文案
+          </span>
+          <button v-if="input" class="btn btn-ghost btn-sm" type="button" @click="input = ''">
+            清空输入
+          </button>
+        </div>
+
+        <textarea
+          v-model="input"
+          class="code-area media-input"
+          name="share"
+          spellcheck="false"
+          autocapitalize="off"
+          autocomplete="off"
+          autocorrect="off"
+          aria-label="抖音分享文案"
+          placeholder="粘贴抖音分享文案或链接，例如：&#10;3.14 复制打开抖音，看看【…】 https://v.douyin.com/xxxx/ 复制此链接…"
+        />
+
+        <div class="panel-foot">
+          <span>{{ input.length }} 字符</span>
+          <span class="hint">自动识别短链、长链和图文</span>
+        </div>
+      </div>
+
+      <div class="media-actions">
+        <button class="btn btn-primary" type="submit" :disabled="busy || !input.trim()">
+          <component :is="busy ? Loader2 : Sparkles" :size="17" :class="{ spin: busy }" />
+          {{ busy ? '解析中…' : '解析' }}
+        </button>
+        <button v-if="job" class="btn btn-ghost" type="button" @click="resetJob()">
+          <component :is="busy ? X : Trash2" :size="16" />
+          {{ busy ? '取消解析' : '清空结果' }}
+        </button>
+      </div>
+    </form>
+
+    <div v-if="job && busy" class="media-progress-wrap">
+      <progress
+        class="media-progress"
+        max="100"
+        :value="job.status === 'downloading' ? job.progress : undefined"
+        aria-label="解析进度"
+      ></progress>
+      <p role="status" aria-live="polite">{{ describeJob(job) }}</p>
+    </div>
+
+    <p v-if="error" class="media-error" role="alert">
+      <AlertCircle :size="16" aria-hidden="true" />
+      {{ error }}
+    </p>
+
+    <article v-if="result" class="panel media-result">
+      <div class="media-summary">
+        <div v-if="result.cover" class="media-cover">
+          <img
+            :src="coverSource(result.cover)"
+            alt=""
+            loading="lazy"
+            decoding="async"
+            referrerpolicy="no-referrer"
+          />
+        </div>
+        <div class="media-info">
+          <span class="media-badge">
+            <Clapperboard :size="13" aria-hidden="true" />
+            {{ result.kind === 'images' ? '图文' : '视频' }}
+          </span>
+          <h2>{{ result.title }}</h2>
+          <p v-if="result.author" class="media-author">@{{ result.author }}</p>
+          <p v-if="durationText" class="media-meta">时长 {{ durationText }}</p>
+        </div>
+      </div>
+
+      <div v-if="result.kind === 'images'" class="media-gallery">
+        <a
+          v-for="media in result.media"
+          :key="media.index"
+          :href="downloadHref(media)"
+          :download="media.fileName"
+          class="media-thumb"
+        >
+          <img :src="downloadHref(media)" :alt="media.label" loading="lazy" decoding="async" />
+        </a>
+      </div>
+
+      <ul class="media-list">
+        <li v-for="media in result.media" :key="media.index" class="media-row">
+          <div class="media-row-main">
+            <span class="media-kind">{{ media.kind === 'video' ? '视频' : '图片' }}</span>
+            <strong>{{ media.label }}</strong>
+            <span class="media-size">{{ formatBytes(media.size) }}</span>
+          </div>
+          <a
+            v-if="media.url"
+            class="btn btn-primary btn-sm"
+            :href="downloadHref(media)"
+            :download="media.fileName"
+          >
+            <Download :size="15" />
+            下载
+          </a>
+        </li>
+      </ul>
+    </article>
+
+    <p class="media-privacy">
+      解析时，链接会发送到本机的解析服务，由服务访问抖音获取媒体；书签和 JSON
+      数据仍然只在浏览器里处理。
+    </p>
+  </section>
+</template>

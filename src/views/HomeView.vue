@@ -6,7 +6,7 @@ import { tools } from '../tools'
 <template>
   <section class="home">
     <header class="home-hero">
-      <p class="home-eyebrow">本地运行 · 数据不上传</p>
+      <p class="home-eyebrow">本地运行 · 书签 / JSON 不上传</p>
       <h1>常用小工具，打开即用</h1>
       <p class="home-lead">把日常要用的小工具放在一起，格式化、压缩、校验都不用再临时找网站。</p>
     </header>

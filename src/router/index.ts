@@ -22,6 +22,12 @@ const router = createRouter({
       meta: { title: '书签管理' }
     },
     {
+      path: '/media',
+      name: 'media',
+      component: () => import('../views/MediaView.vue'),
+      meta: { title: '视频解析' }
+    },
+    {
       path: '/:pathMatch(.*)*',
       redirect: '/'
     }
