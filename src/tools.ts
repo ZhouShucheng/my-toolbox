@@ -31,9 +31,10 @@ export const tools: ToolDefinition[] = [
   {
     id: 'media',
     name: '视频解析',
-    summary: '粘贴抖音分享文案，解析标题与封面，下载无水印视频或图文；媒体处理在本机服务完成。',
+    summary:
+      '粘贴抖音或快手分享文案，解析标题与封面，下载无水印视频或图文；媒体处理在本机服务完成。',
     to: '/media',
     icon: Clapperboard,
-    tags: ['抖音', '无水印', '下载']
+    tags: ['抖音', '快手', '无水印', '下载']
   }
 ]

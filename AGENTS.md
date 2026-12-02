@@ -72,7 +72,7 @@ NODE_OPTIONS="--dns-result-order=ipv4first --no-network-family-autoselection" \
 - 已配置全局 Playwright MCP（headless、390×844 视口、空闲 5 分钟自动关浏览器），交互式看页面 / 点流程优先用它；用完调用 `browser_close` 释放内存。
 - 内存 / CPU 有限：只跑一个 Chromium 实例，不要并行多开，用完关掉本地服务。
 - 不要在手机上跑 Gradle / Android SDK / 大型构建；这个项目只做 Web / PWA。
-- 改 UI 后必须 `pnpm build && pnpm smoke`，光看类型检查不够。smoke 里的视频解析用本地 mock 服务，不访问真实抖音。
+- 改 UI 后必须 `pnpm build && pnpm smoke`，光看类型检查不够。smoke 里的视频解析用本地 mock 服务，不访问真实平台。
 - 本机解析服务需要时手动启动：`cd /root/projects/my-app-services/apps/media-resolver && pnpm start`；Token 在 `my-app-services/data/token.txt`。
 
 ## 完成标准

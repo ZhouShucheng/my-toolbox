@@ -2114,7 +2114,7 @@ try {
   await page.getByText('解析服务已连接 · v0.1.0-mock').waitFor()
   console.log('✓ 视频解析：设置服务地址与 Token 后连接成功')
 
-  const shareInput = page.getByLabel('抖音分享文案')
+  const shareInput = page.getByRole('textbox', { name: '分享文案' })
   await shareInput.fill('3.14 复制打开抖音，看看【冒烟】 https://v.douyin.com/mock/ 复制此链接')
   await page.getByRole('button', { name: '解析', exact: true }).click()
   await page.getByRole('progressbar', { name: '解析进度' }).waitFor()

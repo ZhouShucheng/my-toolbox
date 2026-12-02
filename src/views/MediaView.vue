@@ -228,7 +228,7 @@ onBeforeUnmount(() => {
           全部工具
         </RouterLink>
         <h1>视频解析</h1>
-        <p>粘贴抖音分享文案，解析标题、封面，下载无水印视频或图文。</p>
+        <p>粘贴抖音或快手分享文案，解析标题、封面，下载无水印视频或图文。</p>
       </div>
     </div>
 
@@ -347,8 +347,8 @@ onBeforeUnmount(() => {
           autocapitalize="off"
           autocomplete="off"
           autocorrect="off"
-          aria-label="抖音分享文案"
-          placeholder="粘贴抖音分享文案或链接，例如：&#10;3.14 复制打开抖音，看看【…】 https://v.douyin.com/xxxx/ 复制此链接…"
+          aria-label="分享文案"
+          placeholder="粘贴抖音或快手分享文案或链接，例如：&#10;3.14 复制打开抖音，看看【…】 https://v.douyin.com/xxxx/ 复制此链接…&#10;或：陪伴是最长情的告白 https://v.kuaishou.com/xxxxx 复制此链接…"
         />
 
         <div class="panel-foot">
@@ -439,7 +439,7 @@ onBeforeUnmount(() => {
     </article>
 
     <p class="media-privacy">
-      解析时，链接会发送到本机的解析服务，由服务访问抖音获取媒体；书签和 JSON
+      解析时，链接会发送到本机的解析服务，由本机服务访问抖音或快手获取媒体；书签和 JSON
       数据仍然只在浏览器里处理。
     </p>
   </section>

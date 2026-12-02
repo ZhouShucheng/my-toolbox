@@ -78,8 +78,8 @@ export function formatDuration(ms?: number): string {
 }
 
 const ERROR_HINTS: Record<string, string> = {
-  UNSUPPORTED_PLATFORM: '暂不支持这个平台或链接格式，请确认是抖音分享链接',
-  INVALID_URL: '链接里没有找到抖音作品 ID，请重新复制完整的分享文案',
+  UNSUPPORTED_PLATFORM: '暂不支持这个平台或链接格式，请确认是抖音 / 快手分享链接',
+  INVALID_URL: '链接里没有找到作品 ID，请重新复制完整的分享文案',
   SHORTLINK_FAILED: '短链展开失败，请确认链接完整或改用长链接',
   RESOLVE_FAILED: '作品不存在、已删除，或平台暂时无法解析',
   NO_MEDIA: '解析成功，但没有可下载的视频或图片',
