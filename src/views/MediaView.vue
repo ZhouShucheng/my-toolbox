@@ -24,6 +24,7 @@ import {
   formatDuration,
   isBusy,
   joinUrl,
+  liveHint,
   normalizeBaseUrl,
   type MediaItem,
   type ResolveJob
@@ -40,6 +41,17 @@ const showSettings = ref(!resolver.configured)
 const draftBaseUrl = ref(resolver.baseUrl)
 const draftToken = ref(resolver.token)
 const settingsError = ref('')
+const credentialStatus = ref('')
+const draftDouyinCookie = ref('')
+const draftKuaishouCookie = ref('')
+const credentialInfo = ref<CredentialInfo[]>([])
+
+interface CredentialInfo {
+  platform: 'douyin' | 'kuaishou'
+  configured: boolean
+  source: 'env' | 'file' | null
+  updatedAt: number | null
+}
 
 let pollTimer: number | undefined
 
@@ -47,6 +59,8 @@ const START_COMMAND = 'cd /root/projects/my-app-services/apps/media-resolver && 
 
 const busy = computed(() => isBusy(job.value))
 const result = computed(() => job.value?.result ?? null)
+const imageMedia = computed(() => result.value?.media.filter((item) => item.kind === 'image') ?? [])
+const liveNotice = computed(() => liveHint(result.value?.live))
 const durationText = computed(() => formatDuration(result.value?.durationMs))
 const healthTone = computed(() => {
   if (health.value === 'online') return 'is-online'
@@ -84,14 +98,52 @@ async function checkHealth() {
   }
 }
 
+async function loadCredentials() {
+  try {
+    const response = await apiFetch('/api/credentials')
+    if (!response.ok) return
+    const data = (await response.json()) as { credentials?: CredentialInfo[] }
+    credentialInfo.value = data.credentials ?? []
+  } catch {
+    // 设置面板里静默处理，不影响服务地址配置
+  }
+}
+
+function isCredentialConfigured(platform: 'douyin' | 'kuaishou') {
+  return credentialInfo.value.some((entry) => entry.platform === platform && entry.configured)
+}
+
+async function saveCredential(platform: 'douyin' | 'kuaishou', cookie: string) {
+  const response = await apiFetch('/api/credentials', {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ platform, cookie })
+  })
+  if (!response.ok) throw new Error('credential save failed')
+}
+
+async function deleteCredential(platform: 'douyin' | 'kuaishou') {
+  try {
+    await apiFetch(`/api/credentials/${platform}`, { method: 'DELETE' })
+    credentialStatus.value = `${platform === 'douyin' ? '抖音' : '快手'}凭据已删除`
+    await loadCredentials()
+  } catch {
+    credentialStatus.value = '删除凭据失败，请检查服务是否运行'
+  }
+}
+
 function openSettings() {
   draftBaseUrl.value = resolver.baseUrl
   draftToken.value = resolver.token
+  draftDouyinCookie.value = ''
+  draftKuaishouCookie.value = ''
   settingsError.value = ''
+  credentialStatus.value = ''
   showSettings.value = true
+  void loadCredentials()
 }
 
-function saveSettings() {
+async function saveSettings() {
   const normalized = normalizeBaseUrl(draftBaseUrl.value)
   if (!normalized) {
     settingsError.value = '服务地址格式不正确'
@@ -101,9 +153,26 @@ function saveSettings() {
     settingsError.value = '请填写 Token'
     return
   }
+
+  const douyinCookie = draftDouyinCookie.value.trim()
+  const kuaishouCookie = draftKuaishouCookie.value.trim()
+  if (douyinCookie || kuaishouCookie) {
+    try {
+      if (douyinCookie) await saveCredential('douyin', douyinCookie)
+      if (kuaishouCookie) await saveCredential('kuaishou', kuaishouCookie)
+    } catch {
+      settingsError.value = '平台凭据保存失败，请检查服务是否运行'
+      return
+    }
+  }
+
   resolver.save({ baseUrl: normalized, token: draftToken.value })
   settingsError.value = ''
+  credentialStatus.value = douyinCookie || kuaishouCookie ? '平台凭据已保存到本机服务' : ''
+  draftDouyinCookie.value = ''
+  draftKuaishouCookie.value = ''
   showSettings.value = false
+  void loadCredentials()
   void checkHealth()
 }
 
@@ -310,6 +379,58 @@ onBeforeUnmount(() => {
       <p id="resolver-help" class="media-hint">
         Token 在 <code>my-app-services/data/token.txt</code>，只保存在本机浏览器，不会上传。
       </p>
+
+      <p class="media-hint">
+        实况动图需要你自己的平台凭据（可选），只保存在本机服务，不会回传页面。
+      </p>
+      <div class="media-form">
+        <label class="media-field" for="douyin-cookie">
+          <span>抖音 Cookie <em v-if="isCredentialConfigured('douyin')">（已配置）</em></span>
+          <input
+            id="douyin-cookie"
+            v-model="draftDouyinCookie"
+            name="douyinCookie"
+            type="password"
+            autocomplete="off"
+            spellcheck="false"
+            aria-label="抖音 Cookie"
+            placeholder="已配置则留空；粘贴浏览器里的完整 Cookie"
+          />
+        </label>
+        <label class="media-field" for="kuaishou-cookie">
+          <span>快手 Cookie <em v-if="isCredentialConfigured('kuaishou')">（已配置）</em></span>
+          <input
+            id="kuaishou-cookie"
+            v-model="draftKuaishouCookie"
+            name="kuaishouCookie"
+            type="password"
+            autocomplete="off"
+            spellcheck="false"
+            aria-label="快手 Cookie"
+            placeholder="已配置则留空；粘贴浏览器里的完整 Cookie"
+          />
+        </label>
+      </div>
+      <p v-if="credentialStatus" class="media-hint" role="status">{{ credentialStatus }}</p>
+      <div class="media-form-actions">
+        <button
+          v-if="isCredentialConfigured('douyin')"
+          class="btn btn-ghost btn-sm"
+          type="button"
+          @click="deleteCredential('douyin')"
+        >
+          清除抖音凭据
+        </button>
+        <button
+          v-if="isCredentialConfigured('kuaishou')"
+          class="btn btn-ghost btn-sm"
+          type="button"
+          @click="deleteCredential('kuaishou')"
+        >
+          清除快手凭据
+        </button>
+      </div>
+
       <p v-if="settingsError" id="resolver-error" class="media-form-error" role="alert">
         {{ settingsError }}
       </p>
@@ -398,7 +519,7 @@ onBeforeUnmount(() => {
         <div class="media-info">
           <span class="media-badge">
             <Clapperboard :size="13" aria-hidden="true" />
-            {{ result.kind === 'images' ? '图文' : '视频' }}
+            {{ result.kind === 'images' ? '图文' : result.kind === 'live' ? '实况' : '视频' }}
           </span>
           <h2>{{ result.title }}</h2>
           <p v-if="result.author" class="media-author">@{{ result.author }}</p>
@@ -406,9 +527,14 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <div v-if="result.kind === 'images'" class="media-gallery">
+      <p v-if="liveNotice" class="media-hint media-live-notice" role="status">
+        <Sparkles :size="14" aria-hidden="true" />
+        {{ liveNotice }}
+      </p>
+
+      <div v-if="result.kind === 'images' || result.kind === 'live'" class="media-gallery">
         <a
-          v-for="media in result.media"
+          v-for="media in imageMedia"
           :key="media.index"
           :href="downloadHref(media)"
           :download="media.fileName"
@@ -421,7 +547,15 @@ onBeforeUnmount(() => {
       <ul class="media-list">
         <li v-for="media in result.media" :key="media.index" class="media-row">
           <div class="media-row-main">
-            <span class="media-kind">{{ media.kind === 'video' ? '视频' : '图片' }}</span>
+            <span class="media-kind">
+              {{
+                result.kind === 'live' && media.kind === 'video'
+                  ? '实况'
+                  : media.kind === 'video'
+                    ? '视频'
+                    : '图片'
+              }}
+            </span>
             <strong>{{ media.label }}</strong>
             <span class="media-size">{{ formatBytes(media.size) }}</span>
           </div>

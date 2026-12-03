@@ -85,38 +85,71 @@ function mockMediaJob() {
   const downloading = mediaMock.readyAt > 0 && !ready && now >= mediaMock.readyAt - 1100
   const status = ready ? 'ready' : downloading ? 'downloading' : 'queued'
   const media =
-    mediaMock.mode === 'images'
+    mediaMock.mode === 'live'
       ? [
           {
             index: 0,
             kind: 'image',
-            label: '图片 1',
-            fileName: '冒烟图片_1.webp',
+            label: '1660×2142',
+            fileName: '冒烟实况_1.webp',
             size: 2048,
             state: 'ready',
             url: '/api/jobs/job_mock/file?index=0&token=file-token'
           },
           {
             index: 1,
-            kind: 'image',
-            label: '图片 2',
-            fileName: '冒烟图片_2.webp',
-            size: 4096,
+            kind: 'video',
+            label: '实况动图 1',
+            fileName: '冒烟实况_live1.mp4',
+            size: 1048576,
             state: 'ready',
             url: '/api/jobs/job_mock/file?index=1&token=file-token'
           }
         ]
-      : [
-          {
-            index: 0,
-            kind: 'video',
-            label: '1080p',
-            fileName: '冒烟测试视频_1080p.mp4',
-            size: 1048576,
-            state: 'ready',
-            url: '/api/jobs/job_mock/file?index=0&token=file-token'
-          }
-        ]
+      : mediaMock.mode === 'live-unavailable'
+        ? [
+            {
+              index: 0,
+              kind: 'image',
+              label: '1660×2142',
+              fileName: '冒烟实况_1.webp',
+              size: 2048,
+              state: 'ready',
+              url: '/api/jobs/job_mock/file?index=0&token=file-token'
+            }
+          ]
+        : mediaMock.mode === 'images'
+          ? [
+              {
+                index: 0,
+                kind: 'image',
+                label: '图片 1',
+                fileName: '冒烟图片_1.webp',
+                size: 2048,
+                state: 'ready',
+                url: '/api/jobs/job_mock/file?index=0&token=file-token'
+              },
+              {
+                index: 1,
+                kind: 'image',
+                label: '图片 2',
+                fileName: '冒烟图片_2.webp',
+                size: 4096,
+                state: 'ready',
+                url: '/api/jobs/job_mock/file?index=1&token=file-token'
+              }
+            ]
+          : [
+              {
+                index: 0,
+                kind: 'video',
+                label: '1080p',
+                fileName: '冒烟测试视频_1080p.mp4',
+                size: 1048576,
+                state: 'ready',
+                url: '/api/jobs/job_mock/file?index=0&token=file-token'
+              }
+            ]
 
   return {
     id: 'job_mock',
@@ -128,12 +161,29 @@ function mockMediaJob() {
     result: ready
       ? {
           platform: 'douyin',
-          kind: mediaMock.mode,
-          title: mediaMock.mode === 'images' ? '冒烟测试图文' : '冒烟测试视频',
+          kind:
+            mediaMock.mode === 'live'
+              ? 'live'
+              : mediaMock.mode === 'live-unavailable'
+                ? 'images'
+                : mediaMock.mode,
+          title:
+            mediaMock.mode === 'images'
+              ? '冒烟测试图文'
+              : mediaMock.mode.startsWith('live')
+                ? '冒烟测试实况'
+                : '冒烟测试视频',
           desc: '',
           author: '测试作者',
           cover: '',
           durationMs: mediaMock.mode === 'images' ? undefined : 65000,
+          live: mediaMock.mode.startsWith('live')
+            ? {
+                detected: true,
+                motionAvailable: mediaMock.mode === 'live',
+                reason: mediaMock.mode === 'live-unavailable' ? 'NO_CREDENTIAL' : undefined
+              }
+            : undefined,
           media
         }
       : null
@@ -172,6 +222,22 @@ async function startMediaMock() {
       sendJson(200, { deletes: mediaMock.deletes })
       return
     }
+    if (url.pathname === '/api/credentials' && request.method === 'GET') {
+      sendJson(200, { credentials: [] })
+      return
+    }
+    if (url.pathname === '/api/credentials' && request.method === 'PUT') {
+      request.resume()
+      await new Promise((resolve) => request.once('end', resolve))
+      response.writeHead(204, cors)
+      response.end()
+      return
+    }
+    if (url.pathname.startsWith('/api/credentials/') && request.method === 'DELETE') {
+      response.writeHead(204, cors)
+      response.end()
+      return
+    }
     if (url.pathname === '/api/resolve' && request.method === 'POST') {
       const chunks = []
       for await (const chunk of request) chunks.push(chunk)
@@ -181,7 +247,13 @@ async function startMediaMock() {
         sendJson(400, { error: { code: 'UNSUPPORTED_PLATFORM', message: 'mock 不支持' } })
         return
       }
-      mediaMock.mode = text.includes('图文') ? 'images' : 'video'
+      mediaMock.mode = text.includes('实况不可用')
+        ? 'live-unavailable'
+        : text.includes('实况')
+          ? 'live'
+          : text.includes('图文')
+            ? 'images'
+            : 'video'
       mediaMock.readyAt = Date.now() + 1600
       sendJson(202, { job: mockMediaJob() })
       return
@@ -2143,6 +2215,27 @@ try {
   assert((await page.getByRole('link', { name: '下载' }).count()) === 2, '图文下载按钮数量异常')
   await page.screenshot({ path: `${SHOT_DIR}/smoke-media-images.png` })
   console.log('✓ 图文解析：缩略图与逐张下载')
+
+  await page.getByRole('button', { name: '清空结果' }).click()
+  await shareInput.fill('实况作品 https://v.douyin.com/mock-live/')
+  await page.getByRole('button', { name: '解析', exact: true }).click()
+  await page.getByRole('heading', { level: 2, name: '冒烟测试实况' }).waitFor()
+  await page.locator('.media-progress').waitFor({ state: 'detached' })
+  assert((await page.getByText('实况', { exact: true }).count()) >= 1, '实况徽章缺失')
+  assert((await page.locator('.media-thumb').count()) === 1, '实况只应显示静态图缩略图')
+  await page.getByText('实况动图 1').waitFor()
+  assert((await page.getByRole('link', { name: '下载' }).count()) === 2, '实况应包含图片和动图下载')
+  await page.screenshot({ path: `${SHOT_DIR}/smoke-media-live.png` })
+  console.log('✓ 实况解析：静态图 + 动图视频混合展示')
+
+  await page.getByRole('button', { name: '清空结果' }).click()
+  await shareInput.fill('实况不可用 https://v.kuaishou.com/mock-live/')
+  await page.getByRole('button', { name: '解析', exact: true }).click()
+  await page.getByRole('heading', { level: 2, name: '冒烟测试实况' }).waitFor()
+  await page.getByText('未配置平台凭据').waitFor()
+  assert((await page.locator('.media-thumb').count()) === 1, '降级时仍应保留静态图缩略图')
+  assert((await page.getByRole('link', { name: '下载' }).count()) === 1, '降级时不应显示动图下载')
+  console.log('✓ 实况降级：保留静态图并提示动图不可用')
 
   ignoreExpectedHttpErrors = true
   await shareInput.fill('bad share text')

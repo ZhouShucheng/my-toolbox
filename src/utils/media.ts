@@ -2,6 +2,14 @@ export const DEFAULT_BASE_URL = 'http://127.0.0.1:8787'
 
 export type JobStatus = 'queued' | 'resolving' | 'downloading' | 'ready' | 'failed' | 'canceled'
 
+export type JobKind = 'video' | 'images' | 'live'
+
+export interface LiveInfo {
+  detected: boolean
+  motionAvailable: boolean
+  reason?: 'NO_CREDENTIAL' | 'CREDENTIAL_INVALID' | 'CAPTCHA_REQUIRED' | 'MOTION_NOT_FOUND'
+}
+
 export interface MediaItem {
   index: number
   kind: 'video' | 'image'
@@ -14,12 +22,13 @@ export interface MediaItem {
 
 export interface JobResult {
   platform: string
-  kind: 'video' | 'images'
+  kind: JobKind
   title: string
   desc?: string
   author?: string
   cover?: string
   durationMs?: number
+  live?: LiveInfo
   media: MediaItem[]
 }
 
@@ -99,6 +108,22 @@ const ERROR_HINTS: Record<string, string> = {
 export function errorHint(code?: string): string {
   if (!code) return '解析失败，请稍后重试'
   return ERROR_HINTS[code] ?? '解析失败，请稍后重试'
+}
+
+export function liveHint(live?: LiveInfo): string {
+  if (!live || live.motionAvailable) return ''
+  switch (live.reason) {
+    case 'NO_CREDENTIAL':
+      return '这是实况动图作品，但未配置平台凭据，目前只能下载静态原图。'
+    case 'CREDENTIAL_INVALID':
+      return '实况动图凭据已失效，请在设置里更新后重新解析。'
+    case 'CAPTCHA_REQUIRED':
+      return '请先在本机浏览器打开该作品并完成验证，再更新凭据重新解析。'
+    case 'MOTION_NOT_FOUND':
+      return '平台没有提供这条作品的动图视频，目前只能下载静态原图。'
+    default:
+      return '这是实况动图作品，目前只能下载静态原图。'
+  }
 }
 
 export function describeJob(job: ResolveJob): string {

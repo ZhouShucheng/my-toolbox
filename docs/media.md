@@ -2,7 +2,7 @@
 
 ## 定位
 
-- 粘贴抖音或快手分享文案，解析标题、作者、封面和时长，下载无水印视频或图文。
+- 粘贴抖音或快手分享文案，解析标题、作者、封面和时长，下载无水印视频或图文，以及实况动图的静态原图与真实动轨。
 - **解析与下载不在浏览器里做**：由本机的 `media-resolver` 服务完成，PWA 只负责界面和任务轮询。
 - 服务仓库：`/root/projects/my-app-services/apps/media-resolver`，默认 `http://127.0.0.1:8787`。
 - 平台目前支持抖音和快手；代码结构支持按平台继续加适配器。
@@ -34,6 +34,14 @@ Token 只保存在本机浏览器 localStorage（键 `toolbox:resolver`），不
 - 「清空结果 / 取消解析」和离开页面都会调用 `DELETE /api/jobs/:id`，同时删掉临时文件。
 - 下载链接是任务级 URL（带短时 Token 和 `Range` 支持），直接用 `<a download>` 流式保存，不先转 Blob，避免手机内存被大文件撑爆。
 
+## 实况动图与凭据
+
+- 抖音 / 快手的「实况 / live 动图」作品，匿名只能拿到静态原图；真实动轨只有官方详情接口提供，且需要你自己的平台 Cookie。
+- 在「设置」里可选填抖音 / 快手 Cookie，保存到本机 `media-resolver` 服务（`data/state/credentials.json`，权限 600），不会回传页面，也不会写服务日志。
+- 拿到动轨时结果 `kind` 为 `live`，同时有静态图缩略图和「实况动图」视频下载行。
+- 拿不到时结果仍是 `images`，静态图照常保留，并显示原因：`NO_CREDENTIAL` / `CREDENTIAL_INVALID` / `CAPTCHA_REQUIRED` / `MOTION_NOT_FOUND`。快手若提示需验证，请先在浏览器打开该作品完成验证，再更新 Cookie。
+- 优先使用浏览器里已经通过验证的完整 Cookie；快手需要先过一次验证码。凭据只用于读取你本人可见的公开作品。
+
 ## 接口契约
 
 完整版在 `my-app-services/apps/media-resolver/docs/api.md`。前端用到的是：
@@ -42,6 +50,9 @@ Token 只保存在本机浏览器 localStorage（键 `toolbox:resolver`），不
 | ------ | ---------------------------------- | ------------------------------ |
 | GET    | `/health`                          | 判断服务是否启动，不需要 Token |
 | POST   | `/api/resolve`                     | `{ text }` → `202 { job }`     |
+| GET    | `/api/credentials`                 | 查询凭据配置状态（不含明文）   |
+| PUT    | `/api/credentials`                 | 保存平台 Cookie                |
+| DELETE | `/api/credentials/:platform`       | 删除平台 Cookie                |
 | GET    | `/api/jobs/:id`                    | 任务状态、进度、结果           |
 | GET    | `/api/jobs/:id/file?index=&token=` | 下载文件，支持 Range           |
 | DELETE | `/api/jobs/:id`                    | 取消并清理                     |
@@ -67,6 +78,7 @@ Token 只保存在本机浏览器 localStorage（键 `toolbox:resolver`），不
 ## 隐私
 
 - 解析时，链接会发送到本机 `127.0.0.1:8787`，再由本机服务访问抖音或快手获取媒体。
+- 可选的实况动图 Cookie 保存在本机服务，不进浏览器 localStorage，也不发给第三方。
 - 不接入第三方解析 API，链接不会发给其他服务。
 - 书签和 JSON 数据仍然只在浏览器里处理，和以前一样。
 - 去水印只使用平台返回的无水印源，不做像素擦除；拿不到干净源时明确失败。
