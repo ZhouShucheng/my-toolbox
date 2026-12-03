@@ -56,7 +56,11 @@ async function streamToFile(
   }
 }
 
-async function fetchMedia(source: string, signal: AbortSignal): Promise<Response> {
+async function fetchMedia(
+  source: string,
+  signal: AbortSignal,
+  allowedHost?: string
+): Promise<Response> {
   let current: URL
   try {
     current = new URL(source)
@@ -65,7 +69,7 @@ async function fetchMedia(source: string, signal: AbortSignal): Promise<Response
   }
 
   for (let hop = 0; hop < 4; hop += 1) {
-    if (!isKuaishouMediaHost(current.hostname)) {
+    if (!isKuaishouMediaHost(current.hostname) && current.hostname !== allowedHost) {
       throw new AppError('DOWNLOAD_FAILED', '媒体域名不在白名单')
     }
 
@@ -109,11 +113,12 @@ export async function downloadKuaishouVideo(
   dir: string,
   fileNameBase: string,
   onProgress: ProgressFn,
-  signal: AbortSignal
+  signal: AbortSignal,
+  allowedHost?: string
 ): Promise<DownloadOutcome> {
   let response: Response
   try {
-    response = await fetchMedia(source, signal)
+    response = await fetchMedia(source, signal, allowedHost)
   } catch (error) {
     if (signal.aborted) throw error
     if (error instanceof AppError) throw error

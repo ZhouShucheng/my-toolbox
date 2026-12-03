@@ -100,6 +100,7 @@ https://aweme.snssdk.com/aweme/v1/play/?video_id=<uri>&ratio=1080p&line=0
 - 要拿到它，需用户提供自己的 Cookie（含 UIFID），服务端带 `uifid` 请求头并计算 `x-secsdk-web-signature`。
 - 签名明文按官方 SDK 规则：`{uifid}_{秒级 timestamp}_{固定盐值}_{规范化 query + &uifid=... + &timestamp=...}`，取 32 位小写 MD5；query 值按 `encodeURIComponent` 但保留 `!*'()`。如平台新增 `a_bogus` 校验需按实测补齐。
 - 凭据缺失 / 失效 / 风控时保留静态图，`result.live.reason` 给出原因，不伪造视频。
+- 可选第三方兜底默认关闭；用户显式配置后才在本地失败时把原分享链接发给第三方，返回视频仍做域名白名单校验。
 
 ## 已知限制
 

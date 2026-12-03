@@ -46,14 +46,20 @@ async function tryKinds(
   return null
 }
 
-async function withLive(item: DouyinItem, id: string, signal: AbortSignal): Promise<ResolvedMedia> {
+async function withLive(
+  item: DouyinItem,
+  id: string,
+  input: string,
+  signal: AbortSignal
+): Promise<ResolvedMedia> {
   const resolved = toResolvedMedia(item, id)
-  const live = await getDouyinLive(item, id, signal)
+  const live = await getDouyinLive(item, id, input, signal)
   if (!live.detected) return resolved
 
   const info: LiveInfo = {
     detected: true,
     motionAvailable: live.videos.length > 0,
+    provider: live.videos.length > 0 ? (live.provider ?? 'local') : undefined,
     reason: live.reason
   }
   resolved.live = info
@@ -89,11 +95,11 @@ export async function resolveDouyin(input: string, signal: AbortSignal): Promise
 
   const ttwid = await getTtwid(signal)
   const item = await tryKinds(kinds, target.id, ttwid, signal)
-  if (item) return withLive(item, target.id, signal)
+  if (item) return withLive(item, target.id, input, signal)
 
   const refreshed = await refreshTtwid(signal)
   const retried = await tryKinds(kinds, target.id, refreshed, signal)
-  if (retried) return withLive(retried, target.id, signal)
+  if (retried) return withLive(retried, target.id, input, signal)
 
   throw new AppError('RESOLVE_FAILED', '作品不存在、已删除，或暂时无法解析', 422)
 }

@@ -1,7 +1,9 @@
 import { config } from '../src/config.ts'
 import { getCredential } from '../src/credentials.ts'
 import type { LiveUnavailableReason } from '../src/platform.ts'
+import { fetchThirdPartyMotion } from '../src/third-party.ts'
 import { pickVideo, type KuaishouPhotoNode } from './share.ts'
+import { isKuaishouMediaHost } from './url.ts'
 
 const GRAPHQL_URL = 'https://www.kuaishou.com/graphql'
 const QUERY = `query visionVideoDetail($photoId: String, $type: String, $page: String, $webPageArea: String) {
@@ -24,11 +26,13 @@ const QUERY = `query visionVideoDetail($photoId: String, $type: String, $page: S
 export interface LiveVideo {
   source: string
   label: string
+  allowedHost?: string
 }
 
 export interface LiveResult {
   detected: boolean
   videos: LiveVideo[]
+  provider?: 'local' | 'third-party'
   reason?: LiveUnavailableReason
 }
 
@@ -46,7 +50,7 @@ function captchaCode(response: GraphQLResponse): boolean {
   return response.result === 2001 || response.result === 400002 || response.result === 2
 }
 
-export async function getKuaishouLive(
+async function fetchLocalKuaishouLive(
   photo: KuaishouPhotoNode,
   id: string,
   signal: AbortSignal
@@ -106,12 +110,37 @@ export async function getKuaishouLive(
   }
 }
 
+export async function getKuaishouLive(
+  photo: KuaishouPhotoNode,
+  id: string,
+  input: string,
+  signal: AbortSignal
+): Promise<LiveResult> {
+  const local = await fetchLocalKuaishouLive(photo, id, signal)
+  if (!local.detected || local.videos.length > 0) return local
+
+  const motion = await fetchThirdPartyMotion(
+    input,
+    'kuaishou',
+    (host, providerHost) => isKuaishouMediaHost(host) || host === providerHost,
+    signal
+  )
+  if (!motion) return local
+
+  return {
+    detected: true,
+    videos: [{ source: motion.source, label: '实况动图（第三方）', allowedHost: motion.host }],
+    provider: 'third-party'
+  }
+}
+
 export function buildLiveMediaSource(video: LiveVideo, index: number, fileNameBase: string) {
   return {
     index,
     kind: 'video' as const,
     label: video.label,
     fileNameBase,
-    source: video.source
+    source: video.source,
+    allowedHost: video.allowedHost
   }
 }

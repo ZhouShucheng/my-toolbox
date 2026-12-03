@@ -6,6 +6,7 @@ export type LiveUnavailableReason =
 export interface LiveInfo {
   detected: boolean
   motionAvailable: boolean
+  provider?: 'local' | 'third-party'
   reason?: LiveUnavailableReason
 }
 
@@ -15,6 +16,7 @@ export interface MediaSource {
   label: string
   fileNameBase: string
   source: string
+  allowedHost?: string
 }
 
 export interface ResolvedMedia {

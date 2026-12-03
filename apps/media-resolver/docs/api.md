@@ -53,6 +53,37 @@ Cookie 写入 `data/state/credentials.json`（权限 600），也可用 `DOUYIN_
 
 删除某平台凭据，成功返回 `204`。
 
+## GET /api/third-party
+
+需要 Bearer Token。只返回第三方兜底配置状态，不返回 API 密钥明文。
+
+```json
+{
+  "thirdParty": {
+    "configured": true,
+    "enabled": false,
+    "ack": true,
+    "host": "api.example.com",
+    "updatedAt": 1796242781624,
+    "source": "file"
+  }
+}
+```
+
+## PUT /api/third-party
+
+保存第三方兜底配置，成功返回 `204`。`apiKey` / `baseUrl` 留空表示保持原值。
+
+```json
+{ "baseUrl": "https://api.example.com/parse", "apiKey": "secret", "enabled": true, "ack": true }
+```
+
+启用（`enabled=true`）时必须同时 `ack=true`，表示已知晓原始分享链接会发送给该第三方服务。地址只允许 HTTPS；本地调试允许 `http://127.0.0.1` / `localhost`。
+
+## DELETE /api/third-party
+
+删除第三方兜底配置，成功返回 `204`。
+
 ## POST /api/resolve
 
 请求：
@@ -136,9 +167,10 @@ Cookie 写入 `data/state/credentials.json`（权限 600），也可用 `DOUYIN_
 - `platform` 为 `douyin` 或 `kuaishou`；`kind` 为 `video` / `images` / `live`。实况作品拿到真实动轨时是 `live`，`media` 同时包含静态图项和视频项。
 - `live` 字段说明实况动图状态：
   ```json
-  { "detected": true, "motionAvailable": true }
+  { "detected": true, "motionAvailable": true, "provider": "local" }
   ```
   拿不到动轨时 `motionAvailable` 为 `false`，并带 `reason`：`NO_CREDENTIAL` / `CREDENTIAL_INVALID` / `CAPTCHA_REQUIRED` / `MOTION_NOT_FOUND`；此时 `kind` 保持 `images`，静态图不受影响。
+  `provider` 为 `local`（本地 Cookie）或 `third-party`（第三方兜底）；第三方返回的动图 label 为「实况动图（第三方）」。
 - `url` 只在 `ready` 后出现，是相对路径；前端拼上 Base URL 即可下载。
 - `label` 是实际使用的清晰度（如 `1080p` / `720p` / `540p`）；图文是图片尺寸（如 `1080×1920`），拿不到尺寸时是「图片 N」。实况视频项 label 为「实况动图 N」。
 

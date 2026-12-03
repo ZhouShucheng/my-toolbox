@@ -17,7 +17,14 @@ export const kuaishouAdapter: PlatformAdapter = {
   download(item, dir, onProgress, signal) {
     const timeout = AbortSignal.any([signal, AbortSignal.timeout(config.downloadTimeoutMs)])
     if (item.kind === 'video') {
-      return downloadKuaishouVideo(item.source, dir, item.fileNameBase, onProgress, timeout)
+      return downloadKuaishouVideo(
+        item.source,
+        dir,
+        item.fileNameBase,
+        onProgress,
+        timeout,
+        item.allowedHost
+      )
     }
     return downloadKuaishouImage(item.source, dir, item.fileNameBase, onProgress, timeout)
   }

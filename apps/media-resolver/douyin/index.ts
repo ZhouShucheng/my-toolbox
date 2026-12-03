@@ -17,7 +17,14 @@ export const douyinAdapter: PlatformAdapter = {
   download(item, dir, onProgress, signal) {
     const timeout = AbortSignal.any([signal, AbortSignal.timeout(config.downloadTimeoutMs)])
     if (item.kind === 'video') {
-      return downloadDouyinVideo(item.source, dir, item.fileNameBase, onProgress, timeout)
+      return downloadDouyinVideo(
+        item.source,
+        dir,
+        item.fileNameBase,
+        onProgress,
+        timeout,
+        item.allowedHost
+      )
     }
     return downloadDouyinImage(item.source, dir, item.fileNameBase, onProgress, timeout)
   }

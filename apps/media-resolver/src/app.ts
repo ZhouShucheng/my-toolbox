@@ -10,6 +10,7 @@ import {
   setCredential
 } from './credentials.ts'
 import { AppError, toPublicError } from './errors.ts'
+import { listThirdParty, removeThirdParty, setThirdParty } from './third-party.ts'
 import { sendFile } from './files.ts'
 import {
   cancelJob,
@@ -143,6 +144,46 @@ export function buildServer(options: ServerOptions): FastifyInstance {
       return reply.code(204).send()
     }
   )
+
+  app.get('/api/third-party', async () => ({ thirdParty: listThirdParty() }))
+
+  app.put<{
+    Body: { baseUrl: string; apiKey: string; enabled: boolean; ack: boolean }
+  }>(
+    '/api/third-party',
+    {
+      schema: {
+        body: {
+          type: 'object',
+          required: ['baseUrl', 'apiKey', 'enabled', 'ack'],
+          additionalProperties: false,
+          properties: {
+            baseUrl: { type: 'string', maxLength: 2048 },
+            apiKey: { type: 'string', maxLength: 4096 },
+            enabled: { type: 'boolean' },
+            ack: { type: 'boolean' }
+          }
+        }
+      }
+    },
+    async (request, reply) => {
+      try {
+        setThirdParty(request.body)
+      } catch (error) {
+        throw new AppError(
+          'BAD_REQUEST',
+          error instanceof Error ? error.message : '第三方配置不合法',
+          400
+        )
+      }
+      return reply.code(204).send()
+    }
+  )
+
+  app.delete('/api/third-party', async (_request, reply) => {
+    removeThirdParty()
+    return reply.code(204).send()
+  })
 
   app.post<{ Body: { text?: string } }>(
     '/api/resolve',

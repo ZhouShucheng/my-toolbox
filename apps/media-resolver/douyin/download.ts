@@ -63,12 +63,13 @@ export async function downloadDouyinVideo(
   dir: string,
   fileNameBase: string,
   onProgress: ProgressFn,
-  signal: AbortSignal
+  signal: AbortSignal,
+  allowedHost?: string
 ): Promise<DownloadOutcome> {
   if (/^https?:\/\//i.test(uri)) {
     try {
       const parsed = new URL(uri)
-      if (!isDouyinMediaHost(parsed.hostname)) {
+      if (!isDouyinMediaHost(parsed.hostname) && parsed.hostname !== allowedHost) {
         throw new AppError('DOWNLOAD_FAILED', '媒体域名不在白名单')
       }
       const response = await fetch(parsed, { headers: BASE_HEADERS, signal })

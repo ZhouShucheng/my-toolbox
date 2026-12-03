@@ -110,6 +110,7 @@ window.INIT_STATE = {"tusjoh.0sftu0{...":{"result":1,...},"...":{"result":1,"pho
 - 匿名调 `www.kuaishou.com/graphql`（`visionVideoDetail`）返回 `result=400002`；调 `rest/wd/photo/info` 返回 `2001 antispam need captcha`。
 - 所以真实动轨需要用户提供已通过验证的浏览器 Cookie，再调 `visionVideoDetail` 从 `photo.mainMvUrls` / `manifest` 取 MP4。
 - 凭据缺失 / 失效 / 需验证码时保留静态图，`result.live.reason` 给出原因，不自动过验证码。
+- 可选第三方兜底默认关闭；用户显式配置后才在本地失败时把原分享链接发给第三方，返回视频仍做域名白名单校验。
 
 ## 已知限制
 

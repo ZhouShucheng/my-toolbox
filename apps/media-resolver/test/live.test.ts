@@ -35,7 +35,8 @@ test('动图视频映射为 video 项', () => {
       kind: 'video',
       label: '实况动图 1',
       fileNameBase: 'base',
-      source: 'https://x.mp4'
+      source: 'https://x.mp4',
+      allowedHost: undefined
     }
   )
   assert.deepEqual(
@@ -45,9 +46,23 @@ test('动图视频映射为 video 项', () => {
       kind: 'video',
       label: '实况动图 1',
       fileNameBase: 'base2',
-      source: 'https://x.mp4'
+      source: 'https://x.mp4',
+      allowedHost: undefined
     }
   )
+})
+
+test('第三方动图保留允许的媒体 host', () => {
+  const item = buildLiveMediaSource(
+    {
+      source: 'https://cdn.example.com/a.mp4',
+      label: '实况动图（第三方）',
+      allowedHost: 'cdn.example.com'
+    },
+    0,
+    'base'
+  )
+  assert.equal(item.allowedHost, 'cdn.example.com')
 })
 
 test('未配置凭据时抖音实况返回 NO_CREDENTIAL', async () => {
@@ -57,6 +72,7 @@ test('未配置凭据时抖音实况返回 NO_CREDENTIAL', async () => {
     const result = await getDouyinLive(
       { images: [{ url_list: ['https://p26.douyinpic.com/a~tplv-dy-lqen-new:1:1:q80.webp'] }] },
       '7655163834785981115',
+      'https://v.douyin.com/P-rT9FXJp28/',
       AbortSignal.timeout(5000)
     )
     assert.equal(result.detected, true)

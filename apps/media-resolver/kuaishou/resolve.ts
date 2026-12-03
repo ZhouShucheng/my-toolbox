@@ -49,15 +49,17 @@ async function fetchPhoto(id: string, signal: AbortSignal): Promise<KuaishouPhot
 async function withLive(
   photo: KuaishouPhotoNode,
   id: string,
+  input: string,
   signal: AbortSignal
 ): Promise<ResolvedMedia> {
   const resolved = toResolvedMedia(photo, id)
-  const live = await getKuaishouLive(photo, id, signal)
+  const live = await getKuaishouLive(photo, id, input, signal)
   if (!live.detected) return resolved
 
   const info: LiveInfo = {
     detected: true,
     motionAvailable: live.videos.length > 0,
+    provider: live.videos.length > 0 ? (live.provider ?? 'local') : undefined,
     reason: live.reason
   }
   resolved.live = info
@@ -89,5 +91,5 @@ export async function resolveKuaishou(input: string, signal: AbortSignal): Promi
   const photo = await fetchPhoto(id, signal)
   if (!photo) throw new AppError('RESOLVE_FAILED', '作品不存在、已删除，或暂时无法解析', 422)
 
-  return withLive(photo, id, signal)
+  return withLive(photo, id, input, signal)
 }
