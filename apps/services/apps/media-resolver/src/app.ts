@@ -1,0 +1,255 @@
+import { timingSafeEqual } from 'node:crypto'
+import { join } from 'node:path'
+import Fastify from 'fastify'
+import type { FastifyError, FastifyInstance } from 'fastify'
+import { allowedOrigins, config } from './config.ts'
+import {
+  isCredentialPlatform,
+  listCredentials,
+  removeCredential,
+  setCredential
+} from './credentials.ts'
+import { AppError, toPublicError } from './errors.ts'
+import { listThirdParty, removeThirdParty, setThirdParty } from './third-party.ts'
+import { sendFile } from './files.ts'
+import {
+  cancelJob,
+  createJob,
+  enqueue,
+  getJob,
+  queueLength,
+  removeJob,
+  toPublicJob
+} from './jobs.ts'
+import { log } from './logger.ts'
+import type { PlatformAdapter } from './platform.ts'
+
+interface ServerOptions {
+  token: string
+  adapters: PlatformAdapter[]
+}
+
+function safeEqual(a: string, b: string) {
+  const left = Buffer.from(a)
+  const right = Buffer.from(b)
+  return left.length === right.length && timingSafeEqual(left, right)
+}
+
+function bearerOf(header: string | undefined) {
+  if (!header?.startsWith('Bearer ')) return ''
+  return header.slice(7).trim()
+}
+
+export function buildServer(options: ServerOptions): FastifyInstance {
+  const app = Fastify({ logger: false, bodyLimit: 32 * 1024 })
+  const startedAt = Date.now()
+
+  app.addHook('onRequest', async (request, reply) => {
+    const origin = request.headers.origin
+    if (origin && allowedOrigins.has(origin)) {
+      reply.header('access-control-allow-origin', origin)
+      reply.header('vary', 'origin')
+      reply.header('access-control-allow-headers', 'authorization, content-type')
+      reply.header('access-control-allow-methods', 'GET, POST, PUT, DELETE, OPTIONS')
+      reply.header(
+        'access-control-expose-headers',
+        'content-disposition, content-length, accept-ranges, content-range'
+      )
+    }
+    if (request.method === 'OPTIONS') return reply.code(204).send()
+  })
+
+  app.addHook('preHandler', async (request, reply) => {
+    if (request.method === 'OPTIONS') return
+    const pathname = (request.url ?? '').split('?')[0]
+    if (pathname === '/health') return
+    if (!pathname.startsWith('/api/')) return
+    if (/^\/api\/jobs\/[^/]+\/file$/.test(pathname)) return
+    if (safeEqual(bearerOf(request.headers.authorization), options.token)) return
+    return reply.code(401).send({ error: { code: 'UNAUTHORIZED', message: '缺少或错误的 Token' } })
+  })
+
+  app.setErrorHandler((error: FastifyError, _request, reply) => {
+    if (error.validation) {
+      return reply.code(400).send({ error: { code: 'BAD_REQUEST', message: '请求参数不合法' } })
+    }
+    const info = toPublicError(error)
+    if (info.code === 'INTERNAL') log.error(error)
+    return reply.code(info.status).send({ error: { code: info.code, message: info.message } })
+  })
+
+  app.get('/health', async () => ({
+    ok: true,
+    version: config.version,
+    platforms: options.adapters.map((adapter) => adapter.id),
+    uptimeSeconds: Math.round((Date.now() - startedAt) / 1000)
+  }))
+
+  app.get('/api/config', async () => ({
+    platforms: options.adapters.map((adapter) => adapter.id),
+    maxFileMb: Math.round(config.maxFileBytes / 1024 / 1024),
+    jobTtlMinutes: Math.round(config.jobTtlMs / 60_000),
+    version: config.version
+  }))
+
+  app.get('/api/credentials', async () => ({ credentials: listCredentials() }))
+
+  app.put<{ Body: { platform: string; cookie: string } }>(
+    '/api/credentials',
+    {
+      schema: {
+        body: {
+          type: 'object',
+          required: ['platform', 'cookie'],
+          additionalProperties: false,
+          properties: {
+            platform: { type: 'string', enum: ['douyin', 'kuaishou'] },
+            cookie: { type: 'string', minLength: 1, maxLength: 16_384 }
+          }
+        }
+      }
+    },
+    async (request, reply) => {
+      const { platform, cookie } = request.body
+      if (!isCredentialPlatform(platform)) {
+        throw new AppError('BAD_REQUEST', '不支持的平台', 400)
+      }
+      try {
+        setCredential(platform, cookie)
+      } catch {
+        throw new AppError('BAD_REQUEST', '凭据格式不合法', 400)
+      }
+      return reply.code(204).send()
+    }
+  )
+
+  app.delete<{ Params: { platform: string } }>(
+    '/api/credentials/:platform',
+    {
+      schema: {
+        params: {
+          type: 'object',
+          required: ['platform'],
+          additionalProperties: false,
+          properties: { platform: { type: 'string', enum: ['douyin', 'kuaishou'] } }
+        }
+      }
+    },
+    async (request, reply) => {
+      const { platform } = request.params
+      if (!isCredentialPlatform(platform)) {
+        throw new AppError('BAD_REQUEST', '不支持的平台', 400)
+      }
+      removeCredential(platform)
+      return reply.code(204).send()
+    }
+  )
+
+  app.get('/api/third-party', async () => ({ thirdParty: listThirdParty() }))
+
+  app.put<{
+    Body: { baseUrl: string; apiKey: string; enabled: boolean; ack: boolean }
+  }>(
+    '/api/third-party',
+    {
+      schema: {
+        body: {
+          type: 'object',
+          required: ['baseUrl', 'apiKey', 'enabled', 'ack'],
+          additionalProperties: false,
+          properties: {
+            baseUrl: { type: 'string', maxLength: 2048 },
+            apiKey: { type: 'string', maxLength: 4096 },
+            enabled: { type: 'boolean' },
+            ack: { type: 'boolean' }
+          }
+        }
+      }
+    },
+    async (request, reply) => {
+      try {
+        setThirdParty(request.body)
+      } catch (error) {
+        throw new AppError(
+          'BAD_REQUEST',
+          error instanceof Error ? error.message : '第三方配置不合法',
+          400
+        )
+      }
+      return reply.code(204).send()
+    }
+  )
+
+  app.delete('/api/third-party', async (_request, reply) => {
+    removeThirdParty()
+    return reply.code(204).send()
+  })
+
+  app.post<{ Body: { text?: string } }>(
+    '/api/resolve',
+    {
+      schema: {
+        body: {
+          type: 'object',
+          required: ['text'],
+          additionalProperties: false,
+          properties: { text: { type: 'string', minLength: 1, maxLength: 2000 } }
+        }
+      }
+    },
+    async (request, reply) => {
+      const text = request.body.text?.trim() ?? ''
+      if (!text) throw new AppError('BAD_REQUEST', '请粘贴分享文案或链接', 400)
+
+      const adapter = options.adapters.find((candidate) => candidate.match(text))
+      if (!adapter) {
+        throw new AppError('UNSUPPORTED_PLATFORM', '暂不支持该平台或链接格式', 400)
+      }
+      if (queueLength() >= config.maxQueue) {
+        throw new AppError('BUSY', '任务队列已满，请稍后再试', 429)
+      }
+
+      const job = createJob(text, adapter)
+      enqueue(job)
+      return reply.code(202).send({ job: toPublicJob(job) })
+    }
+  )
+
+  app.get<{ Params: { id: string } }>('/api/jobs/:id', async (request) => {
+    const job = getJob(request.params.id)
+    if (!job) throw new AppError('NOT_FOUND', '任务不存在或已过期', 404)
+    return { job: toPublicJob(job) }
+  })
+
+  app.delete<{ Params: { id: string } }>('/api/jobs/:id', async (request, reply) => {
+    const job = getJob(request.params.id)
+    if (!job) throw new AppError('NOT_FOUND', '任务不存在或已过期', 404)
+    cancelJob(job.id)
+    await removeJob(job.id)
+    return reply.code(204).send()
+  })
+
+  app.get<{ Params: { id: string }; Querystring: { index?: string; token?: string } }>(
+    '/api/jobs/:id/file',
+    async (request, reply) => {
+      const job = getJob(request.params.id)
+      if (!job) throw new AppError('NOT_FOUND', '任务不存在或已过期', 404)
+
+      const provided = request.query.token ?? bearerOf(request.headers.authorization)
+      if (!safeEqual(provided, job.fileToken) && !safeEqual(provided, options.token)) {
+        throw new AppError('UNAUTHORIZED', '下载链接无效或已过期', 401)
+      }
+      if (job.status !== 'ready') {
+        throw new AppError('NOT_READY', '文件尚未就绪', 409)
+      }
+
+      const index = Number(request.query.index ?? '0')
+      const media = job.media.find((entry) => entry.index === index)
+      if (!media || media.state !== 'ready') throw new AppError('NOT_FOUND', '文件不存在', 404)
+
+      return sendFile(reply, join(job.dir, media.fileName), media.fileName, request.headers.range)
+    }
+  )
+
+  return app
+}

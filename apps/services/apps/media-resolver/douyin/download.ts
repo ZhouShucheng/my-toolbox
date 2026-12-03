@@ -1,0 +1,139 @@
+import { createWriteStream } from 'node:fs'
+import { rm } from 'node:fs/promises'
+import { join } from 'node:path'
+import { finished } from 'node:stream/promises'
+import { config } from '../src/config.ts'
+import { AppError } from '../src/errors.ts'
+import type { ProgressFn } from '../src/platform.ts'
+import { isDouyinMediaHost } from './url.ts'
+
+const VIDEO_RATIOS = ['1080p', '720p', '540p'] as const
+
+export interface DownloadOutcome {
+  fileName: string
+  size: number
+  label?: string
+}
+
+const BASE_HEADERS = {
+  'user-agent': config.userAgent,
+  referer: 'https://www.douyin.com/',
+  accept: '*/*'
+}
+
+async function streamToFile(
+  response: Response,
+  filePath: string,
+  onProgress: ProgressFn,
+  signal: AbortSignal
+) {
+  if (!response.body) throw new AppError('DOWNLOAD_FAILED', '响应没有内容')
+  const total = Number(response.headers.get('content-length') ?? 0) || undefined
+  if (total && total > config.maxFileBytes) {
+    await response.body.cancel().catch(() => undefined)
+    throw new AppError('TOO_LARGE', '文件超过大小上限', 413)
+  }
+
+  const output = createWriteStream(filePath)
+  let loaded = 0
+  try {
+    for await (const chunk of response.body) {
+      if (signal.aborted) throw new DOMException('aborted', 'AbortError')
+      loaded += chunk.byteLength
+      if (loaded > config.maxFileBytes) {
+        throw new AppError('TOO_LARGE', '文件超过大小上限', 413)
+      }
+      if (!output.write(chunk)) {
+        await new Promise<void>((resolve) => output.once('drain', () => resolve()))
+      }
+      onProgress(loaded, total)
+    }
+    output.end()
+    await finished(output)
+    return loaded
+  } catch (error) {
+    output.destroy()
+    await rm(filePath, { force: true }).catch(() => undefined)
+    throw error
+  }
+}
+
+export async function downloadDouyinVideo(
+  uri: string,
+  dir: string,
+  fileNameBase: string,
+  onProgress: ProgressFn,
+  signal: AbortSignal,
+  allowedHost?: string
+): Promise<DownloadOutcome> {
+  if (/^https?:\/\//i.test(uri)) {
+    try {
+      const parsed = new URL(uri)
+      if (!isDouyinMediaHost(parsed.hostname) && parsed.hostname !== allowedHost) {
+        throw new AppError('DOWNLOAD_FAILED', '媒体域名不在白名单')
+      }
+      const response = await fetch(parsed, { headers: BASE_HEADERS, signal })
+      const type = response.headers.get('content-type') ?? ''
+      if (!response.ok || !type.startsWith('video/')) {
+        await response.body?.cancel().catch(() => undefined)
+        throw new AppError('DOWNLOAD_FAILED', '实况动图下载失败，链接可能已过期')
+      }
+      const fileName = `${fileNameBase}.mp4`
+      const size = await streamToFile(response, join(dir, fileName), onProgress, signal)
+      return { fileName, size, label: '实况动图' }
+    } catch (error) {
+      if (signal.aborted) throw error
+      if (error instanceof AppError) throw error
+      throw new AppError('DOWNLOAD_FAILED', '实况动图下载失败，链接可能已过期')
+    }
+  }
+
+  let lastMessage = '视频下载失败'
+
+  for (const ratio of VIDEO_RATIOS) {
+    const url = `https://aweme.snssdk.com/aweme/v1/play/?video_id=${encodeURIComponent(uri)}&ratio=${ratio}&line=0`
+    try {
+      const response = await fetch(url, { headers: BASE_HEADERS, signal })
+      const type = response.headers.get('content-type') ?? ''
+      if (!response.ok || !type.startsWith('video/')) {
+        await response.body?.cancel().catch(() => undefined)
+        lastMessage = `${ratio} 清晰度不可用`
+        continue
+      }
+      const fileName = `${fileNameBase}_${ratio}.mp4`
+      const size = await streamToFile(response, join(dir, fileName), onProgress, signal)
+      return { fileName, size, label: ratio }
+    } catch (error) {
+      if (signal.aborted) throw error
+      lastMessage = error instanceof Error ? error.message : lastMessage
+    }
+  }
+
+  throw new AppError('DOWNLOAD_FAILED', lastMessage)
+}
+
+export async function downloadDouyinImage(
+  url: string,
+  dir: string,
+  fileNameBase: string,
+  onProgress: ProgressFn,
+  signal: AbortSignal
+): Promise<DownloadOutcome> {
+  const response = await fetch(url, { headers: BASE_HEADERS, signal })
+  const type = response.headers.get('content-type') ?? ''
+  if (!response.ok || !type.startsWith('image/')) {
+    await response.body?.cancel().catch(() => undefined)
+    throw new AppError('DOWNLOAD_FAILED', '图片下载失败或链接已过期')
+  }
+
+  const extension = type.includes('png')
+    ? 'png'
+    : type.includes('webp')
+      ? 'webp'
+      : type.includes('gif')
+        ? 'gif'
+        : 'jpg'
+  const fileName = `${fileNameBase}.${extension}`
+  const size = await streamToFile(response, join(dir, fileName), onProgress, signal)
+  return { fileName, size }
+}

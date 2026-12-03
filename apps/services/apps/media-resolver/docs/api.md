@@ -1,0 +1,216 @@
+# media-resolver 接口
+
+Base URL：`http://127.0.0.1:8787`（只监听本机）。
+
+除 `GET /health` 外都需要：
+
+```http
+Authorization: Bearer <token>
+```
+
+Token 首次启动生成到 `data/token.txt`，权限 `600`。
+
+## GET /health
+
+无需 Token，用于前端判断服务是否启动。
+
+```json
+{ "ok": true, "version": "0.1.0", "platforms": ["douyin", "kuaishou"], "uptimeSeconds": 26 }
+```
+
+## GET /api/config
+
+```json
+{ "platforms": ["douyin", "kuaishou"], "maxFileMb": 512, "jobTtlMinutes": 60, "version": "0.1.0" }
+```
+
+## GET /api/credentials
+
+需要 Bearer Token。只返回配置状态，不返回 Cookie 明文。
+
+```json
+{
+  "credentials": [
+    { "platform": "douyin", "configured": true, "updatedAt": 1796242781624, "source": "file" },
+    { "platform": "kuaishou", "configured": false, "updatedAt": null, "source": null }
+  ]
+}
+```
+
+`source` 为 `file` 或 `env`。
+
+## PUT /api/credentials
+
+保存平台凭据，成功返回 `204`。`platform` 只能是 `douyin` 或 `kuaishou`。
+
+```json
+{ "platform": "douyin", "cookie": "ttwid=...; UIFID=..." }
+```
+
+Cookie 写入 `data/state/credentials.json`（权限 600），也可用 `DOUYIN_COOKIE` / `KUAISHOU_COOKIE` 环境变量覆盖。凭据只用于读取该用户可见的公开作品的实况动图。
+
+## DELETE /api/credentials/:platform
+
+删除某平台凭据，成功返回 `204`。
+
+## GET /api/third-party
+
+需要 Bearer Token。只返回第三方兜底配置状态，不返回 API 密钥明文。
+
+```json
+{
+  "thirdParty": {
+    "configured": true,
+    "enabled": false,
+    "ack": true,
+    "host": "api.example.com",
+    "updatedAt": 1796242781624,
+    "source": "file"
+  }
+}
+```
+
+## PUT /api/third-party
+
+保存第三方兜底配置，成功返回 `204`。`apiKey` / `baseUrl` 留空表示保持原值。
+
+```json
+{ "baseUrl": "https://api.example.com/parse", "apiKey": "secret", "enabled": true, "ack": true }
+```
+
+启用（`enabled=true`）时必须同时 `ack=true`，表示已知晓原始分享链接会发送给该第三方服务。地址只允许 HTTPS；本地调试允许 `http://127.0.0.1` / `localhost`。
+
+## DELETE /api/third-party
+
+删除第三方兜底配置，成功返回 `204`。
+
+## POST /api/resolve
+
+请求：
+
+```json
+{ "text": "3.14 复制打开抖音，看看【...】 https://v.douyin.com/xxxx/ 复制此链接" }
+```
+
+也可以直接传快手分享文案：
+
+```json
+{ "text": "陪伴是最长情的告白 https://v.kuaishou.com/xxxxx 复制此链接，打开【快手App】直接观看！" }
+```
+
+`text` 可以是完整分享文案、长链接、短链、分享页链接；服务端自己提取第一个受支持的平台 URL。抖音支持 `iesdouyin` 分享页，快手支持 `v.kuaishou.com`、`www.kuaishou.com/short-video/...`、`chenzhongtech.com/fw/photo/...` 等。
+
+响应 `202`：
+
+```json
+{
+  "job": {
+    "id": "job_a5c7655d22929d48",
+    "status": "queued",
+    "progress": 0,
+    "createdAt": 1796242781624,
+    "updatedAt": 1796242781624,
+    "error": null,
+    "result": null
+  }
+}
+```
+
+队列满返回 `429 BUSY`；平台不支持返回 `400 UNSUPPORTED_PLATFORM`。
+
+## GET /api/jobs/:id
+
+轮询用，建议 1 秒一次。`status`：
+
+| 状态          | 含义                   |
+| ------------- | ---------------------- |
+| `queued`      | 已创建，等待队列       |
+| `resolving`   | 正在展开短链、读分享页 |
+| `downloading` | 正在下载媒体           |
+| `ready`       | 完成，可以下载         |
+| `failed`      | 失败，看 `error`       |
+| `canceled`    | 已取消 / 已删除        |
+
+完成后的响应：
+
+```json
+{
+  "job": {
+    "id": "job_a5c7655d22929d48",
+    "status": "ready",
+    "progress": 100,
+    "error": null,
+    "result": {
+      "platform": "douyin",
+      "kind": "video",
+      "title": "爱情公寓｜第三季｜第257集",
+      "desc": "爱情公寓｜第三季｜第257集",
+      "author": "韭菜不能平静",
+      "cover": "https://p11-sign.douyinpic.com/...webp",
+      "durationMs": 176100,
+      "media": [
+        {
+          "index": 0,
+          "kind": "video",
+          "label": "1080p",
+          "fileName": "爱情公寓｜第三季｜第257集_1080p.mp4",
+          "size": 26801557,
+          "state": "ready",
+          "url": "/api/jobs/job_a5c7655d22929d48/file?index=0&token=MJ1A8quztPEgDAj-jL4qvQ"
+        }
+      ]
+    }
+  }
+}
+```
+
+- `platform` 为 `douyin` 或 `kuaishou`；`kind` 为 `video` / `images` / `live`。实况作品拿到真实动轨时是 `live`，`media` 同时包含静态图项和视频项。
+- `live` 字段说明实况动图状态：
+  ```json
+  { "detected": true, "motionAvailable": true, "provider": "local" }
+  ```
+  拿不到动轨时 `motionAvailable` 为 `false`，并带 `reason`：`NO_CREDENTIAL` / `CREDENTIAL_INVALID` / `CAPTCHA_REQUIRED` / `MOTION_NOT_FOUND`；此时 `kind` 保持 `images`，静态图不受影响。
+  `provider` 为 `local`（本地 Cookie）或 `third-party`（第三方兜底）；第三方返回的动图 label 为「实况动图（第三方）」。
+- `url` 只在 `ready` 后出现，是相对路径；前端拼上 Base URL 即可下载。
+- `label` 是实际使用的清晰度（如 `1080p` / `720p` / `540p`）；图文是图片尺寸（如 `1080×1920`），拿不到尺寸时是「图片 N」。实况视频项 label 为「实况动图 N」。
+
+## GET /api/jobs/:id/file
+
+参数：`index`（默认 0）、`token`（任务级下载 Token，见 `media[].url`），也接受主 Token 的 Bearer 头。
+
+- 支持 `Range: bytes=0-`，返回 `206` 与 `Content-Range`，可直接给 `<video>` 或断点续传。
+- `Content-Disposition` 同时给出 ASCII 兜底名和 `filename*=UTF-8''` 中文名。
+- 文件内容是从 CDN 下载后原样保存的字节，服务不做转码、不做二次有损压缩；平台源本身可能已经是压缩/转码版本。
+- 文件过期 / 任务删除后返回 `404`。
+
+## DELETE /api/jobs/:id
+
+取消任务并删除临时文件，返回 `204`。前端在「重新解析」或离开结果页时可以调用。
+
+## 错误码
+
+| code                   | HTTP | 含义                                        |
+| ---------------------- | ---- | ------------------------------------------- |
+| `BAD_REQUEST`          | 400  | 参数不合法（空文本、超长、Range 非法）      |
+| `UNSUPPORTED_PLATFORM` | 400  | 链接里没有抖音 / 快手地址，或暂不支持该平台 |
+| `INVALID_URL`          | 400  | 有平台域名但提取不到作品 ID                 |
+| `UNAUTHORIZED`         | 401  | Token 缺失或错误                            |
+| `NOT_FOUND`            | 404  | 任务 / 文件不存在或已过期                   |
+| `NOT_READY`            | 409  | 文件还没下载完                              |
+| `TOO_LARGE`            | 413  | 超过单文件上限                              |
+| `RESOLVE_FAILED`       | 422  | 作品不存在 / 已删除 / 平台暂时不可用        |
+| `NO_MEDIA`             | 422  | 解析成功但没有可下载媒体                    |
+| `BUSY`                 | 429  | 队列满                                      |
+| `SHORTLINK_FAILED`     | 502  | 短链没有跳转或跳到非平台域名                |
+| `DOWNLOAD_FAILED`      | 502  | 媒体下载失败（链接过期、CDN 拒绝）          |
+| `TTWID_FAILED`         | 502  | 获取匿名访问标识失败                        |
+| `TIMEOUT`              | 504  | 平台响应超时                                |
+| `CANCELED`             | —    | 任务被取消（轮询状态里出现）                |
+| `INTERNAL`             | 500  | 服务内部错误                                |
+
+## 客户端建议
+
+- 解析用 `POST /api/resolve` 拿到 `job.id`，之后 1 秒轮询 `GET /api/jobs/:id`。
+- 下载不要先转 Blob：直接把 `media[].url` 放进 `<a download>` 或 `<video>`，让浏览器流式保存，避免手机内存被大文件撑爆。
+- 页面关闭或切换链接时调用 `DELETE`，临时文件不会长期占用。
+- 服务未启动时先请求 `/health`，失败就显示「请先启动解析服务」和启动命令。

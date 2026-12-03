@@ -1,0 +1,288 @@
+import { randomBytes } from 'node:crypto'
+import { mkdir, readdir, rm } from 'node:fs/promises'
+import { join } from 'node:path'
+import { AppError } from './errors.ts'
+import { config, paths } from './config.ts'
+import { log } from './logger.ts'
+import type { LiveInfo, PlatformAdapter, ResolvedMedia } from './platform.ts'
+
+export type JobStatus = 'queued' | 'resolving' | 'downloading' | 'ready' | 'failed' | 'canceled'
+export type MediaState = 'pending' | 'downloading' | 'ready' | 'failed'
+
+export interface JobMedia {
+  index: number
+  kind: 'video' | 'image'
+  label: string
+  fileName: string
+  size: number
+  state: MediaState
+}
+
+export interface JobRecord {
+  id: string
+  input: string
+  adapter: PlatformAdapter
+  status: JobStatus
+  progress: number
+  createdAt: number
+  updatedAt: number
+  error: { code: string; message: string } | null
+  resolved: ResolvedMedia | null
+  media: JobMedia[]
+  fileToken: string
+  dir: string
+  controller: AbortController
+}
+
+export interface PublicJob {
+  id: string
+  status: JobStatus
+  progress: number
+  createdAt: number
+  updatedAt: number
+  error: { code: string; message: string } | null
+  result: null | {
+    platform: string
+    kind: 'video' | 'images' | 'live'
+    title: string
+    desc?: string
+    author?: string
+    cover?: string
+    durationMs?: number
+    live?: LiveInfo
+    media: Array<{
+      index: number
+      kind: 'video' | 'image'
+      label: string
+      fileName: string
+      size: number
+      state: MediaState
+      url: string | null
+    }>
+  }
+}
+
+const jobs = new Map<string, JobRecord>()
+const queue: string[] = []
+let running = false
+let sweeper: ReturnType<typeof setInterval> | null = null
+
+export function createJob(input: string, adapter: PlatformAdapter) {
+  const id = `job_${randomBytes(8).toString('hex')}`
+  const now = Date.now()
+  const job: JobRecord = {
+    id,
+    input,
+    adapter,
+    status: 'queued',
+    progress: 0,
+    createdAt: now,
+    updatedAt: now,
+    error: null,
+    resolved: null,
+    media: [],
+    fileToken: randomBytes(16).toString('base64url'),
+    dir: join(paths.tmp, id),
+    controller: new AbortController()
+  }
+  jobs.set(id, job)
+  void mkdir(job.dir, { recursive: true })
+  return job
+}
+
+export function getJob(id: string) {
+  return jobs.get(id) ?? null
+}
+
+export function queueLength() {
+  return queue.length
+}
+
+export function enqueue(job: JobRecord) {
+  queue.push(job.id)
+  void pump()
+}
+
+export function cancelJob(id: string) {
+  const job = jobs.get(id)
+  if (!job) return false
+  job.controller.abort()
+  if (job.status === 'queued') {
+    job.status = 'canceled'
+    job.updatedAt = Date.now()
+  }
+  return true
+}
+
+export async function removeJob(id: string) {
+  const job = jobs.get(id)
+  if (!job) return
+  cancelJob(id)
+  jobs.delete(id)
+  await rm(job.dir, { recursive: true, force: true }).catch(() => undefined)
+}
+
+export function shutdownJobs() {
+  for (const job of jobs.values()) job.controller.abort()
+  if (sweeper) clearInterval(sweeper)
+}
+
+export async function cleanupTmpOnStartup() {
+  const entries = await readdir(paths.tmp).catch(() => [] as string[])
+  for (const entry of entries) {
+    await rm(join(paths.tmp, entry), { recursive: true, force: true }).catch(() => undefined)
+  }
+  if (entries.length > 0) log.info(`已清理 ${entries.length} 个上次遗留的临时目录`)
+}
+
+export function startSweeper() {
+  if (sweeper) return
+  sweeper = setInterval(() => {
+    void sweep()
+  }, 60_000)
+  sweeper.unref()
+}
+
+async function sweep() {
+  const now = Date.now()
+  for (const job of jobs.values()) {
+    if (['queued', 'resolving', 'downloading'].includes(job.status)) continue
+    if (now - job.updatedAt > config.jobTtlMs) await removeJob(job.id)
+  }
+}
+
+async function pump() {
+  if (running) return
+  running = true
+  try {
+    while (queue.length > 0) {
+      const id = queue.shift()
+      if (!id) continue
+      const job = jobs.get(id)
+      if (!job || job.status === 'canceled') continue
+      await runJob(job)
+    }
+  } finally {
+    running = false
+  }
+}
+
+async function runJob(job: JobRecord) {
+  const signal = job.controller.signal
+  try {
+    job.status = 'resolving'
+    job.updatedAt = Date.now()
+
+    const resolved = await job.adapter.resolve(job.input, signal)
+    if (resolved.items.length === 0) throw new AppError('NO_MEDIA', '没有找到可下载的内容', 422)
+
+    job.resolved = resolved
+    job.media = resolved.items.map((item) => ({
+      index: item.index,
+      kind: item.kind,
+      label: item.label,
+      fileName: item.fileNameBase,
+      size: 0,
+      state: 'pending'
+    }))
+    job.status = 'downloading'
+    job.progress = 0
+    job.updatedAt = Date.now()
+
+    const totalItems = resolved.items.length
+    let finished = 0
+
+    for (const item of resolved.items) {
+      throwIfAborted(signal)
+      const media = job.media.find((entry) => entry.index === item.index)
+      if (!media) continue
+      media.state = 'downloading'
+
+      const result = await job.adapter.download(
+        item,
+        job.dir,
+        (loaded, total) => {
+          media.size = loaded
+          if (total && total > 0) {
+            const current = Math.min(0.99, loaded / total)
+            job.progress = Math.min(99, Math.round(((finished + current) / totalItems) * 100))
+          }
+          job.updatedAt = Date.now()
+        },
+        signal
+      )
+
+      media.state = 'ready'
+      media.fileName = result.fileName
+      media.size = result.size
+      if (result.label) media.label = result.label
+      finished += 1
+      job.progress = Math.round((finished / totalItems) * 100)
+      job.updatedAt = Date.now()
+    }
+
+    job.status = 'ready'
+    job.progress = 100
+    job.updatedAt = Date.now()
+    log.info(`任务 ${job.id} 完成：${job.resolved.title.slice(0, 40)}`)
+  } catch (error) {
+    if (signal.aborted) {
+      job.status = 'canceled'
+      job.error = { code: 'CANCELED', message: '任务已取消' }
+    } else {
+      const appError =
+        error instanceof AppError
+          ? error
+          : (error as Error)?.name === 'TimeoutError'
+            ? new AppError('TIMEOUT', '平台响应超时', 504)
+            : new AppError('INTERNAL', '解析失败，请稍后重试')
+      job.status = 'failed'
+      job.error = { code: appError.code, message: appError.message }
+      log.warn(`任务 ${job.id} 失败：${appError.code} ${appError.message}`)
+    }
+    job.updatedAt = Date.now()
+  }
+}
+
+function throwIfAborted(signal: AbortSignal) {
+  if (signal.aborted) throw new DOMException('aborted', 'AbortError')
+}
+
+export function toPublicJob(job: JobRecord): PublicJob {
+  return {
+    id: job.id,
+    status: job.status,
+    progress: job.progress,
+    createdAt: job.createdAt,
+    updatedAt: job.updatedAt,
+    error: job.error,
+    result: job.resolved
+      ? {
+          platform: job.resolved.platform,
+          kind: job.resolved.kind,
+          title: job.resolved.title,
+          desc: job.resolved.desc,
+          author: job.resolved.author,
+          cover: job.resolved.cover,
+          durationMs: job.resolved.durationMs,
+          live: job.resolved.live,
+          media: job.media.map((media) => ({
+            index: media.index,
+            kind: media.kind,
+            label: media.label,
+            fileName: media.fileName,
+            size: media.size,
+            state: media.state,
+            url:
+              job.status === 'ready' && media.state === 'ready'
+                ? `/api/jobs/${job.id}/file?index=${media.index}&token=${job.fileToken}`
+                : null
+          }))
+        }
+      : null
+  }
+}
+
+export function findMedia(job: JobRecord, index: number, fileName: string) {
+  return job.media.find((media) => media.index === index && media.fileName === fileName) ?? null
+}

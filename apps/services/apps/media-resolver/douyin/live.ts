@@ -1,0 +1,273 @@
+import { createHash } from 'node:crypto'
+import { getCredential } from '../src/credentials.ts'
+import type { LiveUnavailableReason } from '../src/platform.ts'
+import { fetchThirdPartyMotion } from '../src/third-party.ts'
+import type { DouyinItem } from './share.ts'
+import { isDouyinMediaHost } from './url.ts'
+
+const DETAIL_HOST = 'www.douyin.com'
+const SALT = 'A96D855A08C0A9707F8BEF0D9A527E4E'
+const UA_DESKTOP =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
+
+export interface LiveVideo {
+  source: string
+  label: string
+  allowedHost?: string
+}
+
+export interface LiveResult {
+  detected: boolean
+  videos: LiveVideo[]
+  provider?: 'local' | 'third-party'
+  reason?: LiveUnavailableReason
+}
+
+interface PlayAddr {
+  uri?: string
+  url_list?: string[]
+}
+
+interface WebImage {
+  uri?: string
+  url_list?: string[]
+  video?: { play_addr?: PlayAddr; video_play_addr?: PlayAddr; video_download_addr?: PlayAddr }
+  video_play_addr?: PlayAddr
+  video_download_addr?: PlayAddr
+}
+
+interface WebDetail {
+  status_code?: number
+  filter_detail?: string
+  aweme_detail?: {
+    aweme_id?: string | number
+    images?: WebImage[]
+    image_post_info?: { images?: WebImage[]; image_list?: WebImage[] }
+  }
+}
+
+function cookieEntries(cookie: string): Map<string, string> {
+  const entries = new Map<string, string>()
+  for (const part of cookie.split(';')) {
+    const index = part.indexOf('=')
+    if (index < 0) continue
+    const key = part.slice(0, index).trim().toLowerCase()
+    const value = part.slice(index + 1).trim()
+    if (key && value) entries.set(key, value)
+  }
+  return entries
+}
+
+function decodeQueryPart(value: string) {
+  try {
+    return decodeURIComponent(value.replace(/\+/g, ' '))
+  } catch {
+    return value
+  }
+}
+
+function encodeQueryValue(value: string) {
+  return encodeURIComponent(value)
+    .replace(/%21/g, '!')
+    .replace(/%2A/g, '*')
+    .replace(/%27/g, "'")
+    .replace(/%28/g, '(')
+    .replace(/%29/g, ')')
+}
+
+// 与官方 Web SDK 一致：规范化 query，补 uifid/timestamp 后按固定明文算 MD5。
+export function signWebDetailUrl(base: string, query: string, uifid: string, timestamp: number) {
+  const parts = query
+    .split('&')
+    .filter(Boolean)
+    .map((pair) => {
+      const index = pair.indexOf('=')
+      const key = decodeQueryPart(index < 0 ? pair : pair.slice(0, index))
+      const value = decodeQueryPart(index < 0 ? '' : pair.slice(index + 1))
+      return `${key}=${encodeQueryValue(value)}`
+    })
+
+  let canonical = parts.join('&')
+  if (!parts.some((part) => part.split('=', 1)[0] === 'uifid') && uifid) {
+    canonical = `${canonical}&uifid=${encodeQueryValue(uifid)}`
+  }
+
+  const signedQuery = `${canonical}&timestamp=${timestamp}`
+  const plain = `${uifid}_${timestamp}_${SALT}_${signedQuery}`
+  const signature = createHash('md5').update(plain).digest('hex').toLowerCase()
+  return `${base}?${signedQuery}&x-secsdk-web-signature=${signature}`
+}
+
+function liveSourceFromImage(image: WebImage): string | null {
+  const candidates: PlayAddr[] = [
+    image.video?.play_addr ?? {},
+    image.video?.video_play_addr ?? {},
+    image.video?.video_download_addr ?? {},
+    image.video_play_addr ?? {},
+    image.video_download_addr ?? {}
+  ]
+
+  for (const addr of candidates) {
+    const uri = addr.uri ?? addr.url_list?.[0]
+    if (!uri) continue
+    if (/^https?:\/\//i.test(uri)) {
+      try {
+        if (isDouyinMediaHost(new URL(uri).hostname)) return uri
+      } catch {
+        continue
+      }
+      continue
+    }
+    return `https://aweme.snssdk.com/aweme/v1/play/?video_id=${encodeURIComponent(uri)}&ratio=1080p&line=0`
+  }
+
+  return null
+}
+
+function extractWebImages(detail: WebDetail | undefined): WebImage[] {
+  if (!detail) return []
+  return (
+    detail.aweme_detail?.images ??
+    detail.aweme_detail?.image_post_info?.images ??
+    detail.aweme_detail?.image_post_info?.image_list ??
+    []
+  )
+}
+
+async function fetchWebDetail(id: string, cookie: string, uifid: string, signal: AbortSignal) {
+  const cookies = cookieEntries(cookie)
+  const msToken = cookies.get('mstoken')
+  const timestamp = Math.floor(Date.now() / 1000)
+  const params: Record<string, string> = {
+    aweme_id: id,
+    aid: '6383',
+    channel: 'channel_pc_web',
+    device_platform: 'webapp',
+    version_code: '170400',
+    update_version_code: '170400',
+    cookie_gen_time: String(timestamp)
+  }
+  if (msToken) params.msToken = msToken
+
+  const query = Object.entries(params)
+    .map(([key, value]) => `${key}=${encodeQueryValue(value)}`)
+    .join('&')
+  const url = signWebDetailUrl(
+    `https://${DETAIL_HOST}/aweme/v1/web/aweme/detail/`,
+    query,
+    uifid,
+    timestamp
+  )
+
+  const response = await fetch(url, {
+    headers: {
+      'user-agent': UA_DESKTOP,
+      accept: 'application/json, text/plain, */*',
+      cookie,
+      uifid,
+      referer: `https://www.douyin.com/note/${id}`
+    },
+    signal
+  })
+
+  const text = await response.text()
+  if (!response.ok) {
+    return { detail: undefined as WebDetail | undefined, reason: 'CREDENTIAL_INVALID' as const }
+  }
+
+  let payload: WebDetail
+  try {
+    payload = JSON.parse(text) as WebDetail
+  } catch {
+    return { detail: undefined, reason: 'MOTION_NOT_FOUND' as const }
+  }
+
+  if (payload.status_code !== 0) {
+    return { detail: payload, reason: 'CREDENTIAL_INVALID' as const }
+  }
+  if (/captcha|verify/i.test(payload.filter_detail ?? '')) {
+    return { detail: payload, reason: 'CAPTCHA_REQUIRED' as const }
+  }
+
+  return { detail: payload, reason: undefined }
+}
+
+async function fetchLocalDouyinLive(
+  item: DouyinItem,
+  id: string,
+  signal: AbortSignal
+): Promise<LiveResult> {
+  if (!item.images?.length) return { detected: false, videos: [] }
+
+  const detected = (item.images ?? []).some((image) =>
+    (image.url_list ?? []).some((url) => /tplv-dy-(?:lqen|live)/i.test(url))
+  )
+  const credential = getCredential('douyin')
+  if (!detected || !credential) {
+    return { detected, videos: [], reason: detected && !credential ? 'NO_CREDENTIAL' : undefined }
+  }
+
+  const cookies = cookieEntries(credential.cookie)
+  const uifid = cookies.get('uifid') ?? ''
+  if (!uifid) return { detected, videos: [], reason: 'CREDENTIAL_INVALID' }
+
+  let detail: WebDetail | undefined
+  let reason: LiveUnavailableReason | undefined
+  try {
+    const result = await fetchWebDetail(id, credential.cookie, uifid, signal)
+    detail = result.detail
+    reason = result.reason
+  } catch (error) {
+    if (signal.aborted) throw error
+    return { detected, videos: [], reason: 'CREDENTIAL_INVALID' }
+  }
+
+  if (!detail || reason) return { detected, videos: [], reason: reason ?? 'MOTION_NOT_FOUND' }
+
+  const seen = new Set<string>()
+  const videos: LiveVideo[] = []
+  for (const image of extractWebImages(detail)) {
+    const source = liveSourceFromImage(image)
+    if (!source || seen.has(source)) continue
+    seen.add(source)
+    videos.push({ source, label: `实况动图 ${videos.length + 1}` })
+  }
+
+  if (videos.length === 0) return { detected, videos: [], reason: 'MOTION_NOT_FOUND' }
+  return { detected, videos }
+}
+
+export async function getDouyinLive(
+  item: DouyinItem,
+  id: string,
+  input: string,
+  signal: AbortSignal
+): Promise<LiveResult> {
+  const local = await fetchLocalDouyinLive(item, id, signal)
+  if (!local.detected || local.videos.length > 0) return local
+
+  const motion = await fetchThirdPartyMotion(
+    input,
+    'douyin',
+    (host, providerHost) => isDouyinMediaHost(host) || host === providerHost,
+    signal
+  )
+  if (!motion) return local
+
+  return {
+    detected: true,
+    videos: [{ source: motion.source, label: '实况动图（第三方）', allowedHost: motion.host }],
+    provider: 'third-party'
+  }
+}
+
+export function buildLiveMediaSource(video: LiveVideo, index: number, fileNameBase: string) {
+  return {
+    index,
+    kind: 'video' as const,
+    label: video.label,
+    fileNameBase,
+    source: video.source,
+    allowedHost: video.allowedHost
+  }
+}

@@ -1,0 +1,51 @@
+import { randomBytes } from 'node:crypto'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+
+const appDir = resolve(import.meta.dirname, '..')
+
+export const config = {
+  host: process.env.HOST ?? '127.0.0.1',
+  port: Number(process.env.PORT ?? 8787),
+  dataDir: resolve(process.env.DATA_DIR ?? join(appDir, '../../data')),
+  maxFileBytes: Number(process.env.MAX_FILE_MB ?? 512) * 1024 * 1024,
+  jobTtlMs: Number(process.env.JOB_TTL_MINUTES ?? 60) * 60_000,
+  maxQueue: Number(process.env.MAX_QUEUE ?? 20),
+  resolveTimeoutMs: Number(process.env.RESOLVE_TIMEOUT_MS ?? 25_000),
+  downloadTimeoutMs: Number(process.env.DOWNLOAD_TIMEOUT_MS ?? 10 * 60_000),
+  version: '0.1.0',
+  userAgent:
+    'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36'
+}
+
+export const allowedOrigins = new Set(
+  (
+    process.env.ALLOWED_ORIGINS ??
+    'http://127.0.0.1:4173,http://localhost:4173,http://127.0.0.1:5173,http://localhost:5173'
+  )
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean)
+)
+
+export const paths = {
+  tmp: join(config.dataDir, 'tmp'),
+  state: join(config.dataDir, 'state'),
+  token: join(config.dataDir, 'token.txt')
+}
+
+export function ensureDirs() {
+  mkdirSync(paths.tmp, { recursive: true })
+  mkdirSync(paths.state, { recursive: true })
+}
+
+export function loadOrCreateToken() {
+  ensureDirs()
+  if (existsSync(paths.token)) {
+    const existing = readFileSync(paths.token, 'utf8').trim()
+    if (existing) return existing
+  }
+  const token = randomBytes(32).toString('base64url')
+  writeFileSync(paths.token, `${token}\n`, { mode: 0o600 })
+  return token
+}

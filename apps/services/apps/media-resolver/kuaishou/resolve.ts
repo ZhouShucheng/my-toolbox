@@ -1,0 +1,95 @@
+import { config } from '../src/config.ts'
+import { AppError } from '../src/errors.ts'
+import type { LiveInfo, ResolvedMedia } from '../src/platform.ts'
+import { buildLiveMediaSource, getKuaishouLive } from './live.ts'
+import { readPhoto, toResolvedMedia, type KuaishouPhotoNode } from './share.ts'
+import { expandShortLink, extractUrl, parsePhotoId } from './url.ts'
+
+const SHARE_HOSTS = ['v.m.chenzhongtech.com', 'm.gifshow.com']
+
+// 必须用 Accept: */*；带 text/html 时快手会返回 200 但 INIT_STATE 是空对象。
+const PAGE_HEADERS = {
+  'user-agent': config.userAgent,
+  accept: '*/*',
+  'accept-language': 'zh-CN,zh;q=0.9',
+  referer: 'https://www.kuaishou.com/'
+}
+
+async function fetchPhotoFromHost(
+  host: string,
+  id: string,
+  signal: AbortSignal
+): Promise<KuaishouPhotoNode | null> {
+  const response = await fetch(`https://${host}/fw/photo/${encodeURIComponent(id)}`, {
+    headers: PAGE_HEADERS,
+    signal
+  })
+
+  if (!response.ok) {
+    await response.body?.cancel().catch(() => undefined)
+    return null
+  }
+
+  return readPhoto(await response.text())
+}
+
+async function fetchPhoto(id: string, signal: AbortSignal): Promise<KuaishouPhotoNode | null> {
+  for (const host of SHARE_HOSTS) {
+    try {
+      const photo = await fetchPhotoFromHost(host, id, signal)
+      if (photo) return photo
+    } catch (error) {
+      if (signal.aborted) throw error
+    }
+  }
+
+  return null
+}
+
+async function withLive(
+  photo: KuaishouPhotoNode,
+  id: string,
+  input: string,
+  signal: AbortSignal
+): Promise<ResolvedMedia> {
+  const resolved = toResolvedMedia(photo, id)
+  const live = await getKuaishouLive(photo, id, input, signal)
+  if (!live.detected) return resolved
+
+  const info: LiveInfo = {
+    detected: true,
+    motionAvailable: live.videos.length > 0,
+    provider: live.videos.length > 0 ? (live.provider ?? 'local') : undefined,
+    reason: live.reason
+  }
+  resolved.live = info
+
+  if (live.videos.length > 0 && resolved.items.length > 0) {
+    live.videos.forEach((video, index) => {
+      resolved.items.push(
+        buildLiveMediaSource(video, resolved.items.length, `kuaishou_${id}_live${index + 1}`)
+      )
+    })
+    resolved.kind = 'live'
+  }
+
+  return resolved
+}
+
+export async function resolveKuaishou(input: string, signal: AbortSignal): Promise<ResolvedMedia> {
+  const extracted = extractUrl(input)
+  if (!extracted) throw new AppError('INVALID_URL', '没有找到快手链接', 400)
+
+  let target = new URL(extracted)
+  if (!parsePhotoId(target)) {
+    target = await expandShortLink(target, signal)
+  }
+
+  const id = parsePhotoId(target)
+  if (!id) throw new AppError('INVALID_URL', '链接里没有快手作品 ID', 400)
+
+  const photo = await fetchPhoto(id, signal)
+  if (!photo) throw new AppError('RESOLVE_FAILED', '作品不存在、已删除，或暂时无法解析', 422)
+
+  return withLive(photo, id, input, signal)
+}
