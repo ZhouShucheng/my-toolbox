@@ -10,6 +10,7 @@ import {
   extractUrl,
   isDouyinMediaHost,
   parseAwemeTarget,
+  safeBaseName,
   type AwemeKind
 } from './url.ts'
 
@@ -81,12 +82,11 @@ async function withLive(
   }
 
   const origin = await getDouyinOriginCover(id, item.video?.width, item.video?.height, signal)
-  resolved.coverCandidates = buildCoverCandidates(
-    resolved,
-    `douyin_${id}_cover`,
-    isDouyinMediaHost,
-    { origins: origin ? [origin.url] : [], thumb: resolved.cover }
-  )
+  const coverBase = `${safeBaseName(resolved.title, `douyin_${id}`)}_封面`
+  resolved.coverCandidates = buildCoverCandidates(resolved, coverBase, isDouyinMediaHost, {
+    origins: origin ? [origin.url] : [],
+    thumb: resolved.cover
+  })
 
   return resolved
 }

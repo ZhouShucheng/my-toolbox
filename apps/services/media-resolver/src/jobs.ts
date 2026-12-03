@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { mkdir, readdir, rm, stat } from 'node:fs/promises'
+import { mkdir, readdir, rename, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { AppError } from './errors.ts'
@@ -27,6 +27,8 @@ export interface JobCover {
   size: number
   state: 'ready' | 'failed'
   source: CoverSourceKind | null
+  width: number | null
+  height: number | null
 }
 
 export interface JobRecord {
@@ -76,6 +78,8 @@ export interface PublicJob {
       size: number
       state: 'ready' | 'failed'
       source: CoverSourceKind | null
+      width: number | null
+      height: number | null
       url: string | null
     }
   }
@@ -195,6 +199,36 @@ async function extractFrame(videoPath: string, outputPath: string, signal: Abort
   )
 }
 
+async function readMediaSize(filePath: string): Promise<{ width: number; height: number } | null> {
+  try {
+    const { stdout } = await execFileAsync(
+      'ffprobe',
+      [
+        '-v',
+        'error',
+        '-select_streams',
+        'v:0',
+        '-show_entries',
+        'stream=width,height',
+        '-of',
+        'csv=p=0',
+        filePath
+      ],
+      { timeout: 15_000 }
+    )
+    const [rawWidth, rawHeight] = String(stdout)
+      .trim()
+      .split(/[,\s]+/)
+    const width = Number(rawWidth)
+    const height = Number(rawHeight)
+    if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0)
+      return null
+    return { width, height }
+  } catch {
+    return null
+  }
+}
+
 async function runJob(job: JobRecord) {
   const signal = job.controller.signal
   try {
@@ -244,6 +278,20 @@ async function runJob(job: JobRecord) {
       media.fileName = result.fileName
       media.size = result.size
       if (result.label) media.label = result.label
+      if (media.kind === 'video') {
+        const size = await readMediaSize(join(job.dir, result.fileName))
+        if (size) {
+          media.label = `${size.width}×${size.height}`
+          const dot = result.fileName.lastIndexOf('.')
+          const base = dot > 0 ? result.fileName.slice(0, dot) : result.fileName
+          const extension = dot > 0 ? result.fileName.slice(dot) : ''
+          const renamed = `${base.replace(/_\d+p$/i, '')}_${size.width}×${size.height}${extension}`
+          if (renamed !== result.fileName) {
+            await rename(join(job.dir, result.fileName), join(job.dir, renamed))
+            media.fileName = renamed
+          }
+        }
+      }
       finished += 1
       job.progress = Math.min(99, Math.round((finished / totalItems) * 100))
       job.updatedAt = Date.now()
@@ -258,11 +306,14 @@ async function runJob(job: JobRecord) {
           if (!video) continue
           const fileName = `${candidate.fileNameBase}.jpg`
           await extractFrame(join(job.dir, video.fileName), join(job.dir, fileName), signal)
+          const size = await readMediaSize(join(job.dir, fileName))
           job.cover = {
             fileName,
             size: (await stat(join(job.dir, fileName))).size,
             state: 'ready',
-            source: 'frame'
+            source: 'frame',
+            width: size?.width ?? null,
+            height: size?.height ?? null
           }
           break
         }
@@ -280,11 +331,14 @@ async function runJob(job: JobRecord) {
           () => {},
           signal
         )
+        const measured = await readMediaSize(join(job.dir, cover.fileName))
         job.cover = {
           fileName: cover.fileName,
           size: cover.size,
           state: 'ready',
-          source: candidate.kind
+          source: candidate.kind,
+          width: measured?.width ?? null,
+          height: measured?.height ?? null
         }
         break
       } catch (error) {
@@ -292,7 +346,14 @@ async function runJob(job: JobRecord) {
       }
     }
     if (candidates.length > 0 && !job.cover) {
-      job.cover = { fileName: '', size: 0, state: 'failed', source: null }
+      job.cover = {
+        fileName: '',
+        size: 0,
+        state: 'failed',
+        source: null,
+        width: null,
+        height: null
+      }
     }
 
     job.status = 'ready'
@@ -358,6 +419,8 @@ export function toPublicJob(job: JobRecord): PublicJob {
                 size: job.cover.size,
                 state: job.cover.state,
                 source: job.cover.source,
+                width: job.cover.width,
+                height: job.cover.height,
                 url:
                   job.status === 'ready' && job.cover.state === 'ready'
                     ? `/api/jobs/${job.id}/cover?token=${job.fileToken}`

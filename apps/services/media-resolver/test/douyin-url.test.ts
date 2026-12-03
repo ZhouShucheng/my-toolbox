@@ -72,6 +72,7 @@ test('没有作品 ID 的链接返回 null', () => {
 test('文件名清理', () => {
   const name = safeBaseName('#杨超越 小小水手/带你去远航❤️', 'douyin_1')
   assert.equal(name.includes('/'), false)
+  assert.equal(name.includes('杨超越'), true)
   assert.equal(name.length > 0, true)
   assert.equal(safeBaseName('   ', 'douyin_1'), 'douyin_1')
 })

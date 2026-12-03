@@ -78,16 +78,24 @@ const imageMedia = computed(() => result.value?.media.filter((item) => item.kind
 const liveNotice = computed(() => liveHint(result.value?.live))
 const thirdPartyNotice = computed(() => thirdPartyHint(result.value?.live))
 const durationText = computed(() => formatDuration(result.value?.durationMs))
+const coverSourceLabel = computed(() => {
+  const cover = result.value?.coverDownload
+  if (cover?.state === 'failed') return '失败'
+  if (cover?.source === 'origin') return '原图'
+  if (cover?.source === 'frame') return '抽帧'
+  if (cover?.source === 'thumb') return '缩略图'
+  return '封面'
+})
 const coverRow = computed<MediaItem | null>(() => {
   const value = result.value
   const cover = value?.coverDownload
   if (!value || !cover) return null
   if (!(value.kind === 'video' || value.kind === 'live' || value.live?.detected)) return null
-  const source = cover.source === 'origin' ? '原图' : cover.source === 'frame' ? '抽帧' : ''
+  const resolution = cover.width && cover.height ? `${cover.width}×${cover.height}` : '尺寸未知'
   return {
     index: -1,
     kind: 'image',
-    label: source ? `封面（${source}）` : '封面',
+    label: resolution,
     fileName: cover.fileName,
     size: cover.size,
     state: cover.state === 'ready' ? 'ready' : 'failed',
@@ -737,7 +745,7 @@ onBeforeUnmount(() => {
             <span class="media-kind">
               {{
                 media.index === -1
-                  ? '封面'
+                  ? coverSourceLabel
                   : result.kind === 'live' && media.kind === 'video'
                     ? '实况'
                     : media.kind === 'video'

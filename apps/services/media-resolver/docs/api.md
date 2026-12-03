@@ -153,7 +153,7 @@ Cookie 写入 `data/state/credentials.json`（权限 600），也可用 `DOUYIN_
           "index": 0,
           "kind": "video",
           "label": "1080p",
-          "fileName": "爱情公寓｜第三季｜第257集_1080p.mp4",
+          "fileName": "爱情公寓｜第三季｜第257集_720×922.mp4",
           "size": 26801557,
           "state": "ready",
           "url": "/api/jobs/job_a5c7655d22929d48/file?index=0&token=MJ1A8quztPEgDAj-jL4qvQ"
@@ -178,20 +178,24 @@ Cookie 写入 `data/state/credentials.json`（权限 600），也可用 `DOUYIN_
   拿不到动轨时 `motionAvailable` 为 `false`，并带 `reason`：`NO_CREDENTIAL` / `CREDENTIAL_INVALID` / `CAPTCHA_REQUIRED` / `MOTION_NOT_FOUND`；此时 `kind` 保持 `images`，静态图不受影响。
   `provider` 为 `local`（本地 Cookie）或 `third-party`（第三方兜底）；第三方返回的动图 label 为「实况动图（第三方）」。
 - `url` 只在 `ready` 后出现，是相对路径；前端拼上 Base URL 即可下载。
-- `label` 是实际使用的清晰度（如 `1080p` / `720p` / `540p`）；图文是图片尺寸（如 `1080×1920`），拿不到尺寸时是「图片 N」。实况视频项 label 为「实况动图 N」。
+- `label` 是媒体实际分辨率（如 `720×922`），下载完成后用 `ffprobe` 读取；读不到时保留请求档位或回退为「图片 N」/「实况动图 N」。
 - `coverDownload` 只在视频或实况结果里出现，用于单独下载封面：
   ```json
   {
-    "fileName": "douyin_7123456789_cover.webp",
+    "fileName": "辣妹穿搭_封面.webp",
     "size": 48213,
     "state": "ready",
     "source": "origin",
+    "width": 1080,
+    "height": 1384,
     "url": "/api/jobs/job_xxx/cover?token=..."
   }
   ```
   - 纯图文（`kind: images` 且未识别到实况）为 `null`
   - `state` 为 `ready` / `failed`；封面下载失败不影响主媒体，任务仍为 `ready`，此时 `url` 为 `null`
   - `source` 是实际成功的来源：`origin`（平台原图）、`frame`（用 ffmpeg 从已下载视频抽帧）、`thumb`（平台缩略图）
+  - `width` / `height` 是封面实测分辨率；读取失败时为 `null`
+  - 文件名以作品标题开头：`辣妹穿搭_封面.webp`；标题为空时才回退到 `douyin_<id>_封面`
   - 候选顺序：
     - 抖音：`origin`（用户 Cookie + 详情接口，分辨率和长宽比要合适）→ `frame` → `thumb`
     - 快手：`origin`（分享页原图）→ `origin`（带 Cookie 的 GraphQL 新签名地址）→ `frame`

@@ -112,6 +112,7 @@ test('图片地址换到可用 CDN 节点', () => {
 test('文件名清理', () => {
   const name = safeBaseName('#杨超越 小小水手/带你去远航❤️', 'kuaishou_1')
   assert.equal(name.includes('/'), false)
+  assert.equal(name.includes('杨超越'), true)
   assert.equal(name.length > 0, true)
   assert.equal(safeBaseName('   ', 'kuaishou_1'), 'kuaishou_1')
 })

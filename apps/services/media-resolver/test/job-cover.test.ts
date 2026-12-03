@@ -162,6 +162,8 @@ test('URL 候选失败后用 ffmpeg 从视频抽帧', async () => {
     const { job } = await runJob(app)
     assert.equal(job.status, 'ready')
     assert.equal(job.result.coverDownload.source, 'frame')
+    assert.equal(job.result.coverDownload.width, 320)
+    assert.equal(job.result.coverDownload.height, 240)
     const file = await app.inject({ method: 'GET', url: job.result.coverDownload.url })
     assert.equal(file.statusCode, 200)
     assert.match(file.headers['content-type'] ?? '', /image\/jpeg/)

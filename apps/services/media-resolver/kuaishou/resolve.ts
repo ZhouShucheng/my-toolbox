@@ -4,7 +4,13 @@ import { AppError } from '../src/errors.ts'
 import type { LiveInfo, ResolvedMedia } from '../src/platform.ts'
 import { buildLiveMediaSource, getKuaishouLive, getKuaishouOriginCover } from './live.ts'
 import { readPhoto, toResolvedMedia, type KuaishouPhotoNode } from './share.ts'
-import { expandShortLink, extractUrl, isKuaishouMediaHost, parsePhotoId } from './url.ts'
+import {
+  expandShortLink,
+  extractUrl,
+  isKuaishouMediaHost,
+  parsePhotoId,
+  safeBaseName
+} from './url.ts'
 
 const SHARE_HOSTS = ['v.m.chenzhongtech.com', 'm.gifshow.com']
 
@@ -75,12 +81,10 @@ async function withLive(
   }
 
   const origin = await getKuaishouOriginCover(id, signal)
-  resolved.coverCandidates = buildCoverCandidates(
-    resolved,
-    `kuaishou_${id}_cover`,
-    isKuaishouMediaHost,
-    { origins: [resolved.cover, origin].filter((url): url is string => Boolean(url)) }
-  )
+  const coverBase = `${safeBaseName(resolved.title, `kuaishou_${id}`)}_封面`
+  resolved.coverCandidates = buildCoverCandidates(resolved, coverBase, isKuaishouMediaHost, {
+    origins: [resolved.cover, origin].filter((url): url is string => Boolean(url))
+  })
 
   return resolved
 }

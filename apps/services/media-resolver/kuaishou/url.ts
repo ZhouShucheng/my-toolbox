@@ -144,7 +144,7 @@ export async function expandShortLink(url: URL, signal: AbortSignal): Promise<UR
 export function safeBaseName(input: string, fallback: string) {
   const cleaned = (input ?? '')
     .replace(/[\\/:*?"<>|\r\n\t]+/g, ' ')
-    .replace(/#+\S*/g, ' ')
+    .replace(/#+/g, '')
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, 60)

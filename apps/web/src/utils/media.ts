@@ -26,6 +26,8 @@ export interface CoverDownload {
   size: number
   state: 'ready' | 'failed'
   source?: 'origin' | 'frame' | 'thumb' | null
+  width?: number | null
+  height?: number | null
   url: string | null
 }
 

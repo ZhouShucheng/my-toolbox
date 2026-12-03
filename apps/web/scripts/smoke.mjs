@@ -150,8 +150,8 @@ function mockMediaJob() {
               {
                 index: 0,
                 kind: 'video',
-                label: '1080p',
-                fileName: '冒烟测试视频_1080p.mp4',
+                label: '720×922',
+                fileName: '冒烟测试视频_720×922.mp4',
                 size: 1048576,
                 state: 'ready',
                 url: '/api/jobs/job_mock/file?index=0&token=file-token'
@@ -201,6 +201,8 @@ function mockMediaJob() {
                   size: 2048,
                   state: 'ready',
                   source: mediaMock.mode.startsWith('live') ? 'frame' : 'origin',
+                  width: mediaMock.mode.startsWith('live') ? 720 : 1080,
+                  height: mediaMock.mode.startsWith('live') ? 922 : 1384,
                   url: '/api/jobs/job_mock/cover?token=file-token'
                 }
         }
@@ -2281,11 +2283,8 @@ try {
   assert((await page.getByText('@测试作者').count()) === 1, '解析结果缺少作者')
   const firstRow = page.locator('.media-row').first()
   await firstRow.waitFor()
-  assert((await firstRow.locator('.media-kind').innerText()) === '封面', '封面不是第一个条目')
-  assert(
-    (await firstRow.locator('strong').innerText()) === '封面（原图）',
-    '封面条目应标注原图来源'
-  )
+  assert((await firstRow.locator('.media-kind').innerText()) === '原图', '封面条目应标注来源')
+  assert((await firstRow.locator('strong').innerText()) === '1080×1384', '封面条目应显示分辨率')
   const coverHref = await firstRow
     .getByRole('link', { name: '下载', exact: true })
     .getAttribute('href')
@@ -2337,8 +2336,12 @@ try {
     '实况应包含封面、静态图和动图下载'
   )
   assert(
-    (await page.locator('.media-row').first().locator('strong').innerText()) === '封面（抽帧）',
+    (await page.locator('.media-row').first().locator('.media-kind').innerText()) === '抽帧',
     '实况封面条目应标注抽帧来源'
+  )
+  assert(
+    (await page.locator('.media-row').first().locator('strong').innerText()) === '720×922',
+    '实况封面条目应显示分辨率'
   )
   await page.screenshot({ path: `${SHOT_DIR}/smoke-media-live.png` })
   console.log('✓ 实况解析：静态图 + 动图视频混合展示')
