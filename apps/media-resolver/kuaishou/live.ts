@@ -1,4 +1,3 @@
-import { config } from '../src/config.ts'
 import { getCredential } from '../src/credentials.ts'
 import type { LiveUnavailableReason } from '../src/platform.ts'
 import { fetchThirdPartyMotion } from '../src/third-party.ts'
@@ -6,6 +5,8 @@ import { pickVideo, type KuaishouPhotoNode } from './share.ts'
 import { isKuaishouMediaHost } from './url.ts'
 
 const GRAPHQL_URL = 'https://www.kuaishou.com/graphql'
+const UA_DESKTOP =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
 const QUERY = `query visionVideoDetail($photoId: String, $type: String, $page: String, $webPageArea: String) {
   visionVideoDetail(photoId: $photoId, type: $type, page: $page, webPageArea: $webPageArea) {
     status
@@ -13,12 +14,23 @@ const QUERY = `query visionVideoDetail($photoId: String, $type: String, $page: S
     author { id name headerUrl }
     photo {
       id
+      duration
       caption
       coverUrl
       photoUrl
-      mainMvUrls { url }
-      manifest { adaptationSet { representation { url backupUrl } } }
-      atlas { cdn cdnList list }
+      manifest {
+        adaptationSet {
+          representation {
+            url
+            backupUrl
+            height
+            width
+            qualityType
+            codecs
+            hidden
+          }
+        }
+      }
     }
   }
 }`
@@ -37,7 +49,13 @@ export interface LiveResult {
 }
 
 interface GraphQLResponse {
-  data?: { visionVideoDetail?: { photo?: KuaishouPhotoNode } }
+  data?: {
+    visionVideoDetail?: {
+      status?: number
+      type?: string | null
+      photo?: KuaishouPhotoNode | null
+    }
+  }
   result?: number
   errors?: unknown[]
 }
@@ -67,10 +85,11 @@ async function fetchLocalKuaishouLive(
       method: 'POST',
       headers: {
         'content-type': 'application/json',
-        'user-agent': config.userAgent,
+        'user-agent': UA_DESKTOP,
         accept: 'application/json',
         cookie: credential.cookie,
-        referer: `https://www.kuaishou.com/short-video/${id}`
+        referer: `https://www.kuaishou.com/short-video/${id}`,
+        origin: 'https://www.kuaishou.com'
       },
       body: JSON.stringify({
         operationName: 'visionVideoDetail',
@@ -81,12 +100,13 @@ async function fetchLocalKuaishouLive(
     })
   } catch (error) {
     if (signal.aborted) throw error
-    return { detected, videos: [], reason: 'CREDENTIAL_INVALID' }
+    return { detected, videos: [], reason: 'MOTION_NOT_FOUND' }
   }
 
   if (!response.ok) {
+    const authFailure = response.status === 401 || response.status === 403
     await response.body?.cancel().catch(() => undefined)
-    return { detected, videos: [], reason: 'CREDENTIAL_INVALID' }
+    return { detected, videos: [], reason: authFailure ? 'CREDENTIAL_INVALID' : 'MOTION_NOT_FOUND' }
   }
 
   let payload: GraphQLResponse

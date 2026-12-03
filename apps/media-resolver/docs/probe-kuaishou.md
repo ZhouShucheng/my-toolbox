@@ -108,7 +108,11 @@ window.INIT_STATE = {"tusjoh.0sftu0{...":{"result":1,...},"...":{"result":1,"pho
 
 - 分享页 `INIT_STATE` 里 `photoType=SINGLE_PICTURE`，`ext_params.single` 只有音乐，`sameFrame.allow=false`，没有任何视频地址；只能拿到静态原图。
 - 匿名调 `www.kuaishou.com/graphql`（`visionVideoDetail`）返回 `result=400002`；调 `rest/wd/photo/info` 返回 `2001 antispam need captcha`。
-- 所以真实动轨需要用户提供已通过验证的浏览器 Cookie，再调 `visionVideoDetail` 从 `photo.mainMvUrls` / `manifest` 取 MP4。
+- 配好 Cookie 后，普通视频（如 `3xq8t5ribufar4i`）GraphQL 返回 `status=1`，`photo.manifest` / `photo.photoUrl` 有视频地址，说明 Cookie 可用。
+- 这条实况作品用正确查询仍返回 `status=208005`、`photo=null`；分享页也是 `mainMvUrls=[]`、`sameFrame.allow=false`，说明快手没有通过公开接口下发它的动图视频轨。代码把它归为 `MOTION_NOT_FOUND`，不是 `CREDENTIAL_INVALID`。
+- 早期查询里写了不存在的 `mainMvUrls` / `atlas` 字段，服务端返回 HTTP 400 `GRAPHQL_VALIDATION_FAILED`；必须使用网页实际字段：
+  `photo { id duration caption coverUrl photoUrl manifest { adaptationSet { representation { url backupUrl height width qualityType codecs hidden } } } }`。
+- 所以真实动轨需要用户提供已通过验证的浏览器 Cookie；若平台仍不下发（如本条），保留静态图，交由可选第三方兜底。
 - 凭据缺失 / 失效 / 需验证码时保留静态图，`result.live.reason` 给出原因，不自动过验证码。
 - 可选第三方兜底默认关闭；用户显式配置后才在本地失败时把原分享链接发给第三方，返回视频仍做域名白名单校验。
 

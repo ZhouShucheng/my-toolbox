@@ -40,6 +40,7 @@ export interface KuaishouPhoto {
 export interface KuaishouPhotoNode extends KuaishouPhoto {
   coverUrls?: Array<{ url?: string }>
   webpCoverUrls?: Array<{ url?: string }>
+  photoUrl?: string
   mainMvUrls?: Array<{ url?: string }>
   manifest?: KuaishouManifest | null
   singlePicture?: boolean
@@ -194,7 +195,10 @@ export function pickVideo(photo: KuaishouPhotoNode): VideoChoice | null {
     }
   }
 
-  const fallback = firstAllowedMediaUrl((photo.mainMvUrls ?? []).map((item) => item.url))
+  const fallback = firstAllowedMediaUrl([
+    photo.photoUrl,
+    ...(photo.mainMvUrls ?? []).map((item) => item.url)
+  ])
   if (!fallback) return null
 
   return {

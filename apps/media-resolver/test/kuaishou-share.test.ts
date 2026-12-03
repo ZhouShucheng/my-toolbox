@@ -123,6 +123,25 @@ test('没有 manifest 时退回 mainMvUrls', () => {
   assert.equal(video?.label, '720×1280')
 })
 
+test('manifest 为空时用 photoUrl 兜底', () => {
+  const photo = readPhoto(
+    shareHtml({
+      photo: {
+        photoId: '3x0000000000000',
+        photoType: 'VIDEO',
+        caption: 'photoUrl 兜底',
+        width: 1080,
+        height: 1920,
+        photoUrl: 'https://v23-3.kwaicdn.com/upic/live.mp4'
+      }
+    })
+  )
+  assert.ok(photo)
+  const video = pickVideo(photo)
+  assert.equal(video?.url, 'https://v23-3.kwaicdn.com/upic/live.mp4')
+  assert.equal(video?.label, '1080×1920')
+})
+
 test('非白名单媒体地址被忽略', () => {
   const html = shareHtml({
     photo: {

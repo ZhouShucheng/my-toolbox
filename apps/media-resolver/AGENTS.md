@@ -33,7 +33,8 @@ test/                单元测试（固定样本，不访问真实平台）
 - 短链 `v.kuaishou.com/...` 302 展开，逐跳校验域名；长链 `/short-video/<id>`、`/fw/photo/<id>` 直接取 ID。
 - 视频从 `manifest.adaptationSet[].representation[]` 按分辨率选，同分辨率优先 `avc`；`mainMvUrls[0]` 兜底。
 - 图集用 `ext_params.atlas.list[]` 拼 `cdnList` 里的 host；单图用 `coverUrls[0]`。
-- 实况动图：分享页只有静态图；匿名 GraphQL / REST 都要求验证码。用户配置 `KUAISHOU_COOKIE` 后调 `visionVideoDetail` 取动轨，结果变成 `kind: live`。
+- 实况动图：分享页只有静态图；匿名 GraphQL / REST 都要求验证码。用户配置 `KUAISHOU_COOKIE` 后调 `visionVideoDetail`，从 `photo.photoUrl` / `manifest` 取动轨；部分作品（如 `SINGLE_PICTURE`）平台返回 `status=208005` 且无 photo，按 `MOTION_NOT_FOUND` 降级。
+- GraphQL 查询必须使用网页实际字段，不要写 `mainMvUrls` / `atlas`，否则服务端返回 400 并被误判为凭据失效。
 - 本机网络会重置部分 `*.a.yximgs.com` 节点；图片在 `p6 / p17 / p24 / p3` 之间重试，封面也换到可用节点。
 - 详情见 `docs/probe-kuaishou.md`。
 
