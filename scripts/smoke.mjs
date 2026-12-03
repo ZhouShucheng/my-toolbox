@@ -75,7 +75,14 @@ const BATCH_IMPORT_C_HTML = `<!DOCTYPE NETSCAPE-Bookmark-file-1>
 </DL><p>`
 
 const MEDIA_MOCK_TOKEN = 'smoke-token'
-const mediaMock = { deletes: 0, mode: 'video', readyAt: 0, offline: false, thirdParty: false }
+const mediaMock = {
+  deletes: 0,
+  mode: 'video',
+  readyAt: 0,
+  offline: false,
+  thirdParty: false,
+  credentials: { douyin: false, kuaishou: false }
+}
 let mediaMockServer = null
 let MEDIA_MOCK_URL = ''
 
@@ -196,7 +203,7 @@ async function startMediaMock() {
     const cors = {
       'access-control-allow-origin': '*',
       'access-control-allow-headers': 'authorization, content-type',
-      'access-control-allow-methods': 'GET, POST, DELETE, OPTIONS'
+      'access-control-allow-methods': 'GET, POST, PUT, DELETE, OPTIONS'
     }
     const sendJson = (status, body) => {
       response.writeHead(status, { 'content-type': 'application/json', ...cors })
@@ -224,17 +231,44 @@ async function startMediaMock() {
       return
     }
     if (url.pathname === '/api/credentials' && request.method === 'GET') {
-      sendJson(200, { credentials: [] })
+      sendJson(200, {
+        credentials: [
+          {
+            platform: 'douyin',
+            configured: mediaMock.credentials.douyin,
+            updatedAt: mediaMock.credentials.douyin ? Date.now() : null,
+            source: mediaMock.credentials.douyin ? 'file' : null
+          },
+          {
+            platform: 'kuaishou',
+            configured: mediaMock.credentials.kuaishou,
+            updatedAt: mediaMock.credentials.kuaishou ? Date.now() : null,
+            source: mediaMock.credentials.kuaishou ? 'file' : null
+          }
+        ]
+      })
       return
     }
     if (url.pathname === '/api/credentials' && request.method === 'PUT') {
-      request.resume()
-      await new Promise((resolve) => request.once('end', resolve))
+      const chunks = []
+      for await (const chunk of request) chunks.push(chunk)
+      try {
+        const body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')
+        if (body.platform === 'douyin' || body.platform === 'kuaishou') {
+          mediaMock.credentials[body.platform] = true
+        }
+      } catch {
+        // mock 忽略坏请求体
+      }
       response.writeHead(204, cors)
       response.end()
       return
     }
     if (url.pathname.startsWith('/api/credentials/') && request.method === 'DELETE') {
+      const platform = url.pathname.split('/').pop()
+      if (platform === 'douyin' || platform === 'kuaishou') {
+        mediaMock.credentials[platform] = false
+      }
       response.writeHead(204, cors)
       response.end()
       return
@@ -2220,6 +2254,14 @@ try {
   await page.getByRole('button', { name: '保存设置' }).click()
   await page.getByText('解析服务已连接 · v0.1.0-mock').waitFor()
   console.log('✓ 视频解析：设置服务地址与 Token 后连接成功')
+
+  await page.getByRole('button', { name: '设置' }).click()
+  await page.getByLabel('抖音 Cookie').fill('ttwid=smoke; UIFID=smoke-uifid')
+  await page.getByRole('button', { name: '保存设置' }).click()
+  await page.getByRole('button', { name: '设置' }).click()
+  await page.getByText('（已配置）').first().waitFor()
+  await page.getByRole('button', { name: '取消' }).click()
+  console.log('✓ 视频解析：保存平台 Cookie 成功并显示已配置')
 
   const shareInput = page.getByRole('textbox', { name: '分享文案' })
   await shareInput.fill('3.14 复制打开抖音，看看【冒烟】 https://v.douyin.com/mock/ 复制此链接')
