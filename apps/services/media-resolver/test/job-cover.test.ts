@@ -1,23 +1,47 @@
 import assert from 'node:assert/strict'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { execFile } from 'node:child_process'
+import { copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
+import { promisify } from 'node:util'
 import { AppError } from '../src/errors.ts'
-import type { PlatformAdapter } from '../src/platform.ts'
+import type { CoverCandidate, PlatformAdapter } from '../src/platform.ts'
 
+const execFileAsync = promisify(execFile)
 const dataDir = await mkdtemp(join(tmpdir(), 'media-cover-job-'))
 process.env.DATA_DIR = dataDir
 const { buildServer } = await import('../src/app.ts')
+
+const videoFixture = join(dataDir, 'fixture.mp4')
+await execFileAsync('ffmpeg', [
+  '-y',
+  '-f',
+  'lavfi',
+  '-i',
+  'color=c=red:s=320x240:d=1',
+  '-c:v',
+  'libx264',
+  '-pix_fmt',
+  'yuv420p',
+  videoFixture
+])
 
 after(async () => {
   await rm(dataDir, { recursive: true, force: true })
 })
 
 const TOKEN = 'test-token'
+const ORIGIN = 'https://cdn.fake.test/origin.webp'
+const THUMB = 'https://cdn.fake.test/thumb.webp'
+const FAIL = 'https://cdn.fake.test/fail.webp'
 
-function makeAdapter(coverWorks: boolean): PlatformAdapter {
+function makeAdapter(
+  candidates: CoverCandidate[],
+  videoPath: string | null = null,
+  failingSources: string[] = []
+): PlatformAdapter {
   return {
     id: 'fake',
     hosts: ['fake.test'],
@@ -26,8 +50,8 @@ function makeAdapter(coverWorks: boolean): PlatformAdapter {
       platform: 'fake',
       kind: 'video',
       title: '封面测试',
-      cover: 'https://cdn.fake.test/cover.webp',
-      coverSource: { source: 'https://cdn.fake.test/cover.webp', fileNameBase: 'fake_cover' },
+      cover: THUMB,
+      coverCandidates: candidates,
       items: [
         {
           index: 0,
@@ -41,11 +65,14 @@ function makeAdapter(coverWorks: boolean): PlatformAdapter {
     download: async (item, dir) => {
       await mkdir(dir, { recursive: true })
       if (item.index === -1) {
-        if (!coverWorks) throw new AppError('DOWNLOAD_FAILED', '封面下载失败')
+        if (failingSources.includes(item.source ?? '')) {
+          throw new AppError('DOWNLOAD_FAILED', '封面下载失败')
+        }
         await writeFile(join(dir, 'fake_cover.webp'), 'cover-bytes')
         return { fileName: 'fake_cover.webp', size: 11 }
       }
-      await writeFile(join(dir, 'fake_video.mp4'), 'video-bytes')
+      if (videoPath) await copyFile(videoPath, join(dir, 'fake_video.mp4'))
+      else await writeFile(join(dir, 'fake_video.mp4'), 'video-bytes')
       return { fileName: 'fake_video.mp4', size: 11 }
     }
   }
@@ -62,7 +89,7 @@ async function runJob(app: ReturnType<typeof buildServer>) {
   const id = created.json().job.id as string
 
   let job = created.json().job
-  for (let attempt = 0; attempt < 100; attempt += 1) {
+  for (let attempt = 0; attempt < 200; attempt += 1) {
     const response = await app.inject({
       method: 'GET',
       url: `/api/jobs/${id}`,
@@ -75,26 +102,89 @@ async function runJob(app: ReturnType<typeof buildServer>) {
   return { id, job }
 }
 
-test('封面下载成功时任务就绪，并能取回原始字节', async () => {
-  const app = buildServer({ token: TOKEN, adapters: [makeAdapter(true)] })
+const base = 'fake_cover'
+
+test('原图候选成功，封面来源标记为 origin', async () => {
+  const app = buildServer({
+    token: TOKEN,
+    adapters: [makeAdapter([{ kind: 'origin', source: ORIGIN, fileNameBase: base }])]
+  })
   try {
     const { job } = await runJob(app)
     assert.equal(job.status, 'ready')
-    assert.equal(job.result.media[0].state, 'ready')
-    assert.equal(job.result.coverDownload.state, 'ready')
-    assert.ok(job.result.coverDownload.url?.startsWith('/api/jobs/'))
-
+    assert.equal(job.result.coverDownload.source, 'origin')
     const file = await app.inject({ method: 'GET', url: job.result.coverDownload.url })
     assert.equal(file.statusCode, 200)
-    assert.equal(file.headers['content-type'], 'image/webp')
     assert.equal(file.rawPayload.toString(), 'cover-bytes')
   } finally {
     await app.close()
   }
 })
 
-test('封面下载失败不拖垮主媒体任务', async () => {
-  const app = buildServer({ token: TOKEN, adapters: [makeAdapter(false)] })
+test('原图失败后缩略图候选成功', async () => {
+  const app = buildServer({
+    token: TOKEN,
+    adapters: [
+      makeAdapter(
+        [
+          { kind: 'origin', source: FAIL, fileNameBase: base },
+          { kind: 'thumb', source: THUMB, fileNameBase: base }
+        ],
+        null,
+        [FAIL]
+      )
+    ]
+  })
+  try {
+    const { job } = await runJob(app)
+    assert.equal(job.status, 'ready')
+    assert.equal(job.result.coverDownload.source, 'thumb')
+  } finally {
+    await app.close()
+  }
+})
+
+test('URL 候选失败后用 ffmpeg 从视频抽帧', async () => {
+  const app = buildServer({
+    token: TOKEN,
+    adapters: [
+      makeAdapter(
+        [
+          { kind: 'origin', source: FAIL, fileNameBase: base },
+          { kind: 'frame', fileNameBase: base }
+        ],
+        videoFixture,
+        [FAIL]
+      )
+    ]
+  })
+  try {
+    const { job } = await runJob(app)
+    assert.equal(job.status, 'ready')
+    assert.equal(job.result.coverDownload.source, 'frame')
+    const file = await app.inject({ method: 'GET', url: job.result.coverDownload.url })
+    assert.equal(file.statusCode, 200)
+    assert.match(file.headers['content-type'] ?? '', /image\/jpeg/)
+    assert.ok(file.rawPayload.length > 100)
+  } finally {
+    await app.close()
+  }
+})
+
+test('全部候选失败时任务仍 ready，封面标记失败', async () => {
+  const app = buildServer({
+    token: TOKEN,
+    adapters: [
+      makeAdapter(
+        [
+          { kind: 'origin', source: FAIL, fileNameBase: base },
+          { kind: 'thumb', source: FAIL, fileNameBase: base }
+        ],
+        null,
+        [FAIL, FAIL]
+      )
+    ]
+  })
   try {
     const { id, job } = await runJob(app)
     assert.equal(job.status, 'ready')

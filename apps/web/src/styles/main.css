@@ -2426,17 +2426,6 @@ textarea.code-area {
   font-size: 12.5px;
 }
 
-.media-cover-link {
-  margin-top: 4px;
-  width: fit-content;
-}
-
-.media-cover-failed {
-  margin: 4px 0 0;
-  color: var(--muted);
-  font-size: 12.5px;
-}
-
 .media-gallery {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));

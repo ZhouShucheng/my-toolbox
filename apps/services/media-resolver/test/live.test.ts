@@ -1,10 +1,20 @@
 import assert from 'node:assert/strict'
-import { test } from 'node:test'
-import { buildLiveMediaSource, getDouyinLive, signWebDetailUrl } from '../douyin/live.ts'
-import { isLivePhotoItem } from '../douyin/share.ts'
-import { getCredential } from '../src/credentials.ts'
-import { buildLiveMediaSource as buildKuaishouLiveMediaSource } from '../kuaishou/live.ts'
-import { isKuaishouLivePhoto } from '../kuaishou/live.ts'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { after, test } from 'node:test'
+
+const dataDir = await mkdtemp(join(tmpdir(), 'media-live-'))
+process.env.DATA_DIR = dataDir
+after(async () => {
+  await rm(dataDir, { recursive: true, force: true })
+})
+
+const { buildLiveMediaSource, getDouyinLive, signWebDetailUrl } = await import('../douyin/live.ts')
+const { isLivePhotoItem } = await import('../douyin/share.ts')
+const { getCredential } = await import('../src/credentials.ts')
+const { buildLiveMediaSource: buildKuaishouLiveMediaSource, isKuaishouLivePhoto } =
+  await import('../kuaishou/live.ts')
 
 test('识别抖音实况图文', () => {
   const live = {

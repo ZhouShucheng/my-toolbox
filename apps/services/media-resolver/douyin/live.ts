@@ -36,6 +36,13 @@ interface WebImage {
   video_download_addr?: PlayAddr
 }
 
+interface WebCover {
+  width?: number
+  height?: number
+  uri?: string
+  url_list?: string[]
+}
+
 interface WebDetail {
   status_code?: number
   filter_detail?: string
@@ -43,6 +50,12 @@ interface WebDetail {
     aweme_id?: string | number
     images?: WebImage[]
     image_post_info?: { images?: WebImage[]; image_list?: WebImage[] }
+    video?: {
+      origin_cover?: WebCover
+      cover_original_scale?: WebCover
+      cover?: WebCover
+      dynamic_cover?: WebCover
+    }
   }
 }
 
@@ -134,7 +147,12 @@ function extractWebImages(detail: WebDetail | undefined): WebImage[] {
   )
 }
 
-async function fetchWebDetail(id: string, cookie: string, uifid: string, signal: AbortSignal) {
+export async function fetchWebDetail(
+  id: string,
+  cookie: string,
+  uifid: string,
+  signal: AbortSignal
+) {
   const cookies = cookieEntries(cookie)
   const msToken = cookies.get('mstoken')
   const timestamp = Math.floor(Date.now() / 1000)
@@ -190,6 +208,64 @@ async function fetchWebDetail(id: string, cookie: string, uifid: string, signal:
   }
 
   return { detail: payload, reason: undefined }
+}
+
+export interface OriginCover {
+  url: string
+  width: number
+  height: number
+}
+
+/**
+ * 从 Web 详情接口找平台原始封面：优先分辨率高、长宽比与视频一致的字段。
+ * 详情接口常见 origin_cover 只有 360 宽、cover 是方形裁切，这类都不适合当封面，直接跳过。
+ */
+export async function getDouyinOriginCover(
+  id: string,
+  videoWidth: number | undefined,
+  videoHeight: number | undefined,
+  signal: AbortSignal
+): Promise<OriginCover | null> {
+  const credential = getCredential('douyin')
+  if (!credential) return null
+  const uifid = cookieEntries(credential.cookie).get('uifid') ?? ''
+  if (!uifid) return null
+
+  let detail: WebDetail | undefined
+  try {
+    const result = await fetchWebDetail(id, credential.cookie, uifid, signal)
+    if (result.reason) return null
+    detail = result.detail
+  } catch (error) {
+    if (signal.aborted) throw error
+    return null
+  }
+
+  const video = detail?.aweme_detail?.video
+  if (!video) return null
+
+  const ratio = videoWidth && videoHeight ? videoWidth / videoHeight : 0
+  const covers = [video.origin_cover, video.cover_original_scale, video.cover, video.dynamic_cover]
+  let best: OriginCover | null = null
+
+  for (const cover of covers) {
+    const width = cover?.width ?? 0
+    const height = cover?.height ?? 0
+    if (Math.max(width, height) < 720 || Math.min(width, height) < 360) continue
+    if (ratio && Math.abs(width / height - ratio) > 0.08) continue
+
+    const url = (cover?.url_list ?? []).find((candidate) => {
+      try {
+        return isDouyinMediaHost(new URL(candidate).hostname)
+      } catch {
+        return false
+      }
+    })
+    if (!url) continue
+    if (!best || width * height > best.width * best.height) best = { url, width, height }
+  }
+
+  return best
 }
 
 async function fetchLocalDouyinLive(

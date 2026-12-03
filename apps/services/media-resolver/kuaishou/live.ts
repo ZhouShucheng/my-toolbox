@@ -68,6 +68,62 @@ function captchaCode(response: GraphQLResponse): boolean {
   return response.result === 2001 || response.result === 400002 || response.result === 2
 }
 
+/**
+ * 用用户 Cookie 换一个带新签名的 GraphQL 封面地址，作为分享页封面的备用候选。
+ */
+export async function getKuaishouOriginCover(
+  id: string,
+  signal: AbortSignal
+): Promise<string | null> {
+  const credential = getCredential('kuaishou')
+  if (!credential) return null
+
+  let response: Response
+  try {
+    response = await fetch(GRAPHQL_URL, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'user-agent': UA_DESKTOP,
+        accept: 'application/json',
+        cookie: credential.cookie,
+        referer: `https://www.kuaishou.com/short-video/${id}`,
+        origin: 'https://www.kuaishou.com'
+      },
+      body: JSON.stringify({
+        operationName: 'visionVideoDetail',
+        variables: { photoId: id, type: '', page: 'detail', webPageArea: '' },
+        query: QUERY
+      }),
+      signal
+    })
+  } catch (error) {
+    if (signal.aborted) throw error
+    return null
+  }
+
+  if (!response.ok) {
+    await response.body?.cancel().catch(() => undefined)
+    return null
+  }
+
+  let payload: GraphQLResponse
+  try {
+    payload = (await response.json()) as GraphQLResponse
+  } catch {
+    return null
+  }
+  if (captchaCode(payload)) return null
+
+  const cover = payload.data?.visionVideoDetail?.photo?.coverUrl
+  if (!cover) return null
+  try {
+    return isKuaishouMediaHost(new URL(cover).hostname) ? cover : null
+  } catch {
+    return null
+  }
+}
+
 async function fetchLocalKuaishouLive(
   photo: KuaishouPhotoNode,
   id: string,

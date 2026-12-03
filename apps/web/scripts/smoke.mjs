@@ -200,6 +200,7 @@ function mockMediaJob() {
                   fileName: '冒烟封面.webp',
                   size: 2048,
                   state: 'ready',
+                  source: mediaMock.mode.startsWith('live') ? 'frame' : 'origin',
                   url: '/api/jobs/job_mock/cover?token=file-token'
                 }
         }
@@ -2278,14 +2279,21 @@ try {
   await page.getByRole('progressbar', { name: '解析进度' }).waitFor()
   await page.getByRole('heading', { level: 2, name: '冒烟测试视频' }).waitFor()
   assert((await page.getByText('@测试作者').count()) === 1, '解析结果缺少作者')
-  const coverDownload = page.getByRole('link', { name: '下载封面' })
-  await coverDownload.waitFor()
-  const coverHref = await coverDownload.getAttribute('href')
+  const firstRow = page.locator('.media-row').first()
+  await firstRow.waitFor()
+  assert((await firstRow.locator('.media-kind').innerText()) === '封面', '封面不是第一个条目')
+  assert(
+    (await firstRow.locator('strong').innerText()) === '封面（原图）',
+    '封面条目应标注原图来源'
+  )
+  const coverHref = await firstRow
+    .getByRole('link', { name: '下载', exact: true })
+    .getAttribute('href')
   assert(
     Boolean(coverHref?.startsWith(`${MEDIA_MOCK_URL}/api/jobs/job_mock/cover?`)),
     `封面下载链接异常：${coverHref}`
   )
-  const mediaDownload = page.getByRole('link', { name: '下载', exact: true }).first()
+  const mediaDownload = page.getByRole('link', { name: '下载', exact: true }).nth(1)
   const mediaHref = await mediaDownload.getAttribute('href')
   assert(
     Boolean(mediaHref?.startsWith(`${MEDIA_MOCK_URL}/api/jobs/job_mock/file?`)),
@@ -2309,7 +2317,10 @@ try {
     (await page.getByRole('link', { name: '下载', exact: true }).count()) === 2,
     '图文下载按钮数量异常'
   )
-  assert((await page.getByRole('link', { name: '下载封面' }).count()) === 0, '图文不应提供封面下载')
+  assert(
+    (await page.locator('.media-row').first().locator('.media-kind').innerText()) === '图片',
+    '图文不应提供封面条目'
+  )
   await page.screenshot({ path: `${SHOT_DIR}/smoke-media-images.png` })
   console.log('✓ 图文解析：缩略图与逐张下载')
 
@@ -2322,10 +2333,13 @@ try {
   assert((await page.locator('.media-thumb').count()) === 1, '实况只应显示静态图缩略图')
   await page.getByText('实况动图 1').waitFor()
   assert(
-    (await page.getByRole('link', { name: '下载', exact: true }).count()) === 2,
-    '实况应包含图片和动图下载'
+    (await page.getByRole('link', { name: '下载', exact: true }).count()) === 3,
+    '实况应包含封面、静态图和动图下载'
   )
-  assert((await page.getByRole('link', { name: '下载封面' }).count()) === 1, '实况应提供封面下载')
+  assert(
+    (await page.locator('.media-row').first().locator('strong').innerText()) === '封面（抽帧）',
+    '实况封面条目应标注抽帧来源'
+  )
   await page.screenshot({ path: `${SHOT_DIR}/smoke-media-live.png` })
   console.log('✓ 实况解析：静态图 + 动图视频混合展示')
 
@@ -2336,8 +2350,8 @@ try {
   await page.getByText('未配置平台凭据').waitFor()
   assert((await page.locator('.media-thumb').count()) === 1, '降级时仍应保留静态图缩略图')
   assert(
-    (await page.getByRole('link', { name: '下载', exact: true }).count()) === 1,
-    '降级时不应显示动图下载'
+    (await page.getByRole('link', { name: '下载', exact: true }).count()) === 2,
+    '降级时应有封面和静态图下载'
   )
   console.log('✓ 实况降级：保留静态图并提示动图不可用')
 
@@ -2348,8 +2362,8 @@ try {
   await page.getByText('该动图由你配置的第三方服务补充').waitFor()
   assert((await page.locator('.media-thumb').count()) === 1, '第三方实况仍只显示静态图缩略图')
   assert(
-    (await page.getByRole('link', { name: '下载', exact: true }).count()) === 2,
-    '第三方实况应包含图片和动图下载'
+    (await page.getByRole('link', { name: '下载', exact: true }).count()) === 3,
+    '第三方实况应包含封面、静态图和动图下载'
   )
   console.log('✓ 第三方兜底：动图来源提示与混合下载')
 

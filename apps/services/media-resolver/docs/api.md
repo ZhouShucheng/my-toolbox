@@ -185,12 +185,18 @@ Cookie 写入 `data/state/credentials.json`（权限 600），也可用 `DOUYIN_
     "fileName": "douyin_7123456789_cover.webp",
     "size": 48213,
     "state": "ready",
+    "source": "origin",
     "url": "/api/jobs/job_xxx/cover?token=..."
   }
   ```
   - 纯图文（`kind: images` 且未识别到实况）为 `null`
   - `state` 为 `ready` / `failed`；封面下载失败不影响主媒体，任务仍为 `ready`，此时 `url` 为 `null`
-  - 封面只来自平台媒体白名单；不在白名单或没有封面时不生成
+  - `source` 是实际成功的来源：`origin`（平台原图）、`frame`（用 ffmpeg 从已下载视频抽帧）、`thumb`（平台缩略图）
+  - 候选顺序：
+    - 抖音：`origin`（用户 Cookie + 详情接口，分辨率和长宽比要合适）→ `frame` → `thumb`
+    - 快手：`origin`（分享页原图）→ `origin`（带 Cookie 的 GraphQL 新签名地址）→ `frame`
+  - 任一候选成功即停止；全部失败时任务仍为 `ready`，只有封面显示失败
+  - 所有 URL 候选先过平台媒体白名单，不下载任意地址
 
 ## GET /api/jobs/:id/file
 

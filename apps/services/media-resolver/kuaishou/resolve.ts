@@ -1,8 +1,8 @@
 import { config } from '../src/config.ts'
-import { buildCoverSource } from '../src/cover.ts'
+import { buildCoverCandidates } from '../src/cover.ts'
 import { AppError } from '../src/errors.ts'
 import type { LiveInfo, ResolvedMedia } from '../src/platform.ts'
-import { buildLiveMediaSource, getKuaishouLive } from './live.ts'
+import { buildLiveMediaSource, getKuaishouLive, getKuaishouOriginCover } from './live.ts'
 import { readPhoto, toResolvedMedia, type KuaishouPhotoNode } from './share.ts'
 import { expandShortLink, extractUrl, isKuaishouMediaHost, parsePhotoId } from './url.ts'
 
@@ -74,8 +74,13 @@ async function withLive(
     }
   }
 
-  resolved.coverSource =
-    buildCoverSource(resolved, `kuaishou_${id}_cover`, isKuaishouMediaHost) ?? undefined
+  const origin = await getKuaishouOriginCover(id, signal)
+  resolved.coverCandidates = buildCoverCandidates(
+    resolved,
+    `kuaishou_${id}_cover`,
+    isKuaishouMediaHost,
+    { origins: [resolved.cover, origin].filter((url): url is string => Boolean(url)) }
+  )
 
   return resolved
 }

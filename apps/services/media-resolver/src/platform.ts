@@ -19,8 +19,11 @@ export interface MediaSource {
   allowedHost?: string
 }
 
-export interface CoverSource {
-  source: string
+export type CoverSourceKind = 'origin' | 'frame' | 'thumb'
+
+export interface CoverCandidate {
+  kind: CoverSourceKind
+  source?: string
   fileNameBase: string
 }
 
@@ -31,7 +34,7 @@ export interface ResolvedMedia {
   desc?: string
   author?: string
   cover?: string
-  coverSource?: CoverSource
+  coverCandidates?: CoverCandidate[]
   durationMs?: number
   live?: LiveInfo
   items: MediaSource[]

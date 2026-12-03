@@ -1,29 +1,41 @@
-import type { CoverSource, ResolvedMedia } from './platform.ts'
+import type { CoverCandidate, ResolvedMedia } from './platform.ts'
+
+export interface CoverCandidateOptions {
+  origins?: string[]
+  thumb?: string
+  frame?: boolean
+}
 
 /**
- * 视频 / 实况结果才提供封面下载；纯图文不额外下载封面。
- * 封面必须来自平台媒体白名单，避免把任意地址交给下载器。
+ * 只有视频 / 实况结果才有封面候选。
+ * 候选顺序：平台原图 → ffmpeg 抽帧 → 平台缩略图；每项都先过域名白名单。
  */
-export function buildCoverSource(
+export function buildCoverCandidates(
   resolved: ResolvedMedia,
   fileNameBase: string,
-  isAllowedHost: (hostname: string) => boolean
-): CoverSource | null {
-  const cover = resolved.cover
-  if (!cover) return null
-
+  isAllowedHost: (hostname: string) => boolean,
+  options: CoverCandidateOptions = {}
+): CoverCandidate[] {
   const wantsCover =
     resolved.kind === 'video' || resolved.kind === 'live' || resolved.live?.detected === true
-  if (!wantsCover) return null
+  if (!wantsCover) return []
 
-  let hostname: string
-  try {
-    hostname = new URL(cover).hostname
-  } catch {
-    return null
+  const allowed = (url: string | undefined) => {
+    if (!url) return false
+    try {
+      return isAllowedHost(new URL(url).hostname)
+    } catch {
+      return false
+    }
   }
 
-  if (!isAllowedHost(hostname)) return null
-
-  return { source: cover, fileNameBase }
+  const candidates: CoverCandidate[] = []
+  for (const origin of options.origins ?? []) {
+    if (allowed(origin)) candidates.push({ kind: 'origin', source: origin, fileNameBase })
+  }
+  if (options.frame !== false) candidates.push({ kind: 'frame', fileNameBase })
+  if (allowed(options.thumb)) {
+    candidates.push({ kind: 'thumb', source: options.thumb, fileNameBase })
+  }
+  return candidates
 }

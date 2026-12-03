@@ -78,18 +78,25 @@ const imageMedia = computed(() => result.value?.media.filter((item) => item.kind
 const liveNotice = computed(() => liveHint(result.value?.live))
 const thirdPartyNotice = computed(() => thirdPartyHint(result.value?.live))
 const durationText = computed(() => formatDuration(result.value?.durationMs))
-const coverReady = computed(() => {
+const coverRow = computed<MediaItem | null>(() => {
   const value = result.value
   const cover = value?.coverDownload
-  if (!value || !cover?.url) return null
+  if (!value || !cover) return null
   if (!(value.kind === 'video' || value.kind === 'live' || value.live?.detected)) return null
-  return { href: joinUrl(resolver.baseUrl, cover.url), fileName: cover.fileName }
+  const source = cover.source === 'origin' ? '原图' : cover.source === 'frame' ? '抽帧' : ''
+  return {
+    index: -1,
+    kind: 'image',
+    label: source ? `封面（${source}）` : '封面',
+    fileName: cover.fileName,
+    size: cover.size,
+    state: cover.state === 'ready' ? 'ready' : 'failed',
+    url: cover.url
+  }
 })
-const coverFailed = computed(() => {
-  const value = result.value
-  if (!value || value.coverDownload?.state !== 'failed') return false
-  return value.kind === 'video' || value.kind === 'live' || value.live?.detected === true
-})
+const rows = computed(() =>
+  coverRow.value ? [coverRow.value, ...(result.value?.media ?? [])] : (result.value?.media ?? [])
+)
 const healthTone = computed(() => {
   if (health.value === 'online') return 'is-online'
   if (health.value === 'offline') return 'is-offline'
@@ -700,16 +707,6 @@ onBeforeUnmount(() => {
           <h2>{{ result.title }}</h2>
           <p v-if="result.author" class="media-author">@{{ result.author }}</p>
           <p v-if="durationText" class="media-meta">时长 {{ durationText }}</p>
-          <a
-            v-if="coverReady"
-            class="btn btn-ghost btn-sm media-cover-link"
-            :href="coverReady.href"
-            :download="coverReady.fileName"
-          >
-            <Download :size="15" />
-            下载封面
-          </a>
-          <p v-else-if="coverFailed" class="media-cover-failed">封面下载失败</p>
         </div>
       </div>
 
@@ -735,19 +732,22 @@ onBeforeUnmount(() => {
       </div>
 
       <ul class="media-list">
-        <li v-for="media in result.media" :key="media.index" class="media-row">
+        <li v-for="media in rows" :key="media.index" class="media-row">
           <div class="media-row-main">
             <span class="media-kind">
               {{
-                result.kind === 'live' && media.kind === 'video'
-                  ? '实况'
-                  : media.kind === 'video'
-                    ? '视频'
-                    : '图片'
+                media.index === -1
+                  ? '封面'
+                  : result.kind === 'live' && media.kind === 'video'
+                    ? '实况'
+                    : media.kind === 'video'
+                      ? '视频'
+                      : '图片'
               }}
             </span>
             <strong>{{ media.label }}</strong>
-            <span class="media-size">{{ formatBytes(media.size) }}</span>
+            <span v-if="media.state === 'failed'" class="media-size">下载失败</span>
+            <span v-else class="media-size">{{ formatBytes(media.size) }}</span>
           </div>
           <a
             v-if="media.url"

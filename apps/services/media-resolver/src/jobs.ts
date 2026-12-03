@@ -1,10 +1,14 @@
+import { execFile } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { mkdir, readdir, rm } from 'node:fs/promises'
+import { mkdir, readdir, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
+import { promisify } from 'node:util'
 import { AppError } from './errors.ts'
 import { config, paths } from './config.ts'
 import { log } from './logger.ts'
-import type { LiveInfo, PlatformAdapter, ResolvedMedia } from './platform.ts'
+import type { CoverSourceKind, LiveInfo, PlatformAdapter, ResolvedMedia } from './platform.ts'
+
+const execFileAsync = promisify(execFile)
 
 export type JobStatus = 'queued' | 'resolving' | 'downloading' | 'ready' | 'failed' | 'canceled'
 export type MediaState = 'pending' | 'downloading' | 'ready' | 'failed'
@@ -22,6 +26,7 @@ export interface JobCover {
   fileName: string
   size: number
   state: 'ready' | 'failed'
+  source: CoverSourceKind | null
 }
 
 export interface JobRecord {
@@ -70,6 +75,7 @@ export interface PublicJob {
       fileName: string
       size: number
       state: 'ready' | 'failed'
+      source: CoverSourceKind | null
       url: string | null
     }
   }
@@ -181,6 +187,14 @@ async function pump() {
   }
 }
 
+async function extractFrame(videoPath: string, outputPath: string, signal: AbortSignal) {
+  await execFileAsync(
+    'ffmpeg',
+    ['-y', '-ss', '0.5', '-i', videoPath, '-frames:v', '1', '-q:v', '2', outputPath],
+    { timeout: 30_000, signal }
+  )
+}
+
 async function runJob(job: JobRecord) {
   const signal = job.controller.signal
   try {
@@ -235,26 +249,50 @@ async function runJob(job: JobRecord) {
       job.updatedAt = Date.now()
     }
 
-    const coverSource = resolved.coverSource
-    if (coverSource) {
+    const candidates = resolved.coverCandidates ?? []
+    for (const candidate of candidates) {
+      throwIfAborted(signal)
       try {
+        if (candidate.kind === 'frame') {
+          const video = job.media.find((media) => media.kind === 'video' && media.state === 'ready')
+          if (!video) continue
+          const fileName = `${candidate.fileNameBase}.jpg`
+          await extractFrame(join(job.dir, video.fileName), join(job.dir, fileName), signal)
+          job.cover = {
+            fileName,
+            size: (await stat(join(job.dir, fileName))).size,
+            state: 'ready',
+            source: 'frame'
+          }
+          break
+        }
+
+        if (!candidate.source) continue
         const cover = await job.adapter.download(
           {
             index: -1,
             kind: 'image',
             label: '封面',
-            fileNameBase: coverSource.fileNameBase,
-            source: coverSource.source
+            fileNameBase: candidate.fileNameBase,
+            source: candidate.source
           },
           job.dir,
           () => {},
           signal
         )
-        job.cover = { fileName: cover.fileName, size: cover.size, state: 'ready' }
+        job.cover = {
+          fileName: cover.fileName,
+          size: cover.size,
+          state: 'ready',
+          source: candidate.kind
+        }
+        break
       } catch (error) {
         if (signal.aborted) throw error
-        job.cover = { fileName: '', size: 0, state: 'failed' }
       }
+    }
+    if (candidates.length > 0 && !job.cover) {
+      job.cover = { fileName: '', size: 0, state: 'failed', source: null }
     }
 
     job.status = 'ready'
@@ -319,6 +357,7 @@ export function toPublicJob(job: JobRecord): PublicJob {
                 fileName: job.cover.fileName,
                 size: job.cover.size,
                 state: job.cover.state,
+                source: job.cover.source,
                 url:
                   job.status === 'ready' && job.cover.state === 'ready'
                     ? `/api/jobs/${job.id}/cover?token=${job.fileToken}`

@@ -1,8 +1,8 @@
 import { config } from '../src/config.ts'
-import { buildCoverSource } from '../src/cover.ts'
+import { buildCoverCandidates } from '../src/cover.ts'
 import { AppError } from '../src/errors.ts'
 import type { LiveInfo, ResolvedMedia } from '../src/platform.ts'
-import { buildLiveMediaSource, getDouyinLive } from './live.ts'
+import { buildLiveMediaSource, getDouyinLive, getDouyinOriginCover } from './live.ts'
 import { getTtwid, refreshTtwid } from './session.ts'
 import { readShareItem, toResolvedMedia, type DouyinItem } from './share.ts'
 import {
@@ -80,8 +80,13 @@ async function withLive(
     }
   }
 
-  resolved.coverSource =
-    buildCoverSource(resolved, `douyin_${id}_cover`, isDouyinMediaHost) ?? undefined
+  const origin = await getDouyinOriginCover(id, item.video?.width, item.video?.height, signal)
+  resolved.coverCandidates = buildCoverCandidates(
+    resolved,
+    `douyin_${id}_cover`,
+    isDouyinMediaHost,
+    { origins: origin ? [origin.url] : [], thumb: resolved.cover }
+  )
 
   return resolved
 }

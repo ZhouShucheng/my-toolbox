@@ -40,6 +40,7 @@ export interface KuaishouPhoto {
 export interface KuaishouPhotoNode extends KuaishouPhoto {
   coverUrls?: Array<{ url?: string }>
   webpCoverUrls?: Array<{ url?: string }>
+  coverUrl?: string
   photoUrl?: string
   mainMvUrls?: Array<{ url?: string }>
   manifest?: KuaishouManifest | null
