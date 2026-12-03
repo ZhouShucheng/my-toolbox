@@ -180,6 +180,7 @@ Cookie 写入 `data/state/credentials.json`（权限 600），也可用 `DOUYIN_
 
 - 支持 `Range: bytes=0-`，返回 `206` 与 `Content-Range`，可直接给 `<video>` 或断点续传。
 - `Content-Disposition` 同时给出 ASCII 兜底名和 `filename*=UTF-8''` 中文名。
+- 文件内容是从 CDN 下载后原样保存的字节，服务不做转码、不做二次有损压缩；平台源本身可能已经是压缩/转码版本。
 - 文件过期 / 任务删除后返回 `404`。
 
 ## DELETE /api/jobs/:id
