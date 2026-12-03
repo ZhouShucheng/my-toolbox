@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { AppError } from './errors.ts'
 import { config, paths } from './config.ts'
 import { log } from './logger.ts'
-import type { PlatformAdapter, ResolvedMedia } from './platform.ts'
+import type { LiveInfo, PlatformAdapter, ResolvedMedia } from './platform.ts'
 
 export type JobStatus = 'queued' | 'resolving' | 'downloading' | 'ready' | 'failed' | 'canceled'
 export type MediaState = 'pending' | 'downloading' | 'ready' | 'failed'
@@ -43,12 +43,13 @@ export interface PublicJob {
   error: { code: string; message: string } | null
   result: null | {
     platform: string
-    kind: 'video' | 'images'
+    kind: 'video' | 'images' | 'live'
     title: string
     desc?: string
     author?: string
     cover?: string
     durationMs?: number
+    live?: LiveInfo
     media: Array<{
       index: number
       kind: 'video' | 'image'
@@ -264,6 +265,7 @@ export function toPublicJob(job: JobRecord): PublicJob {
           author: job.resolved.author,
           cover: job.resolved.cover,
           durationMs: job.resolved.durationMs,
+          live: job.resolved.live,
           media: job.media.map((media) => ({
             index: media.index,
             kind: media.kind,

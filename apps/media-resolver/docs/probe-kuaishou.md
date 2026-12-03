@@ -102,6 +102,15 @@ window.INIT_STATE = {"tusjoh.0sftu0{...":{"result":1,...},"...":{"result":1,"pho
 - 短链跳到非快手域名：`SHORTLINK_FAILED`。
 - 直播间、用户主页、合集全集：不解析；主页链接会因为没有作品 ID 报 `INVALID_URL`。
 
+### 8. 实况动图（live 动图）
+
+用户给的实况作品 `3xzn52b4annvbpu` 实测：
+
+- 分享页 `INIT_STATE` 里 `photoType=SINGLE_PICTURE`，`ext_params.single` 只有音乐，`sameFrame.allow=false`，没有任何视频地址；只能拿到静态原图。
+- 匿名调 `www.kuaishou.com/graphql`（`visionVideoDetail`）返回 `result=400002`；调 `rest/wd/photo/info` 返回 `2001 antispam need captcha`。
+- 所以真实动轨需要用户提供已通过验证的浏览器 Cookie，再调 `visionVideoDetail` 从 `photo.mainMvUrls` / `manifest` 取 MP4。
+- 凭据缺失 / 失效 / 需验证码时保留静态图，`result.live.reason` 给出原因，不自动过验证码。
+
 ## 已知限制
 
 - 只按匿名可访问范围解析；需要登录、付费或 DRM 的内容一律失败。

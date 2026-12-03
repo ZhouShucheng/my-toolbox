@@ -56,5 +56,6 @@ data/                  Token、临时文件、ttwid 状态（不进 git）
 - 抖音使用官方匿名访问标识 `ttwid` 和移动分享页 SSR 数据，不需要账号 Cookie 或浏览器。
 - 快手使用移动分享页的 `window.INIT_STATE`，仍不需要 Cookie 或浏览器；请求分享页必须带 `Accept: */*`。
 - 视频只下载平台提供的无水印源；抖音图文使用 `url_list`，不使用带 `~tplv-dy-water-v2` 的 `download_url_list`；快手图集使用 `ext_params.atlas.list`。
+- 实况动图的静态原图匿名可取；真实动轨需要用户主动提供本人 Cookie，服务端才调官方详情接口，拿不到时只保留静态图并给出提示。
 - 不绕过登录、付费或 DRM；只处理公开可访问内容，仅个人使用。
 - 平台改版导致失效时，先看 `apps/media-resolver/docs/probe-douyin.md` 或 `probe-kuaishou.md` 的排查顺序。

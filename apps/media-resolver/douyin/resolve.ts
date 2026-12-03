@@ -1,6 +1,7 @@
 import { config } from '../src/config.ts'
 import { AppError } from '../src/errors.ts'
-import type { ResolvedMedia } from '../src/platform.ts'
+import type { LiveInfo, ResolvedMedia } from '../src/platform.ts'
+import { buildLiveMediaSource, getDouyinLive } from './live.ts'
 import { getTtwid, refreshTtwid } from './session.ts'
 import { readShareItem, toResolvedMedia, type DouyinItem } from './share.ts'
 import { expandShortLink, extractUrl, parseAwemeTarget, type AwemeKind } from './url.ts'
@@ -45,6 +46,30 @@ async function tryKinds(
   return null
 }
 
+async function withLive(item: DouyinItem, id: string, signal: AbortSignal): Promise<ResolvedMedia> {
+  const resolved = toResolvedMedia(item, id)
+  const live = await getDouyinLive(item, id, signal)
+  if (!live.detected) return resolved
+
+  const info: LiveInfo = {
+    detected: true,
+    motionAvailable: live.videos.length > 0,
+    reason: live.reason
+  }
+  resolved.live = info
+
+  if (live.videos.length > 0 && resolved.items.length > 0) {
+    live.videos.forEach((video, index) => {
+      resolved.items.push(
+        buildLiveMediaSource(video, resolved.items.length, `douyin_${id}_live${index + 1}`)
+      )
+    })
+    resolved.kind = 'live'
+  }
+
+  return resolved
+}
+
 export async function resolveDouyin(input: string, signal: AbortSignal): Promise<ResolvedMedia> {
   const extracted = extractUrl(input)
   if (!extracted) throw new AppError('INVALID_URL', '没有找到抖音链接', 400)
@@ -64,11 +89,11 @@ export async function resolveDouyin(input: string, signal: AbortSignal): Promise
 
   const ttwid = await getTtwid(signal)
   const item = await tryKinds(kinds, target.id, ttwid, signal)
-  if (item) return toResolvedMedia(item, target.id)
+  if (item) return withLive(item, target.id, signal)
 
   const refreshed = await refreshTtwid(signal)
   const retried = await tryKinds(kinds, target.id, refreshed, signal)
-  if (retried) return toResolvedMedia(retried, target.id)
+  if (retried) return withLive(retried, target.id, signal)
 
   throw new AppError('RESOLVE_FAILED', '作品不存在、已删除，或暂时无法解析', 422)
 }

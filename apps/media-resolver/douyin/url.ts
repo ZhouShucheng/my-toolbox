@@ -27,6 +27,21 @@ export function isDouyinHost(hostname: string) {
   return DOUYIN_HOSTS.has(hostname.toLowerCase())
 }
 
+const MEDIA_SUFFIXES = [
+  '.douyinpic.com',
+  '.douyinstatic.com',
+  '.douyinvod.com',
+  '.amemv.com',
+  '.snssdk.com',
+  '.ixigua.com',
+  '.bytecdn.cn'
+]
+
+export function isDouyinMediaHost(hostname: string) {
+  const host = hostname.toLowerCase()
+  return MEDIA_SUFFIXES.some((suffix) => host.endsWith(suffix) && host.length > suffix.length)
+}
+
 export function extractUrl(text: string): string | null {
   const source = text ?? ''
 

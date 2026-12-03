@@ -5,6 +5,20 @@ interface DouyinImage {
   url_list?: string[]
   width?: number
   height?: number
+  video?: DouyinImageVideo
+  video_play_addr?: DouyinPlayAddr
+  video_download_addr?: DouyinPlayAddr
+}
+
+interface DouyinPlayAddr {
+  uri?: string
+  url_list?: string[]
+}
+
+interface DouyinImageVideo {
+  play_addr?: DouyinPlayAddr
+  video_play_addr?: DouyinPlayAddr
+  video_download_addr?: DouyinPlayAddr
 }
 
 interface DouyinVideo {
@@ -89,6 +103,12 @@ export function readShareItem(html: string, expectedKind: AwemeKind): DouyinItem
   }
 
   return null
+}
+
+export function isLivePhotoItem(item: DouyinItem): boolean {
+  return (item.images ?? []).some((image) =>
+    (image.url_list ?? []).some((url) => /tplv-dy-(?:lqen|live)/i.test(url))
+  )
 }
 
 export function toResolvedMedia(item: DouyinItem, fallbackId: string): ResolvedMedia {

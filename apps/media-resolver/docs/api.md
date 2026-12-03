@@ -24,6 +24,35 @@ Token 首次启动生成到 `data/token.txt`，权限 `600`。
 { "platforms": ["douyin", "kuaishou"], "maxFileMb": 512, "jobTtlMinutes": 60, "version": "0.1.0" }
 ```
 
+## GET /api/credentials
+
+需要 Bearer Token。只返回配置状态，不返回 Cookie 明文。
+
+```json
+{
+  "credentials": [
+    { "platform": "douyin", "configured": true, "updatedAt": 1796242781624, "source": "file" },
+    { "platform": "kuaishou", "configured": false, "updatedAt": null, "source": null }
+  ]
+}
+```
+
+`source` 为 `file` 或 `env`。
+
+## PUT /api/credentials
+
+保存平台凭据，成功返回 `204`。`platform` 只能是 `douyin` 或 `kuaishou`。
+
+```json
+{ "platform": "douyin", "cookie": "ttwid=...; UIFID=..." }
+```
+
+Cookie 写入 `data/state/credentials.json`（权限 600），也可用 `DOUYIN_COOKIE` / `KUAISHOU_COOKIE` 环境变量覆盖。凭据只用于读取该用户可见的公开作品的实况动图。
+
+## DELETE /api/credentials/:platform
+
+删除某平台凭据，成功返回 `204`。
+
 ## POST /api/resolve
 
 请求：
@@ -104,9 +133,14 @@ Token 首次启动生成到 `data/token.txt`，权限 `600`。
 }
 ```
 
-- `platform` 为 `douyin` 或 `kuaishou`；`kind` 为 `video` 或 `images`；图文时 `media` 有多项，每项一张图。
+- `platform` 为 `douyin` 或 `kuaishou`；`kind` 为 `video` / `images` / `live`。实况作品拿到真实动轨时是 `live`，`media` 同时包含静态图项和视频项。
+- `live` 字段说明实况动图状态：
+  ```json
+  { "detected": true, "motionAvailable": true }
+  ```
+  拿不到动轨时 `motionAvailable` 为 `false`，并带 `reason`：`NO_CREDENTIAL` / `CREDENTIAL_INVALID` / `CAPTCHA_REQUIRED` / `MOTION_NOT_FOUND`；此时 `kind` 保持 `images`，静态图不受影响。
 - `url` 只在 `ready` 后出现，是相对路径；前端拼上 Base URL 即可下载。
-- `label` 是实际使用的清晰度（如 `1080p` / `720p` / `540p`）；图文是图片尺寸（如 `1080×1920`），拿不到尺寸时是「图片 N」。快手视频拿不到 `qualityType` 时也可能显示 `宽×高`。
+- `label` 是实际使用的清晰度（如 `1080p` / `720p` / `540p`）；图文是图片尺寸（如 `1080×1920`），拿不到尺寸时是「图片 N」。实况视频项 label 为「实况动图 N」。
 
 ## GET /api/jobs/:id/file
 

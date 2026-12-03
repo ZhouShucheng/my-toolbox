@@ -90,6 +90,17 @@ https://aweme.snssdk.com/aweme/v1/play/?video_id=<uri>&ratio=1080p&line=0
 
 失败路径会尝试 `video` / `note` / `slides` 三种页面各一次，再刷新一次 `ttwid` 重试，最坏约 20 秒；正常视频首次请求即命中。
 
+### 7. 实况动图（LivePhoto）
+
+用户给的实况作品 `7655163834785981115` 实测：
+
+- 分享页 `_ROUTER_DATA` 里 `images[0].url_list` 是静态原图，URL 模板为 `~tplv-dy-lqen-new:1660:2142:q80.webp`，可以用它识别实况图文（普通图文是 `~tplv-dy-aweme-images`）。
+- `video.play_addr.uri` 虽然存在，但指向 `sf26-sign.douyinstatic.com/tos-cn-ve-2774/...`，实测是 `audio/mp4`（68 秒 aac 音轨），**不是动图视频**；下载它只会得到背景音乐。
+- 真实动轨只在 PC Web 详情接口 `www.douyin.com/aweme/v1/web/aweme/detail/` 的 `aweme_detail.images[].video.play_addr` 里。匿名请求返回 `403 Blocked by ArgusSecurityPlugin Uifid Not Found`。
+- 要拿到它，需用户提供自己的 Cookie（含 UIFID），服务端带 `uifid` 请求头并计算 `x-secsdk-web-signature`。
+- 签名明文按官方 SDK 规则：`{uifid}_{秒级 timestamp}_{固定盐值}_{规范化 query + &uifid=... + &timestamp=...}`，取 32 位小写 MD5；query 值按 `encodeURIComponent` 但保留 `!*'()`。如平台新增 `a_bogus` 校验需按实测补齐。
+- 凭据缺失 / 失效 / 风控时保留静态图，`result.live.reason` 给出原因，不伪造视频。
+
 ## 已知限制
 
 - 只按匿名可访问范围解析；需要登录、付费、DRM 的内容一律失败，不绕过。

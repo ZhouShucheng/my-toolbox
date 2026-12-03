@@ -3,6 +3,12 @@ import { join } from 'node:path'
 import Fastify from 'fastify'
 import type { FastifyError, FastifyInstance } from 'fastify'
 import { allowedOrigins, config } from './config.ts'
+import {
+  isCredentialPlatform,
+  listCredentials,
+  removeCredential,
+  setCredential
+} from './credentials.ts'
 import { AppError, toPublicError } from './errors.ts'
 import { sendFile } from './files.ts'
 import {
@@ -84,6 +90,59 @@ export function buildServer(options: ServerOptions): FastifyInstance {
     jobTtlMinutes: Math.round(config.jobTtlMs / 60_000),
     version: config.version
   }))
+
+  app.get('/api/credentials', async () => ({ credentials: listCredentials() }))
+
+  app.put<{ Body: { platform: string; cookie: string } }>(
+    '/api/credentials',
+    {
+      schema: {
+        body: {
+          type: 'object',
+          required: ['platform', 'cookie'],
+          additionalProperties: false,
+          properties: {
+            platform: { type: 'string', enum: ['douyin', 'kuaishou'] },
+            cookie: { type: 'string', minLength: 1, maxLength: 16_384 }
+          }
+        }
+      }
+    },
+    async (request, reply) => {
+      const { platform, cookie } = request.body
+      if (!isCredentialPlatform(platform)) {
+        throw new AppError('BAD_REQUEST', '不支持的平台', 400)
+      }
+      try {
+        setCredential(platform, cookie)
+      } catch {
+        throw new AppError('BAD_REQUEST', '凭据格式不合法', 400)
+      }
+      return reply.code(204).send()
+    }
+  )
+
+  app.delete<{ Params: { platform: string } }>(
+    '/api/credentials/:platform',
+    {
+      schema: {
+        params: {
+          type: 'object',
+          required: ['platform'],
+          additionalProperties: false,
+          properties: { platform: { type: 'string', enum: ['douyin', 'kuaishou'] } }
+        }
+      }
+    },
+    async (request, reply) => {
+      const { platform } = request.params
+      if (!isCredentialPlatform(platform)) {
+        throw new AppError('BAD_REQUEST', '不支持的平台', 400)
+      }
+      removeCredential(platform)
+      return reply.code(204).send()
+    }
+  )
 
   app.post<{ Body: { text?: string } }>(
     '/api/resolve',

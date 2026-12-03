@@ -6,9 +6,9 @@
 
 ```text
 server.ts            启动入口：建目录、读 Token、起队列、监听 8787
-src/                 与平台无关的核心：配置、错误、任务队列、HTTP 路由
-douyin/              抖音适配器（短链、分享页、播放地址、下载）
-kuaishou/            快手适配器（短链、INIT_STATE、图集、下载）
+src/                 与平台无关的核心：配置、凭据、错误、任务队列、HTTP 路由
+douyin/              抖音适配器（短链、分享页、播放地址、实况动图、下载）
+kuaishou/            快手适配器（短链、INIT_STATE、图集、实况动图、下载）
 docs/                接口契约、探测记录
 test/                单元测试（固定样本，不访问真实平台）
 ```
@@ -22,6 +22,7 @@ test/                单元测试（固定样本，不访问真实平台）
 - 分享页 `https://m.douyin.com/share/{video|note|slides}/<id>` 的 `_ROUTER_DATA` 里有完整作品数据；`video/note/slides` 三种都试。
 - 视频下载用 `aweme.snssdk.com/aweme/v1/play/?video_id=<uri>&ratio=1080p|720p|540p`，从高到低尝试；返回 `video/mp4` 才算成功。
 - 图文只用 `images[].url_list`（无水印）。`download_url_list` 带 `~tplv-dy-water-v2`，是水印图，禁止使用。
+- 实况动图：分享页只有静态图；真实动轨在 PC Web 详情接口 `aweme/v1/web/aweme/detail/`，匿名会被 Argus 拦截。用户配置 `DOUYIN_COOKIE`（需含 UIFID）后才能取，结果变成 `kind: live`。
 - 详情见 `docs/probe-douyin.md`。
 
 ## 平台实现要点（快手）
@@ -32,20 +33,30 @@ test/                单元测试（固定样本，不访问真实平台）
 - 短链 `v.kuaishou.com/...` 302 展开，逐跳校验域名；长链 `/short-video/<id>`、`/fw/photo/<id>` 直接取 ID。
 - 视频从 `manifest.adaptationSet[].representation[]` 按分辨率选，同分辨率优先 `avc`；`mainMvUrls[0]` 兜底。
 - 图集用 `ext_params.atlas.list[]` 拼 `cdnList` 里的 host；单图用 `coverUrls[0]`。
+- 实况动图：分享页只有静态图；匿名 GraphQL / REST 都要求验证码。用户配置 `KUAISHOU_COOKIE` 后调 `visionVideoDetail` 取动轨，结果变成 `kind: live`。
 - 本机网络会重置部分 `*.a.yximgs.com` 节点；图片在 `p6 / p17 / p24 / p3` 之间重试，封面也换到可用节点。
 - 详情见 `docs/probe-kuaishou.md`。
 
+## 平台凭据
+
+- 三种提供方式：`data/state/credentials.json`（600）、`DOUYIN_COOKIE` / `KUAISHOU_COOKIE` 环境变量、`/api/credentials` 本机 API（需 Bearer Token）。
+- `GET /api/credentials` 只返回配置状态，不返回 Cookie 明文；`PUT` / `DELETE` 写入或删除文件。
+- 凭据只用于读取用户本人可见的公开作品；不要用于私密、付费或 DRM 内容，不写日志，不回传前端。
+- 凭据缺失、失效或被风控时保留静态图，并在 `result.live` 里给出原因。
+
 ## 环境变量
 
-| 变量              | 默认                   | 说明                      |
-| ----------------- | ---------------------- | ------------------------- |
-| `HOST`            | `127.0.0.1`            | 不要改成 `0.0.0.0`        |
-| `PORT`            | `8787`                 |                           |
-| `DATA_DIR`        | 仓库根 `data/`         | 临时文件、Token、会话状态 |
-| `MAX_FILE_MB`     | `512`                  | 单个文件上限              |
-| `JOB_TTL_MINUTES` | `60`                   | 完成后保留时长            |
-| `MAX_QUEUE`       | `20`                   | 排队上限，超过返回 `BUSY` |
-| `ALLOWED_ORIGINS` | 4173 / 5173 的本地地址 | CORS 白名单               |
+| 变量              | 默认                   | 说明                       |
+| ----------------- | ---------------------- | -------------------------- |
+| `HOST`            | `127.0.0.1`            | 不要改成 `0.0.0.0`         |
+| `PORT`            | `8787`                 |                            |
+| `DATA_DIR`        | 仓库根 `data/`         | 临时文件、Token、会话状态  |
+| `MAX_FILE_MB`     | `512`                  | 单个文件上限               |
+| `JOB_TTL_MINUTES` | `60`                   | 完成后保留时长             |
+| `MAX_QUEUE`       | `20`                   | 排队上限，超过返回 `BUSY`  |
+| `ALLOWED_ORIGINS` | 4173 / 5173 的本地地址 | CORS 白名单                |
+| `DOUYIN_COOKIE`   | 空                     | 抖音实况动图凭据，覆盖文件 |
+| `KUAISHOU_COOKIE` | 空                     | 快手实况动图凭据，覆盖文件 |
 
 ## 运行
 

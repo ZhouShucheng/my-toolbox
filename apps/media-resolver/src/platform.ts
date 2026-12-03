@@ -1,5 +1,14 @@
 export type MediaKind = 'video' | 'image'
 
+export type LiveUnavailableReason =
+  'NO_CREDENTIAL' | 'CREDENTIAL_INVALID' | 'CAPTCHA_REQUIRED' | 'MOTION_NOT_FOUND'
+
+export interface LiveInfo {
+  detected: boolean
+  motionAvailable: boolean
+  reason?: LiveUnavailableReason
+}
+
 export interface MediaSource {
   index: number
   kind: MediaKind
@@ -10,12 +19,13 @@ export interface MediaSource {
 
 export interface ResolvedMedia {
   platform: string
-  kind: 'video' | 'images'
+  kind: 'video' | 'images' | 'live'
   title: string
   desc?: string
   author?: string
   cover?: string
   durationMs?: number
+  live?: LiveInfo
   items: MediaSource[]
 }
 

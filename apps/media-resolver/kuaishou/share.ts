@@ -45,6 +45,7 @@ export interface KuaishouPhotoNode extends KuaishouPhoto {
   singlePicture?: boolean
   ext_params?: {
     atlas?: KuaishouAtlas
+    single?: unknown
     video?: number
   }
 }

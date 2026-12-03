@@ -1,6 +1,7 @@
 import { config } from '../src/config.ts'
 import { AppError } from '../src/errors.ts'
-import type { ResolvedMedia } from '../src/platform.ts'
+import type { LiveInfo, ResolvedMedia } from '../src/platform.ts'
+import { buildLiveMediaSource, getKuaishouLive } from './live.ts'
 import { readPhoto, toResolvedMedia, type KuaishouPhotoNode } from './share.ts'
 import { expandShortLink, extractUrl, parsePhotoId } from './url.ts'
 
@@ -45,6 +46,34 @@ async function fetchPhoto(id: string, signal: AbortSignal): Promise<KuaishouPhot
   return null
 }
 
+async function withLive(
+  photo: KuaishouPhotoNode,
+  id: string,
+  signal: AbortSignal
+): Promise<ResolvedMedia> {
+  const resolved = toResolvedMedia(photo, id)
+  const live = await getKuaishouLive(photo, id, signal)
+  if (!live.detected) return resolved
+
+  const info: LiveInfo = {
+    detected: true,
+    motionAvailable: live.videos.length > 0,
+    reason: live.reason
+  }
+  resolved.live = info
+
+  if (live.videos.length > 0 && resolved.items.length > 0) {
+    live.videos.forEach((video, index) => {
+      resolved.items.push(
+        buildLiveMediaSource(video, resolved.items.length, `kuaishou_${id}_live${index + 1}`)
+      )
+    })
+    resolved.kind = 'live'
+  }
+
+  return resolved
+}
+
 export async function resolveKuaishou(input: string, signal: AbortSignal): Promise<ResolvedMedia> {
   const extracted = extractUrl(input)
   if (!extracted) throw new AppError('INVALID_URL', '没有找到快手链接', 400)
@@ -60,5 +89,5 @@ export async function resolveKuaishou(input: string, signal: AbortSignal): Promi
   const photo = await fetchPhoto(id, signal)
   if (!photo) throw new AppError('RESOLVE_FAILED', '作品不存在、已删除，或暂时无法解析', 422)
 
-  return toResolvedMedia(photo, id)
+  return withLive(photo, id, signal)
 }

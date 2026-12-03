@@ -5,6 +5,7 @@ import { finished } from 'node:stream/promises'
 import { config } from '../src/config.ts'
 import { AppError } from '../src/errors.ts'
 import type { ProgressFn } from '../src/platform.ts'
+import { isDouyinMediaHost } from './url.ts'
 
 const VIDEO_RATIOS = ['1080p', '720p', '540p'] as const
 
@@ -64,6 +65,28 @@ export async function downloadDouyinVideo(
   onProgress: ProgressFn,
   signal: AbortSignal
 ): Promise<DownloadOutcome> {
+  if (/^https?:\/\//i.test(uri)) {
+    try {
+      const parsed = new URL(uri)
+      if (!isDouyinMediaHost(parsed.hostname)) {
+        throw new AppError('DOWNLOAD_FAILED', '媒体域名不在白名单')
+      }
+      const response = await fetch(parsed, { headers: BASE_HEADERS, signal })
+      const type = response.headers.get('content-type') ?? ''
+      if (!response.ok || !type.startsWith('video/')) {
+        await response.body?.cancel().catch(() => undefined)
+        throw new AppError('DOWNLOAD_FAILED', '实况动图下载失败，链接可能已过期')
+      }
+      const fileName = `${fileNameBase}.mp4`
+      const size = await streamToFile(response, join(dir, fileName), onProgress, signal)
+      return { fileName, size, label: '实况动图' }
+    } catch (error) {
+      if (signal.aborted) throw error
+      if (error instanceof AppError) throw error
+      throw new AppError('DOWNLOAD_FAILED', '实况动图下载失败，链接可能已过期')
+    }
+  }
+
   let lastMessage = '视频下载失败'
 
   for (const ratio of VIDEO_RATIOS) {
