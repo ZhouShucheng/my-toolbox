@@ -81,7 +81,7 @@ const mediaMock = {
   readyAt: 0,
   offline: false,
   thirdParty: false,
-  credentials: { douyin: false, kuaishou: false }
+  credentials: { douyin: false, kuaishou: false, bilibili: false }
 }
 let mediaMockServer = null
 let MEDIA_MOCK_URL = ''
@@ -256,6 +256,12 @@ async function startMediaMock() {
             configured: mediaMock.credentials.kuaishou,
             updatedAt: mediaMock.credentials.kuaishou ? Date.now() : null,
             source: mediaMock.credentials.kuaishou ? 'file' : null
+          },
+          {
+            platform: 'bilibili',
+            configured: mediaMock.credentials.bilibili,
+            updatedAt: mediaMock.credentials.bilibili ? Date.now() : null,
+            source: mediaMock.credentials.bilibili ? 'file' : null
           }
         ]
       })
@@ -266,7 +272,11 @@ async function startMediaMock() {
       for await (const chunk of request) chunks.push(chunk)
       try {
         const body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')
-        if (body.platform === 'douyin' || body.platform === 'kuaishou') {
+        if (
+          body.platform === 'douyin' ||
+          body.platform === 'kuaishou' ||
+          body.platform === 'bilibili'
+        ) {
           mediaMock.credentials[body.platform] = true
         }
       } catch {
@@ -278,7 +288,7 @@ async function startMediaMock() {
     }
     if (url.pathname.startsWith('/api/credentials/') && request.method === 'DELETE') {
       const platform = url.pathname.split('/').pop()
-      if (platform === 'douyin' || platform === 'kuaishou') {
+      if (platform === 'douyin' || platform === 'kuaishou' || platform === 'bilibili') {
         mediaMock.credentials[platform] = false
       }
       response.writeHead(204, cors)
@@ -2267,11 +2277,14 @@ try {
   await page.getByText('解析服务已连接 · v0.1.0-mock').waitFor()
   console.log('✓ 视频解析：设置服务地址与 Token 后连接成功')
 
-  await page.getByRole('button', { name: '设置' }).click()
+  await page.getByRole('button', { name: '设置', exact: true }).click()
   await page.getByLabel('抖音 Cookie').fill('ttwid=smoke; UIFID=smoke-uifid')
+  await page.getByLabel('B 站 Cookie').fill('SESSDATA=smoke; bili_jct=smoke')
   await page.getByRole('button', { name: '保存设置' }).click()
-  await page.getByRole('button', { name: '设置' }).click()
+  await page.getByRole('button', { name: '保存设置' }).waitFor({ state: 'detached' })
+  await page.getByRole('button', { name: '设置', exact: true }).click()
   await page.getByText('（已配置）').first().waitFor()
+  await page.locator('label[for="bilibili-cookie"]').getByText('（已配置）').waitFor()
   await page.getByRole('button', { name: '取消' }).click()
   console.log('✓ 视频解析：保存平台 Cookie 成功并显示已配置')
 

@@ -14,3 +14,4 @@
 - [media-resolver/docs/api.md](../apps/services/media-resolver/docs/api.md)：解析服务接口契约
 - [media-resolver/docs/probe-douyin.md](../apps/services/media-resolver/docs/probe-douyin.md)：抖音接口探测记录
 - [media-resolver/docs/probe-kuaishou.md](../apps/services/media-resolver/docs/probe-kuaishou.md)：快手接口探测记录
+- [media-resolver/docs/probe-bilibili.md](../apps/services/media-resolver/docs/probe-bilibili.md)：B 站接口探测记录

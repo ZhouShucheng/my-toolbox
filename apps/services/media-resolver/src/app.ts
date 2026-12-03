@@ -103,7 +103,7 @@ export function buildServer(options: ServerOptions): FastifyInstance {
           required: ['platform', 'cookie'],
           additionalProperties: false,
           properties: {
-            platform: { type: 'string', enum: ['douyin', 'kuaishou'] },
+            platform: { type: 'string', enum: ['douyin', 'kuaishou', 'bilibili'] },
             cookie: { type: 'string', minLength: 1, maxLength: 16_384 }
           }
         }
@@ -131,7 +131,7 @@ export function buildServer(options: ServerOptions): FastifyInstance {
           type: 'object',
           required: ['platform'],
           additionalProperties: false,
-          properties: { platform: { type: 'string', enum: ['douyin', 'kuaishou'] } }
+          properties: { platform: { type: 'string', enum: ['douyin', 'kuaishou', 'bilibili'] } }
         }
       }
     },

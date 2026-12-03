@@ -1,0 +1,211 @@
+import { buildCoverCandidates } from '../src/cover.ts'
+import { getCredential } from '../src/credentials.ts'
+import { AppError } from '../src/errors.ts'
+import type { MediaSource, ResolvedMedia } from '../src/platform.ts'
+import {
+  fetchDash,
+  fetchDynamic,
+  fetchProgressive,
+  fetchView,
+  type DashStream,
+  type DynamicImage,
+  type DynamicMajor
+} from './api.ts'
+import {
+  expandShortLink,
+  extractUrl,
+  isBilibiliImageHost,
+  normalizeMediaUrl,
+  parseTarget,
+  safeBaseName,
+  type BilibiliTarget
+} from './url.ts'
+
+function dimensionLabel(item: { width?: number; height?: number } | undefined) {
+  if (!item?.width || !item.height) return null
+  return `${item.width}×${item.height}`
+}
+
+export function pickDashVideo(streams: DashStream[]): DashStream | null {
+  const usable = streams.filter((stream) => stream.baseUrl && stream.width > 0 && stream.height > 0)
+  if (usable.length === 0) return null
+  const maxArea = Math.max(...usable.map((stream) => stream.width * stream.height))
+  return (
+    usable
+      .filter((stream) => stream.width * stream.height === maxArea)
+      .sort(
+        (left, right) =>
+          (left.codecid === 7 ? 0 : 1) - (right.codecid === 7 ? 0 : 1) ||
+          right.bandwidth - left.bandwidth
+      )[0] ?? null
+  )
+}
+
+export function pickDashAudio(streams: DashStream[]): DashStream | null {
+  return (
+    streams
+      .filter((stream) => stream.baseUrl)
+      .sort((left, right) => right.bandwidth - left.bandwidth)[0] ?? null
+  )
+}
+
+export function collectDynamicImages(major: DynamicMajor | undefined): DynamicImage[] {
+  const all = [...(major?.draw?.items ?? []), ...(major?.opus?.pics ?? [])]
+  const seen = new Set<string>()
+  const images: DynamicImage[] = []
+  for (const image of all) {
+    const url = (image.url ?? image.src)?.trim()
+    if (!url) continue
+    try {
+      if (!isBilibiliImageHost(new URL(url).hostname)) continue
+    } catch {
+      continue
+    }
+    if (seen.has(url)) continue
+    seen.add(url)
+    images.push({ url, width: image.width, height: image.height })
+  }
+  return images
+}
+
+async function resolveVideo(
+  target: Extract<BilibiliTarget, { kind: 'video' }>,
+  dynamicText: string | undefined,
+  signal: AbortSignal
+): Promise<ResolvedMedia> {
+  const view = await fetchView(target, signal)
+  const pages = view.pages ?? []
+  if (pages.length > 0 && target.page > pages.length) {
+    throw new AppError('INVALID_URL', '视频没有这个分 P', 400)
+  }
+  const page = pages[target.page - 1] ?? pages[0]
+  const cid = page?.cid
+  if (!cid) throw new AppError('RESOLVE_FAILED', '没有找到视频分 P', 422)
+
+  const title = view.title?.trim() || `B 站视频 ${view.bvid}`
+  const desc = dynamicText ?? view.desc?.trim()
+  const author = view.owner?.name?.trim() || undefined
+  const cover = view.pic ? normalizeMediaUrl(view.pic) : undefined
+  const baseName = safeBaseName(title, `bilibili_${view.bvid}`)
+
+  let item: MediaSource | null = null
+  const credential = getCredential('bilibili')
+  if (credential) {
+    try {
+      const dash = await fetchDash(view.bvid, cid, signal, credential.cookie)
+      const video = pickDashVideo(dash.video)
+      const audio = pickDashAudio(dash.audio)
+      if (video && audio) {
+        item = {
+          index: 0,
+          kind: 'video',
+          label: `${video.width}×${video.height}`,
+          fileNameBase: baseName,
+          source: normalizeMediaUrl(video.baseUrl),
+          audioSource: normalizeMediaUrl(audio.baseUrl)
+        }
+      }
+    } catch (error) {
+      if (signal.aborted) throw error
+    }
+  }
+
+  if (!item) {
+    const progressive = await fetchProgressive(view.bvid, cid, signal)
+    const urls = progressive.urls.map(normalizeMediaUrl)
+    item = {
+      index: 0,
+      kind: 'video',
+      label:
+        dimensionLabel(page?.dimension) ??
+        dimensionLabel(view.dimension) ??
+        `清晰度 ${progressive.quality}`,
+      fileNameBase: baseName,
+      source: urls[0],
+      ...(urls.length > 1 ? { segmentSources: urls } : {})
+    }
+  }
+
+  const resolved: ResolvedMedia = {
+    platform: 'bilibili',
+    kind: 'video',
+    title,
+    desc: desc || undefined,
+    author,
+    cover,
+    durationMs: view.duration > 0 ? view.duration * 1000 : undefined,
+    items: [item]
+  }
+
+  resolved.coverCandidates = buildCoverCandidates(
+    resolved,
+    `${baseName}_封面`,
+    isBilibiliImageHost,
+    cover ? { origins: [cover], thumb: cover } : {}
+  )
+
+  return resolved
+}
+
+async function resolveDynamic(id: string, signal: AbortSignal): Promise<ResolvedMedia> {
+  const detail = await fetchDynamic(id, signal)
+  const outerText = detail.modules?.module_dynamic?.desc?.text?.trim() ?? ''
+  const author = detail.modules?.module_author?.name?.trim() || undefined
+  const item = detail.type === 'DYNAMIC_TYPE_FORWARD' && detail.orig ? detail.orig : detail
+  const major = item.modules?.module_dynamic?.major
+
+  if (major?.archive?.bvid) {
+    return resolveVideo(
+      { kind: 'video', bvid: major.archive.bvid, page: 1 },
+      outerText || undefined,
+      signal
+    )
+  }
+
+  const images = collectDynamicImages(major)
+  if (images.length === 0) {
+    throw new AppError('NO_MEDIA', '这条动态没有可下载的媒体', 422)
+  }
+
+  const title = outerText
+    ? outerText.slice(0, 60)
+    : author
+      ? `${author}的 B 站动态`
+      : `B 站动态 ${id}`
+  const baseName = safeBaseName(title, `bilibili_${id}`)
+
+  const items: MediaSource[] = []
+  images.slice(0, 40).forEach((image, index) => {
+    const source = (image.url ?? image.src) ? normalizeMediaUrl(image.url ?? image.src ?? '') : ''
+    if (!source) return
+    items.push({
+      index,
+      kind: 'image',
+      label: dimensionLabel(image) ?? `图片 ${index + 1}`,
+      fileNameBase: `${baseName}_${index + 1}`,
+      source
+    })
+  })
+
+  return {
+    platform: 'bilibili',
+    kind: 'images',
+    title,
+    desc: outerText || undefined,
+    author,
+    cover: items[0]?.source,
+    items
+  }
+}
+
+export async function resolveBilibili(input: string, signal: AbortSignal): Promise<ResolvedMedia> {
+  const extracted = extractUrl(input)
+  if (!extracted) throw new AppError('UNSUPPORTED_PLATFORM', '没有找到 B 站链接', 400)
+
+  const expanded = await expandShortLink(new URL(extracted), signal)
+  const target = parseTarget(expanded)
+  if (!target) throw new AppError('INVALID_URL', '链接里没有视频或动态 ID', 400)
+
+  if (target.kind === 'dynamic') return resolveDynamic(target.id, signal)
+  return resolveVideo(target, undefined, signal)
+}

@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { join } from 'node:path'
 import { paths } from './config.ts'
 
-export type CredentialPlatform = 'douyin' | 'kuaishou'
+export type CredentialPlatform = 'douyin' | 'kuaishou' | 'bilibili'
 export type CredentialSource = 'env' | 'file'
 
 export interface CredentialEntry {
@@ -21,19 +21,21 @@ export interface CredentialInfo {
 interface CredentialFile {
   douyin?: { cookie?: string; updatedAt?: number }
   kuaishou?: { cookie?: string; updatedAt?: number }
+  bilibili?: { cookie?: string; updatedAt?: number }
 }
 
 const FILE = join(paths.state, 'credentials.json')
 const ENV_NAMES: Record<CredentialPlatform, string> = {
   douyin: 'DOUYIN_COOKIE',
-  kuaishou: 'KUAISHOU_COOKIE'
+  kuaishou: 'KUAISHOU_COOKIE',
+  bilibili: 'BILIBILI_COOKIE'
 }
-const PLATFORMS: CredentialPlatform[] = ['douyin', 'kuaishou']
+const PLATFORMS: CredentialPlatform[] = ['douyin', 'kuaishou', 'bilibili']
 
 let cache: CredentialFile | null = null
 
 function isPlatform(value: unknown): value is CredentialPlatform {
-  return value === 'douyin' || value === 'kuaishou'
+  return value === 'douyin' || value === 'kuaishou' || value === 'bilibili'
 }
 
 export function isCredentialPlatform(value: unknown): value is CredentialPlatform {

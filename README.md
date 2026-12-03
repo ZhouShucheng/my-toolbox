@@ -4,10 +4,10 @@
 
 ## 包含什么
 
-| 目录                           | 说明                                                                     |
-| ------------------------------ | ------------------------------------------------------------------------ |
-| `apps/web`                     | PWA 工具箱：JSON 格式化、书签管理、抖音 / 快手视频解析；可安装、离线可用 |
-| `apps/services/media-resolver` | 本机解析服务，端口 8787，供 PWA 的视频解析页调用                         |
+| 目录                           | 说明                                                                            |
+| ------------------------------ | ------------------------------------------------------------------------------- |
+| `apps/web`                     | PWA 工具箱：JSON 格式化、书签管理、抖音 / 快手 / B 站视频解析；可安装、离线可用 |
+| `apps/services/media-resolver` | 本机解析服务，端口 8787，供 PWA 的视频解析页调用                                |
 
 前端说明见 [`apps/web/README.md`](apps/web/README.md)，服务说明见 [`apps/services/README.md`](apps/services/README.md)。
 
@@ -49,7 +49,7 @@ NODE_OPTIONS="--dns-result-order=ipv4first --no-network-family-autoselection" \
 apps/
 ├── web/                          PWA 工具箱
 └── services/
-    ├── media-resolver/           抖音 / 快手解析服务
+    ├── media-resolver/           抖音 / 快手 / B 站解析服务
     ├── data/                     Token、临时文件、平台凭据（不进 git）
     ├── .tools/                   yt-dlp 等二进制（不进 git）
     └── docs/                     端口分配、服务侧文档

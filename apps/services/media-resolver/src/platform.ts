@@ -17,6 +17,8 @@ export interface MediaSource {
   fileNameBase: string
   source: string
   allowedHost?: string
+  audioSource?: string
+  segmentSources?: string[]
 }
 
 export type CoverSourceKind = 'origin' | 'frame' | 'thumb'

@@ -1,6 +1,6 @@
 # media-resolver
 
-抖音、快手视频 / 图文解析与下载服务，供 PWA `/media` 页面调用。
+抖音、快手、B 站视频 / 图文解析与下载服务，供 PWA `/media` 页面调用。
 
 ## 结构
 
@@ -9,6 +9,7 @@ server.ts            启动入口：建目录、读 Token、起队列、监听 8
 src/                 与平台无关的核心：配置、凭据、错误、任务队列、HTTP 路由
 douyin/              抖音适配器（短链、分享页、播放地址、实况动图、下载）
 kuaishou/            快手适配器（短链、INIT_STATE、图集、实况动图、下载）
+bilibili/            B 站适配器（短链、视频、动态图文、DASH 合流、下载）
 docs/                接口契约、探测记录
 test/                单元测试（固定样本，不访问真实平台）
 ```
@@ -49,9 +50,20 @@ test/                单元测试（固定样本，不访问真实平台）
 - 本机网络会重置部分 `*.a.yximgs.com` 节点；图片在 `p6 / p17 / p24 / p3` 之间重试，封面也换到可用节点。
 - 详情见 `docs/probe-kuaishou.md`。
 
+## 平台实现要点（B 站）
+
+- 短链 `b23.tv` / `bili2233.cn` 302 展开，逐跳校验只允许 B 站域名。
+- 视频：`x/web-interface/view` 取标题、封面、作者、分 P；链接带 `?p=` 时只解析该 P，默认第 1 P。
+- 匿名 `fnval=1` 给渐进式 MP4，最高 720p、单文件带音轨；保存 `BILIBILI_COOKIE`（含 `SESSDATA`）后改用 `fnval=16` DASH，取最高分辨率，再用 `ffmpeg -c copy` 合流，失败回退渐进式。
+- DASH 只做无损封装；分段 `durl` 用 `ffmpeg -f concat -c copy` 拼接。
+- 视频 CDN 必须带 `Referer: https://www.bilibili.com/`，只允许 `.bilivideo.com` / `.bilivideo.cn` / `.akamaized.net`；图片只允许 `.hdslb.com`。
+- 动态：`x/polymer/web-dynamic/v1/detail`；DRAW / OPUS 取图片，AV 转视频解析，FORWARD 读 `item.orig`；WORD / ARTICLE / 直播分享返回 `NO_MEDIA`。
+- 番剧、课程、充电专属、地区限制内容不绕过。
+- 详情见 `docs/probe-bilibili.md`。
+
 ## 平台凭据
 
-- 三种提供方式：`apps/services/data/state/credentials.json`（600）、`DOUYIN_COOKIE` / `KUAISHOU_COOKIE` 环境变量、`/api/credentials` 本机 API（需 Bearer Token）。
+- 三种提供方式：`apps/services/data/state/credentials.json`（600）、`DOUYIN_COOKIE` / `KUAISHOU_COOKIE` / `BILIBILI_COOKIE` 环境变量、`/api/credentials` 本机 API（需 Bearer Token）。
 - `GET /api/credentials` 只返回配置状态，不返回 Cookie 明文；`PUT` / `DELETE` 写入或删除文件。
 - 凭据只用于读取用户本人可见的公开作品；不要用于私密、付费或 DRM 内容，不写日志，不回传前端。
 - 凭据缺失、失效或被风控时保留静态图，并在 `result.live` 里给出原因。
@@ -77,6 +89,7 @@ test/                单元测试（固定样本，不访问真实平台）
 | `ALLOWED_ORIGINS`     | 4173 / 5173 的本地地址 | CORS 白名单                    |
 | `DOUYIN_COOKIE`       | 空                     | 抖音实况动图凭据，覆盖文件     |
 | `KUAISHOU_COOKIE`     | 空                     | 快手实况动图凭据，覆盖文件     |
+| `BILIBILI_COOKIE`     | 空                     | B 站 1080p 凭据，覆盖文件      |
 | `THIRD_PARTY_API_URL` | 空                     | 第三方兜底地址，启用时覆盖文件 |
 | `THIRD_PARTY_API_KEY` | 空                     | 第三方兜底密钥，覆盖文件       |
 | `THIRD_PARTY_ENABLED` | 空                     | `1` / `true` 启用第三方兜底    |

@@ -6,7 +6,7 @@
 
 ```text
 apps/web/                        PWA 工具箱（Vue 3 + Vite，纯前端，端口 5173）
-apps/services/media-resolver/    抖音 / 快手视频与图文解析、下载服务（127.0.0.1:8787）
+apps/services/media-resolver/    抖音 / 快手 / B 站视频与图文解析、下载服务（127.0.0.1:8787）
 apps/services/data/              Token、临时文件、会话状态、平台凭据（不进 git）
 apps/services/.tools/            yt-dlp 等二进制（不进 git）
 apps/services/docs/              端口分配、服务侧文档
@@ -17,7 +17,7 @@ docs/                            文档索引
 
 - `apps/web/AGENTS.md`：页面、路由、PWA、书签与 JSON 工具、测试与冒烟
 - `apps/services/AGENTS.md`：服务集合约定、凭据、第三方兜底
-- `apps/services/media-resolver/AGENTS.md`：抖音 / 快手适配器实现要点
+- `apps/services/media-resolver/AGENTS.md`：抖音 / 快手 / B 站适配器实现要点
 
 ## 维护规则（重要）
 
@@ -85,9 +85,9 @@ NODE_OPTIONS="--dns-result-order=ipv4first --no-network-family-autoselection" \
 
 ## 服务清单
 
-| 服务           | 目录                           | 端口 | 说明                                                      |
-| -------------- | ------------------------------ | ---- | --------------------------------------------------------- |
-| media-resolver | `apps/services/media-resolver` | 8787 | 抖音 / 快手视频与图文解析、下载，供 PWA `/media` 页面调用 |
+| 服务           | 目录                           | 端口 | 说明                                                             |
+| -------------- | ------------------------------ | ---- | ---------------------------------------------------------------- |
+| media-resolver | `apps/services/media-resolver` | 8787 | 抖音 / 快手 / B 站视频与图文解析、下载，供 PWA `/media` 页面调用 |
 
 ## 环境
 

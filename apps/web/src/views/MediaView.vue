@@ -45,6 +45,7 @@ const settingsError = ref('')
 const credentialStatus = ref('')
 const draftDouyinCookie = ref('')
 const draftKuaishouCookie = ref('')
+const draftBilibiliCookie = ref('')
 const credentialInfo = ref<CredentialInfo[]>([])
 const thirdPartyInfo = ref<ThirdPartyInfo | null>(null)
 const draftThirdPartyUrl = ref('')
@@ -53,7 +54,7 @@ const draftThirdPartyEnabled = ref(false)
 const draftThirdPartyAck = ref(false)
 
 interface CredentialInfo {
-  platform: 'douyin' | 'kuaishou'
+  platform: 'douyin' | 'kuaishou' | 'bilibili'
   configured: boolean
   source: 'env' | 'file' | null
   updatedAt: number | null
@@ -152,11 +153,11 @@ async function loadCredentials() {
   }
 }
 
-function isCredentialConfigured(platform: 'douyin' | 'kuaishou') {
+function isCredentialConfigured(platform: 'douyin' | 'kuaishou' | 'bilibili') {
   return credentialInfo.value.some((entry) => entry.platform === platform && entry.configured)
 }
 
-async function saveCredential(platform: 'douyin' | 'kuaishou', cookie: string) {
+async function saveCredential(platform: 'douyin' | 'kuaishou' | 'bilibili', cookie: string) {
   const response = await apiFetch('/api/credentials', {
     method: 'PUT',
     headers: { 'content-type': 'application/json' },
@@ -165,10 +166,11 @@ async function saveCredential(platform: 'douyin' | 'kuaishou', cookie: string) {
   if (!response.ok) throw new Error('credential save failed')
 }
 
-async function deleteCredential(platform: 'douyin' | 'kuaishou') {
+async function deleteCredential(platform: 'douyin' | 'kuaishou' | 'bilibili') {
+  const names = { douyin: '抖音', kuaishou: '快手', bilibili: 'B 站' } as const
   try {
     await apiFetch(`/api/credentials/${platform}`, { method: 'DELETE' })
-    credentialStatus.value = `${platform === 'douyin' ? '抖音' : '快手'}凭据已删除`
+    credentialStatus.value = `${names[platform]}凭据已删除`
     await loadCredentials()
   } catch {
     credentialStatus.value = '删除凭据失败，请检查服务是否运行'
@@ -220,6 +222,7 @@ function openSettings() {
   draftToken.value = resolver.token
   draftDouyinCookie.value = ''
   draftKuaishouCookie.value = ''
+  draftBilibiliCookie.value = ''
   draftThirdPartyUrl.value = ''
   draftThirdPartyKey.value = ''
   draftThirdPartyEnabled.value = thirdPartyInfo.value?.enabled ?? false
@@ -244,10 +247,12 @@ async function saveSettings() {
 
   const douyinCookie = draftDouyinCookie.value.trim()
   const kuaishouCookie = draftKuaishouCookie.value.trim()
-  if (douyinCookie || kuaishouCookie) {
+  const bilibiliCookie = draftBilibiliCookie.value.trim()
+  if (douyinCookie || kuaishouCookie || bilibiliCookie) {
     try {
       if (douyinCookie) await saveCredential('douyin', douyinCookie)
       if (kuaishouCookie) await saveCredential('kuaishou', kuaishouCookie)
+      if (bilibiliCookie) await saveCredential('bilibili', bilibiliCookie)
     } catch {
       settingsError.value = '平台凭据保存失败，请检查服务是否运行'
       return
@@ -276,9 +281,11 @@ async function saveSettings() {
 
   resolver.save({ baseUrl: normalized, token: draftToken.value })
   settingsError.value = ''
-  credentialStatus.value = douyinCookie || kuaishouCookie ? '平台凭据已保存到本机服务' : ''
+  credentialStatus.value =
+    douyinCookie || kuaishouCookie || bilibiliCookie ? '平台凭据已保存到本机服务' : ''
   draftDouyinCookie.value = ''
   draftKuaishouCookie.value = ''
+  draftBilibiliCookie.value = ''
   draftThirdPartyUrl.value = ''
   draftThirdPartyKey.value = ''
   showSettings.value = false
@@ -498,7 +505,7 @@ onBeforeUnmount(() => {
       </p>
 
       <p class="media-hint">
-        实况动图需要你自己的平台凭据（可选），只保存在本机服务，不会回传页面。
+        平台凭据（可选）：抖音 / 快手用于实况动图，B 站用于 1080p；只保存在本机服务，不会回传页面。
       </p>
       <div class="media-form">
         <label class="media-field" for="douyin-cookie">
@@ -527,6 +534,19 @@ onBeforeUnmount(() => {
             placeholder="已配置则留空；粘贴浏览器里的完整 Cookie"
           />
         </label>
+        <label class="media-field" for="bilibili-cookie">
+          <span>B 站 Cookie <em v-if="isCredentialConfigured('bilibili')">（已配置）</em></span>
+          <input
+            id="bilibili-cookie"
+            v-model="draftBilibiliCookie"
+            name="bilibiliCookie"
+            type="password"
+            autocomplete="off"
+            spellcheck="false"
+            aria-label="B 站 Cookie"
+            placeholder="可选；配置后可用 1080p，需包含 SESSDATA"
+          />
+        </label>
       </div>
       <p v-if="credentialStatus" class="media-hint" role="status">{{ credentialStatus }}</p>
       <div class="media-form-actions">
@@ -546,6 +566,14 @@ onBeforeUnmount(() => {
         >
           清除快手凭据
         </button>
+        <button
+          v-if="isCredentialConfigured('bilibili')"
+          class="btn btn-ghost btn-sm"
+          type="button"
+          @click="deleteCredential('bilibili')"
+        >
+          清除 B 站凭据
+        </button>
       </div>
 
       <details class="media-guide">
@@ -556,7 +584,8 @@ onBeforeUnmount(() => {
         </p>
         <p>
           手机：用 Kiwi Browser 登录并装 Cookie-Editor 扩展，导出「Header
-          String」；快手需先在浏览器手动通过验证。 抖音 Cookie 必须包含 <code>UIFID</code>。Cookie
+          String」；快手需先在浏览器手动通过验证。 抖音 Cookie 必须包含 <code>UIFID</code>；B 站
+          Cookie 需包含 <code>SESSDATA</code>，没有也能解析，但视频最高 720p。Cookie
           不要发给别人或第三方网站。
         </p>
       </details>
