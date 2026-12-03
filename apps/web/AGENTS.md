@@ -1,0 +1,97 @@
+# AGENTS.md
+
+面向接手本项目的 AI agent。`README.md` 给人看；实现细节在 `docs/`，本文件只保留每次任务都要知道的约束和导航。
+
+## 维护规则（重要）
+
+- **文档只在任务收尾更新一次**：代码、测试、构建通过后（改 UI 再加 smoke），统一更新本文件、`docs/`、`README.md`，并随最后一次提交；不要边做边反复改，纯讨论、调研不改文档。
+- 文档记录**项目当前状态**，不是变更日志；只改受影响章节，不按日期追加“今天改了什么”。
+- 本轮没有命令、结构、行为变化时不更新文档；之前不能用、后来能用的能力要删掉旧限制，不要保留过时信息。
+- 提交前至少跑 `pnpm format:check`、`pnpm lint`、`pnpm test`、`pnpm build`；改 UI 再加 `pnpm smoke`。
+- 当前仓库**没有配置远程仓库**。未经用户明确要求，不要 `git push`、不要创建 GitHub 仓库。
+
+## 项目概览
+
+- 一个自用的**本地小工具 PWA**：首页用卡片展示工具；手机 / 电脑可用，可安装到主屏幕，离线可用。书签与 JSON 数据只在浏览器里处理。
+- 现有 **JSON 格式化**、**书签管理** 和 **视频解析** 三个工具；工具注册表在 `src/tools.ts`，路由在 `src/router/index.ts`，工具页全部懒加载。
+- 视频解析由独立的本机服务 `media-resolver` 提供（`/root/projects/my-app-services/apps/media-resolver`，端口 8787）；PWA 页面只负责粘贴、轮询和下载。服务没启动时页面给出启动命令。
+- 技术栈：Vue 3 + TypeScript + Vite 6，Vue Router（hash 模式），Pinia（主题 + 解析服务配置），原生 CSS，手写 Service Worker；pnpm 10、Node >= 22.18。详细版本见 `docs/architecture.md`。
+
+## 关键规则
+
+- 数据只存本机 localStorage；所有读写都包 `try/catch`，隐私模式 / 容量满时不能崩。
+- 用户输入只通过 `{{ }}` 渲染，**禁止 `v-html`**。
+- 加工具必须懒加载（`() => import(...)`），不要把所有工具打进首页主包。
+- 改 `public/sw.js` 的应用壳 URL 或缓存策略时，**必须递增 `CACHE_NAME`**（当前 `toolbox-v3`）。
+- `index.html` 内联主题脚本与 `src/stores/settings.ts` 的键名和判断逻辑**必须一致**，否则首屏会闪。
+- 不引入 UI 组件库；图标优先 lucide，其次内联 SVG。
+- `lucide-vue-next` 在 `package.json` 里用 tarball URL 锁版本；不要随手改回 `^0.468.0` 后不验证安装。
+- 不手改 `pnpm-lock.yaml`；新增依赖前先确认必要性。
+- 改 UI 或使用现代 Web API 前，可按需加载 `modern-web-guidance` skill（或 `@modern-web-guidance`）查相关指南；指南只是参考，不覆盖本项目约束，落地后仍要跑测试和 UI 冒烟。
+- 新特性以 Baseline Widely available 为底线；不够 Baseline 时必须特性检测或给轻量回退，不引入 polyfill 依赖。
+- 视频解析不要把链接发给第三方解析 API；只调用本机 `127.0.0.1:8787`。去水印只使用平台返回的干净源，不做像素处理。
+- 本地服务器只绑定 `127.0.0.1`。
+
+## 常用命令
+
+```bash
+pnpm install        # 安装依赖
+pnpm dev            # 开发服务器
+pnpm test           # 单元测试（Node 原生跑 TS）
+pnpm lint           # ESLint 检查
+pnpm lint:fix       # ESLint 自动修复
+pnpm format         # Prettier 写入
+pnpm format:check   # Prettier 只检查，不改文件
+pnpm build          # vue-tsc 类型检查 + Vite 构建
+pnpm preview        # 预览 dist
+pnpm smoke          # Playwright UI 冒烟测试（需先 build）
+pnpm shot           # 截一张页面图；加 --frames 抓弹窗动效帧
+pnpm icons          # 重新生成 PWA 图标
+```
+
+本机网络有 IPv6 黑洞问题，安装依赖卡住时用：
+
+```bash
+NODE_OPTIONS="--dns-result-order=ipv4first --no-network-family-autoselection" \
+  pnpm install --network-concurrency=1
+```
+
+## 文档地图
+
+| 要改什么                                                                               | 先读                   |
+| -------------------------------------------------------------------------------------- | ---------------------- |
+| 启动流程、路由、加工具、PWA、主题、样式 / 响应式 / 可访问性                            | `docs/architecture.md` |
+| 书签导入导出、文件夹、排序记忆、拖动、批量操作、行内菜单、搜索、布局 / 吸顶 / 滚动记忆 | `docs/bookmarks.md`    |
+| JSON 校验器、格式化 / 压缩、草稿与选项、动作按钮和状态提示                             | `docs/json-tool.md`    |
+| 视频解析页面、服务设置、任务轮询、下载链接、错误映射、隐私边界                         | `docs/media.md`        |
+| 单元测试、冒烟、截图、Playwright、验收清单、部署后的 PWA 检查                          | `docs/testing.md`      |
+
+## 环境与坑
+
+- 运行在 Android 手机上的 Ubuntu，无显示器；已装 Playwright headless Chromium，可做 UI 验证。
+- 已配置全局 Playwright MCP（headless、390×844 视口、空闲 5 分钟自动关浏览器），交互式看页面 / 点流程优先用它；用完调用 `browser_close` 释放内存。
+- 内存 / CPU 有限：只跑一个 Chromium 实例，不要并行多开，用完关掉本地服务。
+- 不要在手机上跑 Gradle / Android SDK / 大型构建；这个项目只做 Web / PWA。
+- 改 UI 后必须 `pnpm build && pnpm smoke`，光看类型检查不够。smoke 里的视频解析用本地 mock 服务，不访问真实平台。
+- 本机解析服务需要时手动启动：`cd /root/projects/my-app-services/apps/media-resolver && pnpm start`；Token 在 `my-app-services/data/token.txt`。
+
+## 完成标准
+
+按顺序执行，全部通过再提交：
+
+```bash
+pnpm format:check
+pnpm lint
+pnpm test
+pnpm build
+```
+
+改 UI 再加：
+
+```bash
+pnpm build && pnpm smoke
+```
+
+Playwright MCP 只用于开发中的探索式检查，不能替代 `pnpm smoke`；改 UI 后仍要跑全量 smoke。
+
+最后统一更新一次文档。涉及 PWA / 部署时按 `docs/testing.md` 做 `curl` 检查。
