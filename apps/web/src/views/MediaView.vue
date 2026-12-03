@@ -78,6 +78,18 @@ const imageMedia = computed(() => result.value?.media.filter((item) => item.kind
 const liveNotice = computed(() => liveHint(result.value?.live))
 const thirdPartyNotice = computed(() => thirdPartyHint(result.value?.live))
 const durationText = computed(() => formatDuration(result.value?.durationMs))
+const coverReady = computed(() => {
+  const value = result.value
+  const cover = value?.coverDownload
+  if (!value || !cover?.url) return null
+  if (!(value.kind === 'video' || value.kind === 'live' || value.live?.detected)) return null
+  return { href: joinUrl(resolver.baseUrl, cover.url), fileName: cover.fileName }
+})
+const coverFailed = computed(() => {
+  const value = result.value
+  if (!value || value.coverDownload?.state !== 'failed') return false
+  return value.kind === 'video' || value.kind === 'live' || value.live?.detected === true
+})
 const healthTone = computed(() => {
   if (health.value === 'online') return 'is-online'
   if (health.value === 'offline') return 'is-offline'
@@ -688,6 +700,16 @@ onBeforeUnmount(() => {
           <h2>{{ result.title }}</h2>
           <p v-if="result.author" class="media-author">@{{ result.author }}</p>
           <p v-if="durationText" class="media-meta">时长 {{ durationText }}</p>
+          <a
+            v-if="coverReady"
+            class="btn btn-ghost btn-sm media-cover-link"
+            :href="coverReady.href"
+            :download="coverReady.fileName"
+          >
+            <Download :size="15" />
+            下载封面
+          </a>
+          <p v-else-if="coverFailed" class="media-cover-failed">封面下载失败</p>
         </div>
       </div>
 

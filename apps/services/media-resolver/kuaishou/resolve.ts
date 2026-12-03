@@ -1,9 +1,10 @@
 import { config } from '../src/config.ts'
+import { buildCoverSource } from '../src/cover.ts'
 import { AppError } from '../src/errors.ts'
 import type { LiveInfo, ResolvedMedia } from '../src/platform.ts'
 import { buildLiveMediaSource, getKuaishouLive } from './live.ts'
 import { readPhoto, toResolvedMedia, type KuaishouPhotoNode } from './share.ts'
-import { expandShortLink, extractUrl, parsePhotoId } from './url.ts'
+import { expandShortLink, extractUrl, isKuaishouMediaHost, parsePhotoId } from './url.ts'
 
 const SHARE_HOSTS = ['v.m.chenzhongtech.com', 'm.gifshow.com']
 
@@ -54,24 +55,27 @@ async function withLive(
 ): Promise<ResolvedMedia> {
   const resolved = toResolvedMedia(photo, id)
   const live = await getKuaishouLive(photo, id, input, signal)
-  if (!live.detected) return resolved
+  if (live.detected) {
+    const info: LiveInfo = {
+      detected: true,
+      motionAvailable: live.videos.length > 0,
+      provider: live.videos.length > 0 ? (live.provider ?? 'local') : undefined,
+      reason: live.reason
+    }
+    resolved.live = info
 
-  const info: LiveInfo = {
-    detected: true,
-    motionAvailable: live.videos.length > 0,
-    provider: live.videos.length > 0 ? (live.provider ?? 'local') : undefined,
-    reason: live.reason
+    if (live.videos.length > 0 && resolved.items.length > 0) {
+      live.videos.forEach((video, index) => {
+        resolved.items.push(
+          buildLiveMediaSource(video, resolved.items.length, `kuaishou_${id}_live${index + 1}`)
+        )
+      })
+      resolved.kind = 'live'
+    }
   }
-  resolved.live = info
 
-  if (live.videos.length > 0 && resolved.items.length > 0) {
-    live.videos.forEach((video, index) => {
-      resolved.items.push(
-        buildLiveMediaSource(video, resolved.items.length, `kuaishou_${id}_live${index + 1}`)
-      )
-    })
-    resolved.kind = 'live'
-  }
+  resolved.coverSource =
+    buildCoverSource(resolved, `kuaishou_${id}_cover`, isKuaishouMediaHost) ?? undefined
 
   return resolved
 }

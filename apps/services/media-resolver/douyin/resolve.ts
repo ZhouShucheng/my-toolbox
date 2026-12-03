@@ -1,10 +1,17 @@
 import { config } from '../src/config.ts'
+import { buildCoverSource } from '../src/cover.ts'
 import { AppError } from '../src/errors.ts'
 import type { LiveInfo, ResolvedMedia } from '../src/platform.ts'
 import { buildLiveMediaSource, getDouyinLive } from './live.ts'
 import { getTtwid, refreshTtwid } from './session.ts'
 import { readShareItem, toResolvedMedia, type DouyinItem } from './share.ts'
-import { expandShortLink, extractUrl, parseAwemeTarget, type AwemeKind } from './url.ts'
+import {
+  expandShortLink,
+  extractUrl,
+  isDouyinMediaHost,
+  parseAwemeTarget,
+  type AwemeKind
+} from './url.ts'
 
 const SHARE_BASE = 'https://m.douyin.com/share'
 
@@ -54,24 +61,27 @@ async function withLive(
 ): Promise<ResolvedMedia> {
   const resolved = toResolvedMedia(item, id)
   const live = await getDouyinLive(item, id, input, signal)
-  if (!live.detected) return resolved
+  if (live.detected) {
+    const info: LiveInfo = {
+      detected: true,
+      motionAvailable: live.videos.length > 0,
+      provider: live.videos.length > 0 ? (live.provider ?? 'local') : undefined,
+      reason: live.reason
+    }
+    resolved.live = info
 
-  const info: LiveInfo = {
-    detected: true,
-    motionAvailable: live.videos.length > 0,
-    provider: live.videos.length > 0 ? (live.provider ?? 'local') : undefined,
-    reason: live.reason
+    if (live.videos.length > 0 && resolved.items.length > 0) {
+      live.videos.forEach((video, index) => {
+        resolved.items.push(
+          buildLiveMediaSource(video, resolved.items.length, `douyin_${id}_live${index + 1}`)
+        )
+      })
+      resolved.kind = 'live'
+    }
   }
-  resolved.live = info
 
-  if (live.videos.length > 0 && resolved.items.length > 0) {
-    live.videos.forEach((video, index) => {
-      resolved.items.push(
-        buildLiveMediaSource(video, resolved.items.length, `douyin_${id}_live${index + 1}`)
-      )
-    })
-    resolved.kind = 'live'
-  }
+  resolved.coverSource =
+    buildCoverSource(resolved, `douyin_${id}_cover`, isDouyinMediaHost) ?? undefined
 
   return resolved
 }

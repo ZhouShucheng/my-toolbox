@@ -158,7 +158,13 @@ Cookie 写入 `data/state/credentials.json`（权限 600），也可用 `DOUYIN_
           "state": "ready",
           "url": "/api/jobs/job_a5c7655d22929d48/file?index=0&token=MJ1A8quztPEgDAj-jL4qvQ"
         }
-      ]
+      ],
+      "coverDownload": {
+        "fileName": "douyin_7123456789012345678_cover.webp",
+        "size": 48213,
+        "state": "ready",
+        "url": "/api/jobs/job_a5c7655d22929d48/cover?token=MJ1A8quztPEgDAj-jL4qvQ"
+      }
     }
   }
 }
@@ -173,6 +179,18 @@ Cookie 写入 `data/state/credentials.json`（权限 600），也可用 `DOUYIN_
   `provider` 为 `local`（本地 Cookie）或 `third-party`（第三方兜底）；第三方返回的动图 label 为「实况动图（第三方）」。
 - `url` 只在 `ready` 后出现，是相对路径；前端拼上 Base URL 即可下载。
 - `label` 是实际使用的清晰度（如 `1080p` / `720p` / `540p`）；图文是图片尺寸（如 `1080×1920`），拿不到尺寸时是「图片 N」。实况视频项 label 为「实况动图 N」。
+- `coverDownload` 只在视频或实况结果里出现，用于单独下载封面：
+  ```json
+  {
+    "fileName": "douyin_7123456789_cover.webp",
+    "size": 48213,
+    "state": "ready",
+    "url": "/api/jobs/job_xxx/cover?token=..."
+  }
+  ```
+  - 纯图文（`kind: images` 且未识别到实况）为 `null`
+  - `state` 为 `ready` / `failed`；封面下载失败不影响主媒体，任务仍为 `ready`，此时 `url` 为 `null`
+  - 封面只来自平台媒体白名单；不在白名单或没有封面时不生成
 
 ## GET /api/jobs/:id/file
 
@@ -182,6 +200,14 @@ Cookie 写入 `data/state/credentials.json`（权限 600），也可用 `DOUYIN_
 - `Content-Disposition` 同时给出 ASCII 兜底名和 `filename*=UTF-8''` 中文名。
 - 文件内容是从 CDN 下载后原样保存的字节，服务不做转码、不做二次有损压缩；平台源本身可能已经是压缩/转码版本。
 - 文件过期 / 任务删除后返回 `404`。
+
+## GET /api/jobs/:id/cover
+
+参数：`token`（任务级下载 Token，见 `coverDownload.url`），也接受主 Token 的 Bearer 头。
+
+- 只有视频 / 实况结果有封面文件；纯图文返回 `404`。
+- 封面下载失败时任务仍 `ready`，但该路由返回 `404`，前端不显示下载链接。
+- 文件同样原样回传，支持 `Range`，`Content-Disposition` 带中文名。
 
 ## DELETE /api/jobs/:id
 

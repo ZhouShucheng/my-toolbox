@@ -19,6 +19,11 @@ export interface MediaSource {
   allowedHost?: string
 }
 
+export interface CoverSource {
+  source: string
+  fileNameBase: string
+}
+
 export interface ResolvedMedia {
   platform: string
   kind: 'video' | 'images' | 'live'
@@ -26,6 +31,7 @@ export interface ResolvedMedia {
   desc?: string
   author?: string
   cover?: string
+  coverSource?: CoverSource
   durationMs?: number
   live?: LiveInfo
   items: MediaSource[]

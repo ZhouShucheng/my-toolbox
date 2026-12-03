@@ -21,6 +21,13 @@ export interface MediaItem {
   url: string | null
 }
 
+export interface CoverDownload {
+  fileName: string
+  size: number
+  state: 'ready' | 'failed'
+  url: string | null
+}
+
 export interface JobResult {
   platform: string
   kind: JobKind
@@ -31,6 +38,7 @@ export interface JobResult {
   durationMs?: number
   live?: LiveInfo
   media: MediaItem[]
+  coverDownload?: CoverDownload | null
 }
 
 export interface ResolveJob {

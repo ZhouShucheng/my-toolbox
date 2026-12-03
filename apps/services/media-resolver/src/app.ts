@@ -64,7 +64,7 @@ export function buildServer(options: ServerOptions): FastifyInstance {
     const pathname = (request.url ?? '').split('?')[0]
     if (pathname === '/health') return
     if (!pathname.startsWith('/api/')) return
-    if (/^\/api\/jobs\/[^/]+\/file$/.test(pathname)) return
+    if (/^\/api\/jobs\/[^/]+\/(?:file|cover)$/.test(pathname)) return
     if (safeEqual(bearerOf(request.headers.authorization), options.token)) return
     return reply.code(401).send({ error: { code: 'UNAUTHORIZED', message: '缺少或错误的 Token' } })
   })
@@ -248,6 +248,29 @@ export function buildServer(options: ServerOptions): FastifyInstance {
       if (!media || media.state !== 'ready') throw new AppError('NOT_FOUND', '文件不存在', 404)
 
       return sendFile(reply, join(job.dir, media.fileName), media.fileName, request.headers.range)
+    }
+  )
+
+  app.get<{ Params: { id: string }; Querystring: { token?: string } }>(
+    '/api/jobs/:id/cover',
+    async (request, reply) => {
+      const job = getJob(request.params.id)
+      if (!job) throw new AppError('NOT_FOUND', '任务不存在或已过期', 404)
+
+      const provided = request.query.token ?? bearerOf(request.headers.authorization)
+      if (!safeEqual(provided, job.fileToken) && !safeEqual(provided, options.token)) {
+        throw new AppError('UNAUTHORIZED', '下载链接无效或已过期', 401)
+      }
+      if (job.status !== 'ready' || !job.cover || job.cover.state !== 'ready') {
+        throw new AppError('NOT_FOUND', '文件不存在', 404)
+      }
+
+      return sendFile(
+        reply,
+        join(job.dir, job.cover.fileName),
+        job.cover.fileName,
+        request.headers.range
+      )
     }
   )
 

@@ -18,6 +18,12 @@ export interface JobMedia {
   state: MediaState
 }
 
+export interface JobCover {
+  fileName: string
+  size: number
+  state: 'ready' | 'failed'
+}
+
 export interface JobRecord {
   id: string
   input: string
@@ -29,6 +35,7 @@ export interface JobRecord {
   error: { code: string; message: string } | null
   resolved: ResolvedMedia | null
   media: JobMedia[]
+  cover: JobCover | null
   fileToken: string
   dir: string
   controller: AbortController
@@ -59,6 +66,12 @@ export interface PublicJob {
       state: MediaState
       url: string | null
     }>
+    coverDownload: null | {
+      fileName: string
+      size: number
+      state: 'ready' | 'failed'
+      url: string | null
+    }
   }
 }
 
@@ -81,6 +94,7 @@ export function createJob(input: string, adapter: PlatformAdapter) {
     error: null,
     resolved: null,
     media: [],
+    cover: null,
     fileToken: randomBytes(16).toString('base64url'),
     dir: join(paths.tmp, id),
     controller: new AbortController()
@@ -217,8 +231,30 @@ async function runJob(job: JobRecord) {
       media.size = result.size
       if (result.label) media.label = result.label
       finished += 1
-      job.progress = Math.round((finished / totalItems) * 100)
+      job.progress = Math.min(99, Math.round((finished / totalItems) * 100))
       job.updatedAt = Date.now()
+    }
+
+    const coverSource = resolved.coverSource
+    if (coverSource) {
+      try {
+        const cover = await job.adapter.download(
+          {
+            index: -1,
+            kind: 'image',
+            label: '封面',
+            fileNameBase: coverSource.fileNameBase,
+            source: coverSource.source
+          },
+          job.dir,
+          () => {},
+          signal
+        )
+        job.cover = { fileName: cover.fileName, size: cover.size, state: 'ready' }
+      } catch (error) {
+        if (signal.aborted) throw error
+        job.cover = { fileName: '', size: 0, state: 'failed' }
+      }
     }
 
     job.status = 'ready'
@@ -277,7 +313,18 @@ export function toPublicJob(job: JobRecord): PublicJob {
               job.status === 'ready' && media.state === 'ready'
                 ? `/api/jobs/${job.id}/file?index=${media.index}&token=${job.fileToken}`
                 : null
-          }))
+          })),
+          coverDownload: job.cover
+            ? {
+                fileName: job.cover.fileName,
+                size: job.cover.size,
+                state: job.cover.state,
+                url:
+                  job.status === 'ready' && job.cover.state === 'ready'
+                    ? `/api/jobs/${job.id}/cover?token=${job.fileToken}`
+                    : null
+              }
+            : null
         }
       : null
   }
