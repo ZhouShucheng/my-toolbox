@@ -75,7 +75,7 @@ const BATCH_IMPORT_C_HTML = `<!DOCTYPE NETSCAPE-Bookmark-file-1>
 </DL><p>`
 
 const MEDIA_MOCK_TOKEN = 'smoke-token'
-const mediaMock = { deletes: 0, mode: 'video', readyAt: 0, offline: false }
+const mediaMock = { deletes: 0, mode: 'video', readyAt: 0, offline: false, thirdParty: false }
 let mediaMockServer = null
 let MEDIA_MOCK_URL = ''
 
@@ -85,7 +85,7 @@ function mockMediaJob() {
   const downloading = mediaMock.readyAt > 0 && !ready && now >= mediaMock.readyAt - 1100
   const status = ready ? 'ready' : downloading ? 'downloading' : 'queued'
   const media =
-    mediaMock.mode === 'live'
+    mediaMock.mode === 'live' || mediaMock.mode === 'live-third-party'
       ? [
           {
             index: 0,
@@ -162,7 +162,7 @@ function mockMediaJob() {
       ? {
           platform: 'douyin',
           kind:
-            mediaMock.mode === 'live'
+            mediaMock.mode === 'live' || mediaMock.mode === 'live-third-party'
               ? 'live'
               : mediaMock.mode === 'live-unavailable'
                 ? 'images'
@@ -180,7 +180,8 @@ function mockMediaJob() {
           live: mediaMock.mode.startsWith('live')
             ? {
                 detected: true,
-                motionAvailable: mediaMock.mode === 'live',
+                motionAvailable: mediaMock.mode !== 'live-unavailable',
+                provider: mediaMock.mode === 'live-third-party' ? 'third-party' : undefined,
                 reason: mediaMock.mode === 'live-unavailable' ? 'NO_CREDENTIAL' : undefined
               }
             : undefined,
@@ -238,6 +239,38 @@ async function startMediaMock() {
       response.end()
       return
     }
+    if (url.pathname === '/api/third-party' && request.method === 'GET') {
+      sendJson(200, {
+        thirdParty: {
+          configured: mediaMock.thirdParty,
+          enabled: mediaMock.thirdParty,
+          ack: mediaMock.thirdParty,
+          host: mediaMock.thirdParty ? 'api.example.com' : null,
+          updatedAt: mediaMock.thirdParty ? Date.now() : null,
+          source: mediaMock.thirdParty ? 'file' : null
+        }
+      })
+      return
+    }
+    if (url.pathname === '/api/third-party' && request.method === 'PUT') {
+      const chunks = []
+      for await (const chunk of request) chunks.push(chunk)
+      try {
+        const body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')
+        mediaMock.thirdParty = Boolean(body.enabled && body.ack)
+      } catch {
+        mediaMock.thirdParty = false
+      }
+      response.writeHead(204, cors)
+      response.end()
+      return
+    }
+    if (url.pathname === '/api/third-party' && request.method === 'DELETE') {
+      mediaMock.thirdParty = false
+      response.writeHead(204, cors)
+      response.end()
+      return
+    }
     if (url.pathname === '/api/resolve' && request.method === 'POST') {
       const chunks = []
       for await (const chunk of request) chunks.push(chunk)
@@ -247,13 +280,15 @@ async function startMediaMock() {
         sendJson(400, { error: { code: 'UNSUPPORTED_PLATFORM', message: 'mock 不支持' } })
         return
       }
-      mediaMock.mode = text.includes('实况不可用')
-        ? 'live-unavailable'
-        : text.includes('实况')
-          ? 'live'
-          : text.includes('图文')
-            ? 'images'
-            : 'video'
+      mediaMock.mode = text.includes('第三方实况')
+        ? 'live-third-party'
+        : text.includes('实况不可用')
+          ? 'live-unavailable'
+          : text.includes('实况')
+            ? 'live'
+            : text.includes('图文')
+              ? 'images'
+              : 'video'
       mediaMock.readyAt = Date.now() + 1600
       sendJson(202, { job: mockMediaJob() })
       return
@@ -2236,6 +2271,18 @@ try {
   assert((await page.locator('.media-thumb').count()) === 1, '降级时仍应保留静态图缩略图')
   assert((await page.getByRole('link', { name: '下载' }).count()) === 1, '降级时不应显示动图下载')
   console.log('✓ 实况降级：保留静态图并提示动图不可用')
+
+  await page.getByRole('button', { name: '清空结果' }).click()
+  await shareInput.fill('第三方实况 https://v.kuaishou.com/mock-live-third-party/')
+  await page.getByRole('button', { name: '解析', exact: true }).click()
+  await page.getByRole('heading', { level: 2, name: '冒烟测试实况' }).waitFor()
+  await page.getByText('该动图由你配置的第三方服务补充').waitFor()
+  assert((await page.locator('.media-thumb').count()) === 1, '第三方实况仍只显示静态图缩略图')
+  assert(
+    (await page.getByRole('link', { name: '下载' }).count()) === 2,
+    '第三方实况应包含图片和动图下载'
+  )
+  console.log('✓ 第三方兜底：动图来源提示与混合下载')
 
   ignoreExpectedHttpErrors = true
   await shareInput.fill('bad share text')

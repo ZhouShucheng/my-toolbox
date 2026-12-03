@@ -42,6 +42,36 @@ Token 只保存在本机浏览器 localStorage（键 `toolbox:resolver`），不
 - 拿不到时结果仍是 `images`，静态图照常保留，并显示原因：`NO_CREDENTIAL` / `CREDENTIAL_INVALID` / `CAPTCHA_REQUIRED` / `MOTION_NOT_FOUND`。快手若提示需验证，请先在浏览器打开该作品完成验证，再更新 Cookie。
 - 优先使用浏览器里已经通过验证的完整 Cookie；快手需要先过一次验证码。凭据只用于读取你本人可见的公开作品。
 
+### 如何获取 Cookie
+
+**电脑 Chrome / Edge**
+
+1. 打开并登录 `https://www.douyin.com` 或 `https://www.kuaishou.com`。
+2. 快手如果出现验证，先手动完成滑块 / 安全验证。
+3. 按 `F12` → 「Network / 网络」→ 刷新页面。
+4. 点第一个主文档请求（`www.douyin.com/...` 或 `www.kuaishou.com/...`）。
+5. 在「Headers / 标头」的 `Request Headers` 里找到 `cookie:`。
+6. 复制 `cookie:` 后面的完整值，粘贴到设置里的对应输入框。
+
+Firefox 步骤类似：F12 → 网络 → 主文档请求 → 标头 → 复制 `Cookie` 请求头值。
+
+**Android 手机**
+
+- 推荐 Kiwi Browser：登录网页版，安装 Cookie-Editor 扩展，Export → 复制「Header String」。
+- 或 Firefox Android / Nightly 安装 Cookie-Editor，步骤类似。
+- 也可以电脑复制后，用密码管理器 / 剪贴板同步发到手机再粘贴。
+
+抖音 Cookie 必须包含 `UIFID`；快手需要先在浏览器里手动通过验证。Cookie 等同于临时登录凭据，不要发到聊天或第三方网站。
+
+## 第三方 API 兜底（可选）
+
+- 默认关闭。开启后只在本机 Cookie 也拿不到动轨时才调用，并且会把**原始分享链接**发送给你填写的第三方服务。
+- 设置里需要同时勾选「启用第三方兜底」和「我已知晓链接会发送给我配置的第三方服务」。
+- 请求格式：`POST <API 地址>`，`Authorization: Bearer <API 密钥>`，body `{ "url": 原分享链接, "platform": "douyin" | "kuaishou" }`。
+- 响应里常见的 `video` / `video_url` / `url` / `download_url` / `media[].url` 会被递归扫描，只取视频地址；返回的媒体域名仍要做白名单校验。
+- 第三方失败不会让任务失败，会保留静态图并显示原来的降级原因。
+- 第三方服务可能收费、限流、改接口，也可能自行处理验证码；相关风险由所选服务承担。仓库不实现自动打码。
+
 ## 接口契约
 
 完整版在 `my-app-services/apps/media-resolver/docs/api.md`。前端用到的是：
@@ -53,6 +83,9 @@ Token 只保存在本机浏览器 localStorage（键 `toolbox:resolver`），不
 | GET    | `/api/credentials`                 | 查询凭据配置状态（不含明文）   |
 | PUT    | `/api/credentials`                 | 保存平台 Cookie                |
 | DELETE | `/api/credentials/:platform`       | 删除平台 Cookie                |
+| GET    | `/api/third-party`                 | 查询第三方兜底配置状态         |
+| PUT    | `/api/third-party`                 | 保存第三方地址、密钥和开关     |
+| DELETE | `/api/third-party`                 | 删除第三方配置                 |
 | GET    | `/api/jobs/:id`                    | 任务状态、进度、结果           |
 | GET    | `/api/jobs/:id/file?index=&token=` | 下载文件，支持 Range           |
 | DELETE | `/api/jobs/:id`                    | 取消并清理                     |
@@ -78,15 +111,15 @@ Token 只保存在本机浏览器 localStorage（键 `toolbox:resolver`），不
 ## 隐私
 
 - 解析时，链接会发送到本机 `127.0.0.1:8787`，再由本机服务访问抖音或快手获取媒体。
-- 可选的实况动图 Cookie 保存在本机服务，不进浏览器 localStorage，也不发给第三方。
-- 不接入第三方解析 API，链接不会发给其他服务。
+- 可选的实况动图 Cookie 保存在本机服务，不进浏览器 localStorage。
+- 第三方兜底默认关闭；只有你主动配置并勾选确认后，分享链接才会发给该第三方服务。
 - 书签和 JSON 数据仍然只在浏览器里处理，和以前一样。
 - 去水印只使用平台返回的无水印源，不做像素擦除；拿不到干净源时明确失败。
 
 ## 限制
 
 - 服务必须在本机运行；OpenCode Mobile 的 Ubuntu 被系统回收后服务会停，需要重新启动。
-- 只处理匿名可访问的公开内容，不绕过登录、付费或 DRM。
+- 只处理公开可访问的内容；需要登录才能看的内容仍会失败，不绕过付费或 DRM。
 - 图文最多 40 张；单文件上限 512 MB；任务结果保留 60 分钟，过期自动清理。
 - 真实平台可能改版，解析失败时先看服务端日志和 `apps/media-resolver/docs/probe-douyin.md` 或 `probe-kuaishou.md`。
 

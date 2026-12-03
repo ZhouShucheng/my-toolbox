@@ -26,6 +26,7 @@ import {
   joinUrl,
   liveHint,
   normalizeBaseUrl,
+  thirdPartyHint,
   type MediaItem,
   type ResolveJob
 } from '../utils/media'
@@ -45,12 +46,26 @@ const credentialStatus = ref('')
 const draftDouyinCookie = ref('')
 const draftKuaishouCookie = ref('')
 const credentialInfo = ref<CredentialInfo[]>([])
+const thirdPartyInfo = ref<ThirdPartyInfo | null>(null)
+const draftThirdPartyUrl = ref('')
+const draftThirdPartyKey = ref('')
+const draftThirdPartyEnabled = ref(false)
+const draftThirdPartyAck = ref(false)
 
 interface CredentialInfo {
   platform: 'douyin' | 'kuaishou'
   configured: boolean
   source: 'env' | 'file' | null
   updatedAt: number | null
+}
+
+interface ThirdPartyInfo {
+  configured: boolean
+  enabled: boolean
+  ack: boolean
+  host: string | null
+  updatedAt: number | null
+  source: 'env' | 'file' | null
 }
 
 let pollTimer: number | undefined
@@ -61,6 +76,7 @@ const busy = computed(() => isBusy(job.value))
 const result = computed(() => job.value?.result ?? null)
 const imageMedia = computed(() => result.value?.media.filter((item) => item.kind === 'image') ?? [])
 const liveNotice = computed(() => liveHint(result.value?.live))
+const thirdPartyNotice = computed(() => thirdPartyHint(result.value?.live))
 const durationText = computed(() => formatDuration(result.value?.durationMs))
 const healthTone = computed(() => {
   if (health.value === 'online') return 'is-online'
@@ -132,15 +148,60 @@ async function deleteCredential(platform: 'douyin' | 'kuaishou') {
   }
 }
 
+async function loadThirdParty() {
+  try {
+    const response = await apiFetch('/api/third-party')
+    if (!response.ok) return
+    const data = (await response.json()) as { thirdParty?: ThirdPartyInfo }
+    thirdPartyInfo.value = data.thirdParty ?? null
+    draftThirdPartyEnabled.value = data.thirdParty?.enabled ?? false
+    draftThirdPartyAck.value = data.thirdParty?.ack ?? false
+  } catch {
+    // 静默处理
+  }
+}
+
+function saveThirdParty() {
+  return apiFetch('/api/third-party', {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      baseUrl: draftThirdPartyUrl.value.trim(),
+      apiKey: draftThirdPartyKey.value.trim(),
+      enabled: draftThirdPartyEnabled.value,
+      ack: draftThirdPartyAck.value
+    })
+  })
+}
+
+async function deleteThirdParty() {
+  try {
+    await apiFetch('/api/third-party', { method: 'DELETE' })
+    credentialStatus.value = '第三方兜底配置已删除'
+    draftThirdPartyUrl.value = ''
+    draftThirdPartyKey.value = ''
+    draftThirdPartyEnabled.value = false
+    draftThirdPartyAck.value = false
+    await loadThirdParty()
+  } catch {
+    credentialStatus.value = '删除第三方配置失败，请检查服务是否运行'
+  }
+}
+
 function openSettings() {
   draftBaseUrl.value = resolver.baseUrl
   draftToken.value = resolver.token
   draftDouyinCookie.value = ''
   draftKuaishouCookie.value = ''
+  draftThirdPartyUrl.value = ''
+  draftThirdPartyKey.value = ''
+  draftThirdPartyEnabled.value = thirdPartyInfo.value?.enabled ?? false
+  draftThirdPartyAck.value = thirdPartyInfo.value?.ack ?? false
   settingsError.value = ''
   credentialStatus.value = ''
   showSettings.value = true
   void loadCredentials()
+  void loadThirdParty()
 }
 
 async function saveSettings() {
@@ -166,13 +227,36 @@ async function saveSettings() {
     }
   }
 
+  const thirdPartyChanged =
+    Boolean(draftThirdPartyUrl.value.trim() || draftThirdPartyKey.value.trim()) ||
+    draftThirdPartyEnabled.value !== (thirdPartyInfo.value?.enabled ?? false)
+  if (thirdPartyChanged) {
+    if (draftThirdPartyEnabled.value && !draftThirdPartyAck.value) {
+      settingsError.value = '请先确认已知晓分享链接会发送给第三方服务'
+      return
+    }
+    try {
+      const response = await saveThirdParty()
+      if (!response.ok) {
+        settingsError.value = '第三方兜底配置保存失败，请检查地址和密钥'
+        return
+      }
+    } catch {
+      settingsError.value = '第三方兜底配置保存失败，请检查服务是否运行'
+      return
+    }
+  }
+
   resolver.save({ baseUrl: normalized, token: draftToken.value })
   settingsError.value = ''
   credentialStatus.value = douyinCookie || kuaishouCookie ? '平台凭据已保存到本机服务' : ''
   draftDouyinCookie.value = ''
   draftKuaishouCookie.value = ''
+  draftThirdPartyUrl.value = ''
+  draftThirdPartyKey.value = ''
   showSettings.value = false
   void loadCredentials()
+  void loadThirdParty()
   void checkHealth()
 }
 
@@ -279,7 +363,13 @@ function coverSource(url: string | undefined) {
 }
 
 onMounted(() => {
-  if (resolver.configured) void checkHealth()
+  if (resolver.configured) {
+    void checkHealth()
+    if (showSettings.value) {
+      void loadCredentials()
+      void loadThirdParty()
+    }
+  }
 })
 
 onBeforeUnmount(() => {
@@ -431,6 +521,80 @@ onBeforeUnmount(() => {
         </button>
       </div>
 
+      <details class="media-guide">
+        <summary>如何获取平台 Cookie</summary>
+        <p>
+          电脑：登录抖音 / 快手网页 → 按 F12 → Network → 刷新后点第一个请求 → Headers 里复制
+          <code>Cookie</code> 请求头的值。
+        </p>
+        <p>
+          手机：用 Kiwi Browser 登录并装 Cookie-Editor 扩展，导出「Header
+          String」；快手需先在浏览器手动通过验证。 抖音 Cookie 必须包含 <code>UIFID</code>。Cookie
+          不要发给别人或第三方网站。
+        </p>
+      </details>
+
+      <p class="media-hint">
+        第三方 API 兜底（可选，默认关闭）：仅本地拿不到动轨时使用，会把分享链接发给你填写的服务。
+      </p>
+      <div class="media-form">
+        <label class="media-field" for="third-party-url">
+          <span>API 地址 <em v-if="thirdPartyInfo?.configured">（已配置）</em></span>
+          <input
+            id="third-party-url"
+            v-model="draftThirdPartyUrl"
+            name="thirdPartyUrl"
+            type="text"
+            inputmode="url"
+            autocomplete="off"
+            spellcheck="false"
+            aria-label="第三方 API 地址"
+            placeholder="留空则保持当前地址，例如 https://api.example.com/parse"
+          />
+        </label>
+        <label class="media-field" for="third-party-key">
+          <span>API 密钥</span>
+          <input
+            id="third-party-key"
+            v-model="draftThirdPartyKey"
+            name="thirdPartyKey"
+            type="password"
+            autocomplete="off"
+            spellcheck="false"
+            aria-label="第三方 API 密钥"
+            placeholder="留空则保持当前密钥"
+          />
+        </label>
+      </div>
+      <div class="media-form-actions">
+        <label class="media-check" for="third-party-enabled">
+          <input
+            id="third-party-enabled"
+            v-model="draftThirdPartyEnabled"
+            type="checkbox"
+            aria-label="启用第三方兜底"
+          />
+          启用第三方兜底
+        </label>
+        <label class="media-check" for="third-party-ack">
+          <input
+            id="third-party-ack"
+            v-model="draftThirdPartyAck"
+            type="checkbox"
+            aria-label="已知晓隐私风险"
+          />
+          我已知晓链接会发送给我配置的第三方服务
+        </label>
+        <button
+          v-if="thirdPartyInfo?.configured"
+          class="btn btn-ghost btn-sm"
+          type="button"
+          @click="deleteThirdParty"
+        >
+          清除第三方配置
+        </button>
+      </div>
+
       <p v-if="settingsError" id="resolver-error" class="media-form-error" role="alert">
         {{ settingsError }}
       </p>
@@ -530,6 +694,10 @@ onBeforeUnmount(() => {
       <p v-if="liveNotice" class="media-hint media-live-notice" role="status">
         <Sparkles :size="14" aria-hidden="true" />
         {{ liveNotice }}
+      </p>
+      <p v-if="thirdPartyNotice" class="media-hint media-live-notice" role="status">
+        <Sparkles :size="14" aria-hidden="true" />
+        {{ thirdPartyNotice }}
       </p>
 
       <div v-if="result.kind === 'images' || result.kind === 'live'" class="media-gallery">

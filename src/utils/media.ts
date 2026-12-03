@@ -7,6 +7,7 @@ export type JobKind = 'video' | 'images' | 'live'
 export interface LiveInfo {
   detected: boolean
   motionAvailable: boolean
+  provider?: 'local' | 'third-party'
   reason?: 'NO_CREDENTIAL' | 'CREDENTIAL_INVALID' | 'CAPTCHA_REQUIRED' | 'MOTION_NOT_FOUND'
 }
 
@@ -124,6 +125,12 @@ export function liveHint(live?: LiveInfo): string {
     default:
       return '这是实况动图作品，目前只能下载静态原图。'
   }
+}
+
+export function thirdPartyHint(live?: LiveInfo): string {
+  return live?.provider === 'third-party'
+    ? '该动图由你配置的第三方服务补充，分享链接已发送给该服务。'
+    : ''
 }
 
 export function describeJob(job: ResolveJob): string {
