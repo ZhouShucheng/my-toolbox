@@ -2283,7 +2283,10 @@ try {
   assert((await page.getByText('@测试作者').count()) === 1, '解析结果缺少作者')
   const firstRow = page.locator('.media-row').first()
   await firstRow.waitFor()
-  assert((await firstRow.locator('.media-kind').innerText()) === '原图', '封面条目应标注来源')
+  assert(
+    (await firstRow.locator('.media-kind').innerText()) === '封面（原图）',
+    '封面条目应标注来源'
+  )
   assert((await firstRow.locator('strong').innerText()) === '1080×1384', '封面条目应显示分辨率')
   const coverHref = await firstRow
     .getByRole('link', { name: '下载', exact: true })
@@ -2336,7 +2339,8 @@ try {
     '实况应包含封面、静态图和动图下载'
   )
   assert(
-    (await page.locator('.media-row').first().locator('.media-kind').innerText()) === '抽帧',
+    (await page.locator('.media-row').first().locator('.media-kind').innerText()) ===
+      '封面（抽帧）',
     '实况封面条目应标注抽帧来源'
   )
   assert(

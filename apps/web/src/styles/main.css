@@ -2476,6 +2476,7 @@ textarea.code-area {
 }
 
 .media-kind {
+  min-width: 6.4em;
   color: var(--muted);
   font-size: 11.5px;
 }

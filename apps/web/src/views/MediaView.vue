@@ -80,10 +80,10 @@ const thirdPartyNotice = computed(() => thirdPartyHint(result.value?.live))
 const durationText = computed(() => formatDuration(result.value?.durationMs))
 const coverSourceLabel = computed(() => {
   const cover = result.value?.coverDownload
-  if (cover?.state === 'failed') return '失败'
-  if (cover?.source === 'origin') return '原图'
-  if (cover?.source === 'frame') return '抽帧'
-  if (cover?.source === 'thumb') return '缩略图'
+  if (cover?.state === 'failed') return '封面（失败）'
+  if (cover?.source === 'origin') return '封面（原图）'
+  if (cover?.source === 'frame') return '封面（抽帧）'
+  if (cover?.source === 'thumb') return '封面（缩略图）'
   return '封面'
 })
 const coverRow = computed<MediaItem | null>(() => {
