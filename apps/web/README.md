@@ -64,11 +64,11 @@
 1. 启动服务：
 
    ```bash
-   cd /root/projects/my-app-services/apps/media-resolver
-   pnpm start
+   cd /root/projects/my-toolbox
+   pnpm start:api
    ```
 
-   首次启动会打印 Token，并写入 `my-app-services/data/token.txt`。
+   首次启动会打印 Token，并写入 `apps/services/data/token.txt`。
 
 2. 打开首页「视频解析」，点「设置」，填服务地址 `http://127.0.0.1:8787` 和 Token，保存。
 3. 粘贴抖音或快手分享文案（短链、长链、图文都可以）→ 解析 → 下载。
@@ -126,7 +126,7 @@ pnpm format        # Prettier 写入
 pnpm format:check  # 只检查，不改文件
 ```
 
-配置在 `eslint.config.js` 和 `.prettierrc.json`。
+配置在 `eslint.config.js`；Prettier 配置在仓库根的 `.prettierrc.json`。
 
 ## UI 冒烟测试（可选）
 
@@ -203,7 +203,7 @@ iOS 16.4+ 且已添加到主屏幕的 PWA 支持推送；本项目暂未使用�
 ## 目录结构
 
 ```
-my-app/
+apps/web/
 ├── public/
 │   ├── favicon.svg
 │   ├── apple-touch-icon.png
@@ -242,7 +242,6 @@ my-app/
 ├── index.html
 ├── vite.config.ts
 ├── eslint.config.js
-├── .prettierrc.json
 ├── AGENTS.md
 └── package.json
 ```

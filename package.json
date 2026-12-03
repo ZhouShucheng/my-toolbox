@@ -1,0 +1,35 @@
+{
+  "name": "my-toolbox",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "packageManager": "pnpm@10.18.3",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "dev:web": "pnpm -C apps/web dev",
+    "dev:api": "pnpm -C apps/services/media-resolver dev",
+    "start:api": "pnpm -C apps/services/media-resolver start",
+    "build": "pnpm -C apps/web build",
+    "preview": "pnpm -C apps/web preview",
+    "test": "pnpm -C apps/web test && pnpm -C apps/services/media-resolver test",
+    "typecheck": "pnpm -C apps/web type-check && pnpm -C apps/services/media-resolver typecheck",
+    "lint": "pnpm -C apps/web lint && pnpm -C apps/services/media-resolver lint",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "smoke": "pnpm -C apps/web smoke",
+    "shot": "pnpm -C apps/web shot",
+    "icons": "pnpm -C apps/web icons"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.1",
+    "@types/node": "^24.0.0",
+    "eslint": "^9.39.1",
+    "eslint-config-prettier": "^10.1.8",
+    "globals": "^16.5.0",
+    "prettier": "^3.6.2",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.46.4"
+  }
+}

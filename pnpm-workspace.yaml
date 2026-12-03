@@ -1,0 +1,6 @@
+packages:
+  - apps/web
+  - apps/services/media-resolver
+
+onlyBuiltDependencies:
+  - esbuild

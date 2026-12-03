@@ -7,7 +7,7 @@ const appDir = resolve(import.meta.dirname, '..')
 export const config = {
   host: process.env.HOST ?? '127.0.0.1',
   port: Number(process.env.PORT ?? 8787),
-  dataDir: resolve(process.env.DATA_DIR ?? join(appDir, '../../data')),
+  dataDir: resolve(process.env.DATA_DIR ?? join(appDir, '../data')),
   maxFileBytes: Number(process.env.MAX_FILE_MB ?? 512) * 1024 * 1024,
   jobTtlMs: Number(process.env.JOB_TTL_MINUTES ?? 60) * 60_000,
   maxQueue: Number(process.env.MAX_QUEUE ?? 20),

@@ -70,7 +70,7 @@ interface ThirdPartyInfo {
 
 let pollTimer: number | undefined
 
-const START_COMMAND = 'cd /root/projects/my-app-services/apps/media-resolver && pnpm start'
+const START_COMMAND = 'cd /root/projects/my-toolbox && pnpm start:api'
 
 const busy = computed(() => isBusy(job.value))
 const result = computed(() => job.value?.result ?? null)
@@ -461,13 +461,13 @@ onBeforeUnmount(() => {
             required
             :aria-invalid="Boolean(settingsError)"
             :aria-describedby="settingsDescribedBy"
-            placeholder="data/token.txt 里的内容"
+            placeholder="apps/services/data/token.txt 里的内容"
           />
         </label>
       </div>
 
       <p id="resolver-help" class="media-hint">
-        Token 在 <code>my-app-services/data/token.txt</code>，只保存在本机浏览器，不会上传。
+        Token 在 <code>apps/services/data/token.txt</code>，只保存在本机浏览器，不会上传。
       </p>
 
       <p class="media-hint">

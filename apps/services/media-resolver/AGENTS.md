@@ -13,13 +13,13 @@ docs/                接口契约、探测记录
 test/                单元测试（固定样本，不访问真实平台）
 ```
 
-新增平台时在 `apps/media-resolver/<platform>/` 下写适配器，并在 `src/adapters.ts` 注册；不改 `src/` 里的队列和路由。
+新增平台时在 `apps/services/media-resolver/<platform>/` 下写适配器，并在 `src/adapters.ts` 注册；不改 `src/` 里的队列和路由。
 
 下载只做字节流复制：不转码、不二次有损压缩；文件扩展名只按内容类型命名，不改变内容。平台源本身可能是压缩/转码版本。
 
 ## 平台实现要点（抖音）
 
-- 不需要账号 Cookie，也不需要浏览器。首次请求前用字节官方 `ttwid` 注册接口拿一个匿名访问 ID，缓存在 `data/state/ttwid.json`，失效时自动重取一次。
+- 不需要账号 Cookie，也不需要浏览器。首次请求前用字节官方 `ttwid` 注册接口拿一个匿名访问 ID，缓存在 `apps/services/data/state/ttwid.json`，失效时自动重取一次。
 - 短链 `v.douyin.com/...` 用 302 `Location` 展开，逐跳校验域名。
 - 分享页 `https://m.douyin.com/share/{video|note|slides}/<id>` 的 `_ROUTER_DATA` 里有完整作品数据；`video/note/slides` 三种都试。
 - 视频下载用 `aweme.snssdk.com/aweme/v1/play/?video_id=<uri>&ratio=1080p|720p|540p`，从高到低尝试；返回 `video/mp4` 才算成功。
@@ -42,7 +42,7 @@ test/                单元测试（固定样本，不访问真实平台）
 
 ## 平台凭据
 
-- 三种提供方式：`data/state/credentials.json`（600）、`DOUYIN_COOKIE` / `KUAISHOU_COOKIE` 环境变量、`/api/credentials` 本机 API（需 Bearer Token）。
+- 三种提供方式：`apps/services/data/state/credentials.json`（600）、`DOUYIN_COOKIE` / `KUAISHOU_COOKIE` 环境变量、`/api/credentials` 本机 API（需 Bearer Token）。
 - `GET /api/credentials` 只返回配置状态，不返回 Cookie 明文；`PUT` / `DELETE` 写入或删除文件。
 - 凭据只用于读取用户本人可见的公开作品；不要用于私密、付费或 DRM 内容，不写日志，不回传前端。
 - 凭据缺失、失效或被风控时保留静态图，并在 `result.live` 里给出原因。
@@ -61,7 +61,7 @@ test/                单元测试（固定样本，不访问真实平台）
 | --------------------- | ---------------------- | ------------------------------ |
 | `HOST`                | `127.0.0.1`            | 不要改成 `0.0.0.0`             |
 | `PORT`                | `8787`                 |                                |
-| `DATA_DIR`            | 仓库根 `data/`         | 临时文件、Token、会话状态      |
+| `DATA_DIR`            | `apps/services/data/`  | 临时文件、Token、会话状态      |
 | `MAX_FILE_MB`         | `512`                  | 单个文件上限                   |
 | `JOB_TTL_MINUTES`     | `60`                   | 完成后保留时长                 |
 | `MAX_QUEUE`           | `20`                   | 排队上限，超过返回 `BUSY`      |
@@ -80,4 +80,4 @@ pnpm dev      # 自动重启
 pnpm start    # 前台运行
 ```
 
-首次启动会在 `data/token.txt` 生成 Token 并打印一次；PWA 需要它才能调用 `/api/*`。
+首次启动会在 `apps/services/data/token.txt` 生成 Token 并打印一次；PWA 需要它才能调用 `/api/*`。

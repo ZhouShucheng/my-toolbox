@@ -8,7 +8,7 @@ Base URL：`http://127.0.0.1:8787`（只监听本机）。
 Authorization: Bearer <token>
 ```
 
-Token 首次启动生成到 `data/token.txt`，权限 `600`。
+Token 首次启动生成到 `apps/services/data/token.txt`，权限 `600`。
 
 ## GET /health
 

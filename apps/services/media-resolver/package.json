@@ -7,7 +7,10 @@
     "dev": "node --watch --dns-result-order=ipv4first server.ts",
     "start": "node --dns-result-order=ipv4first server.ts",
     "test": "node --test test/*.test.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
   },
   "dependencies": {
     "fastify": "^5.2.0"

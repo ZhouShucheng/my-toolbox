@@ -4,7 +4,7 @@
 
 - 粘贴抖音或快手分享文案，解析标题、作者、封面和时长，下载无水印视频或图文，以及实况动图的静态原图与真实动轨。
 - **解析与下载不在浏览器里做**：由本机的 `media-resolver` 服务完成，PWA 只负责界面和任务轮询。
-- 服务仓库：`/root/projects/my-app-services/apps/media-resolver`，默认 `http://127.0.0.1:8787`。
+- 服务目录：`apps/services/media-resolver`（与本前端同属单仓），默认 `http://127.0.0.1:8787`。
 - 平台目前支持抖音和快手；代码结构支持按平台继续加适配器。
 
 ## 使用前
@@ -12,11 +12,11 @@
 1. 启动服务：
 
    ```bash
-   cd /root/projects/my-app-services/apps/media-resolver
-   pnpm start
+   cd /root/projects/my-toolbox
+   pnpm start:api
    ```
 
-   启动时会打印 Token，并写入 `my-app-services/data/token.txt`。
+   启动时会打印 Token，并写入 `apps/services/data/token.txt`。
 
 2. 打开「视频解析」，点状态条右侧的「设置」，填服务地址和 Token，保存。
 3. 状态条显示「解析服务已连接」即就绪。服务没启动时页面会给出上面的启动命令。
@@ -75,7 +75,7 @@ Firefox 步骤类似：F12 → 网络 → 主文档请求 → 标头 → 复制 
 
 ## 接口契约
 
-完整版在 `my-app-services/apps/media-resolver/docs/api.md`。前端用到的是：
+完整版在 `apps/services/media-resolver/docs/api.md`。前端用到的是：
 
 | 方法   | 路径                               | 说明                           |
 | ------ | ---------------------------------- | ------------------------------ |
@@ -122,7 +122,7 @@ Firefox 步骤类似：F12 → 网络 → 主文档请求 → 标头 → 复制 
 - 服务必须在本机运行；OpenCode Mobile 的 Ubuntu 被系统回收后服务会停，需要重新启动。
 - 只处理公开可访问的内容；需要登录才能看的内容仍会失败，不绕过付费或 DRM。
 - 图文最多 40 张；单文件上限 512 MB；任务结果保留 60 分钟，过期自动清理。
-- 真实平台可能改版，解析失败时先看服务端日志和 `apps/media-resolver/docs/probe-douyin.md` 或 `probe-kuaishou.md`。
+- 真实平台可能改版，解析失败时先看服务端日志和 `apps/services/media-resolver/docs/probe-douyin.md` 或 `probe-kuaishou.md`。
 
 ## 测试
 
