@@ -50,7 +50,7 @@ export function buildServer(options: ServerOptions): FastifyInstance {
       reply.header('access-control-allow-origin', origin)
       reply.header('vary', 'origin')
       reply.header('access-control-allow-headers', 'authorization, content-type')
-      reply.header('access-control-allow-methods', 'GET, POST, DELETE, OPTIONS')
+      reply.header('access-control-allow-methods', 'GET, POST, PUT, DELETE, OPTIONS')
       reply.header(
         'access-control-expose-headers',
         'content-disposition, content-length, accept-ranges, content-range'
