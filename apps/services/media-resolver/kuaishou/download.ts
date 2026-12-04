@@ -136,6 +136,37 @@ export async function downloadKuaishouVideo(
   return { fileName, size }
 }
 
+export async function downloadKuaishouAudio(
+  sources: string[],
+  dir: string,
+  fileNameBase: string,
+  onProgress: ProgressFn,
+  signal: AbortSignal
+): Promise<DownloadOutcome> {
+  let lastMessage = '音频下载失败'
+
+  for (const source of sources) {
+    try {
+      const response = await fetchMedia(source, signal)
+      const type = response.headers.get('content-type') ?? ''
+      if (!response.ok || !type.startsWith('audio/')) {
+        await response.body?.cancel().catch(() => undefined)
+        lastMessage = '音频下载失败或链接已过期'
+        continue
+      }
+      const fileName = `${fileNameBase}.m4a`
+      const size = await streamToFile(response, join(dir, fileName), onProgress, signal)
+      return { fileName, size }
+    } catch (error) {
+      if (signal.aborted) throw error
+      if (error instanceof AppError && error.code === 'TOO_LARGE') throw error
+      lastMessage = error instanceof Error ? error.message : lastMessage
+    }
+  }
+
+  throw new AppError('DOWNLOAD_FAILED', lastMessage)
+}
+
 export async function downloadKuaishouImage(
   source: string,
   dir: string,

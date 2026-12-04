@@ -8,6 +8,7 @@ import {
   Download,
   Link2,
   Loader2,
+  Music2,
   Settings2,
   Sparkles,
   Trash2,
@@ -106,6 +107,13 @@ const coverRow = computed<MediaItem | null>(() => {
 const rows = computed(() =>
   coverRow.value ? [coverRow.value, ...(result.value?.media ?? [])] : (result.value?.media ?? [])
 )
+function mediaKindText(media: MediaItem) {
+  if (media.index === -1) return coverSourceLabel.value
+  if (result.value?.kind === 'live' && media.kind === 'video') return '实况'
+  if (media.kind === 'video') return '视频'
+  if (media.kind === 'audio') return '音频'
+  return '图片'
+}
 const healthTone = computed(() => {
   if (health.value === 'online') return 'is-online'
   if (health.value === 'offline') return 'is-offline'
@@ -772,15 +780,8 @@ onBeforeUnmount(() => {
         <li v-for="media in rows" :key="media.index" class="media-row">
           <div class="media-row-main">
             <span class="media-kind">
-              {{
-                media.index === -1
-                  ? coverSourceLabel
-                  : result.kind === 'live' && media.kind === 'video'
-                    ? '实况'
-                    : media.kind === 'video'
-                      ? '视频'
-                      : '图片'
-              }}
+              <Music2 v-if="media.kind === 'audio'" :size="14" aria-hidden="true" />
+              {{ mediaKindText(media) }}
             </span>
             <strong>{{ media.label }}</strong>
             <span v-if="media.state === 'failed'" class="media-size">下载失败</span>
@@ -791,8 +792,9 @@ onBeforeUnmount(() => {
             class="btn btn-primary btn-sm"
             :href="downloadHref(media)"
             :download="media.fileName"
+            :aria-label="`下载${mediaKindText(media)} ${media.label}`"
           >
-            <Download :size="15" />
+            <Download :size="15" aria-hidden="true" />
             下载
           </a>
         </li>

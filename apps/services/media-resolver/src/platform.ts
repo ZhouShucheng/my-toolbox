@@ -1,4 +1,4 @@
-export type MediaKind = 'video' | 'image'
+export type MediaKind = 'video' | 'image' | 'audio'
 
 export type LiveUnavailableReason =
   'NO_CREDENTIAL' | 'CREDENTIAL_INVALID' | 'CAPTCHA_REQUIRED' | 'MOTION_NOT_FOUND'
@@ -22,6 +22,12 @@ export interface MediaSource {
   audioSource?: string
   audioFallbackSources?: string[]
   segmentSources?: string[]
+  /** source 本身就是音频流，按字节复制下载，不做抽轨 */
+  audioDirect?: boolean
+  /** 从同一任务里这个文件名前缀的视频抽轨，避免重复下载 */
+  extractFromBase?: string
+  /** 需要临时下载视频时用的地址；缺省用 source */
+  extractVideoSource?: string
 }
 
 export type CoverSourceKind = 'origin' | 'frame' | 'thumb'

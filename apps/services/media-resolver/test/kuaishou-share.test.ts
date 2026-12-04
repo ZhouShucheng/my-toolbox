@@ -171,9 +171,33 @@ test('视频映射为可下载媒体', () => {
   assert.equal(resolved.author, '作者甲')
   assert.equal(resolved.durationMs, 9533)
   assert.equal(resolved.cover, 'https://p6.a.yximgs.com/upic/cover.jpg')
-  assert.equal(resolved.items.length, 1)
+  assert.equal(resolved.items.length, 2)
   assert.equal(resolved.items[0]?.source, 'https://v23-3.kwaicdn.com/avc-1080.mp4')
   assert.equal(resolved.items[0]?.label, '1080p')
+  assert.equal(resolved.items[1]?.kind, 'audio')
+  assert.equal(resolved.items[1]?.extractFromBase, resolved.items[0]?.fileNameBase)
+  assert.equal(resolved.items[1]?.fileNameBase, `${resolved.items[0]?.fileNameBase}_音频`)
+})
+
+test('有声轨时音频走平台直链', () => {
+  const photo = readPhoto(
+    shareHtml({
+      photo: {
+        photoId: '3xsoundtrack',
+        photoType: 'VIDEO',
+        caption: '测试音轨',
+        mainMvUrls: [{ url: 'https://v23-3.kwaicdn.com/video.mp4' }],
+        soundTrack: { audioUrls: [{ url: 'https://hw.a.yximgs.com/bs2/audio.m4a' }] }
+      }
+    })
+  )
+  assert.ok(photo)
+  const resolved = toResolvedMedia(photo, '3xsoundtrack')
+  const audio = resolved.items[1]
+  assert.equal(audio?.kind, 'audio')
+  assert.equal(audio?.source, 'https://hw.a.yximgs.com/bs2/audio.m4a')
+  assert.equal(audio?.audioDirect, true)
+  assert.equal(audio?.extractVideoSource, 'https://v23-3.kwaicdn.com/video.mp4')
 })
 
 test('图集去重、按尺寸标注并换到可用 CDN', () => {

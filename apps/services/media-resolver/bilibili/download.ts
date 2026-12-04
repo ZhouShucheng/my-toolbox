@@ -242,6 +242,31 @@ export async function downloadBilibiliVideo(
   return { fileName, size }
 }
 
+/** DASH 音频流本身是 aac，按字节复制保存为 .m4a */
+export async function downloadBilibiliAudio(
+  item: MediaSource,
+  dir: string,
+  onProgress: ProgressFn,
+  signal: AbortSignal
+): Promise<DownloadOutcome> {
+  const fileName = `${item.fileNameBase}.m4a`
+  const outputPath = join(dir, fileName)
+  let lastError: unknown
+
+  for (const source of [item.source, ...(item.fallbackSources ?? [])]) {
+    try {
+      const response = await fetchAllowed(source, signal, isBilibiliVideoHost, item.allowedHost)
+      const size = await streamToFile(response, outputPath, onProgress, signal)
+      return { fileName, size }
+    } catch (error) {
+      if (signal.aborted) throw error
+      lastError = error
+      await rm(outputPath, { force: true }).catch(() => undefined)
+    }
+  }
+  throw lastError ?? new AppError('DOWNLOAD_FAILED', '音频下载失败')
+}
+
 export async function downloadBilibiliImage(
   source: string,
   dir: string,

@@ -104,6 +104,7 @@ async function resolveVideo(
   const baseName = safeBaseName(title, `bilibili_${view.bvid}`)
 
   let item: MediaSource | null = null
+  let audioItem: MediaSource | null = null
   const credential = getCredential('bilibili')
   if (credential) {
     try {
@@ -124,6 +125,17 @@ async function resolveVideo(
           ...(audio.backupUrls.length
             ? { audioFallbackSources: audio.backupUrls.map(normalizeMediaUrl) }
             : {})
+        }
+        audioItem = {
+          index: 1,
+          kind: 'audio',
+          label: '音频（AAC）',
+          fileNameBase: `${baseName}_音频`,
+          source: normalizeMediaUrl(audio.baseUrl),
+          ...(audio.backupUrls.length
+            ? { fallbackSources: audio.backupUrls.map(normalizeMediaUrl) }
+            : {}),
+          audioDirect: true
         }
       }
     } catch (error) {
@@ -147,6 +159,14 @@ async function resolveVideo(
         ? { segmentSources: progressive.segments.map((segment) => normalizeMediaUrl(segment.url)) }
         : {})
     }
+    audioItem = {
+      index: 1,
+      kind: 'audio',
+      label: '音频（AAC）',
+      fileNameBase: `${baseName}_音频`,
+      source: normalizeMediaUrl(primary.url),
+      extractFromBase: baseName
+    }
   }
 
   const resolved: ResolvedMedia = {
@@ -157,7 +177,7 @@ async function resolveVideo(
     author,
     cover,
     durationMs: view.duration > 0 ? view.duration * 1000 : undefined,
-    items: [item]
+    items: audioItem ? [item, audioItem] : [item]
   }
 
   resolved.coverCandidates = buildCoverCandidates(

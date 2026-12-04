@@ -182,6 +182,7 @@ Cookie 写入 `data/state/credentials.json`（权限 600），也可用 `DOUYIN_
 ```
 
 - `platform` 为 `douyin`、`kuaishou` 或 `bilibili`；`kind` 为 `video` / `images` / `live`。实况作品拿到真实动轨时是 `live`，`media` 同时包含静态图项和视频项。B 站动态图文是 `images`，视频是 `video`。
+- 视频作品额外附带一项 `media[].kind === 'audio'`（标签「音频（AAC）」、文件名 `<标题>_音频.m4a`）；图文动态没有音频项。音频失败不影响视频项。
 - `live` 字段说明实况动图状态：
   ```json
   { "detected": true, "motionAvailable": true, "provider": "local" }
@@ -221,6 +222,7 @@ Cookie 写入 `data/state/credentials.json`（权限 600），也可用 `DOUYIN_
 - `Content-Disposition` 同时给出 ASCII 兜底名和 `filename*=UTF-8''` 中文名。
 - 文件内容是从 CDN 下载后原样保存的字节，服务不做转码、不做二次有损压缩；平台源本身可能已经是压缩/转码版本。
 - B 站例外：DASH 视频/音频分离时用 `ffmpeg -c copy` 无损封装成 MP4；多段 `durl` 用 `-f concat -c copy` 拼接，都不重新编码。主地址不可达时按官方 `backup_url` 依次重试。
+- 音频例外：快手 `soundTrack` 与 B 站 DASH 的音频流按字节复制；抖音和 B 站渐进式用 `ffmpeg -vn -c:a copy` 无损抽轨，只换容器、不重新编码。
 - 文件过期 / 任务删除后返回 `404`。
 
 ## GET /api/jobs/:id/cover

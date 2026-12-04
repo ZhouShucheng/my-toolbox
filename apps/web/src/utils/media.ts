@@ -13,7 +13,7 @@ export interface LiveInfo {
 
 export interface MediaItem {
   index: number
-  kind: 'video' | 'image'
+  kind: 'video' | 'image' | 'audio'
   label: string
   fileName: string
   size: number

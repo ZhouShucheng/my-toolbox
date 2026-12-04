@@ -80,9 +80,12 @@ test('视频作品映射到播放 uri', () => {
   assert.equal(resolved.title, '含 } 和 { 的文案 #测试')
   assert.equal(resolved.author, '作者甲')
   assert.equal(resolved.durationMs, 15000)
-  assert.equal(resolved.items.length, 1)
+  assert.equal(resolved.items.length, 2)
   assert.equal(resolved.items[0]?.source, 'v0300fg10000abc')
   assert.equal(resolved.items[0]?.kind, 'video')
+  assert.equal(resolved.items[1]?.kind, 'audio')
+  assert.equal(resolved.items[1]?.extractFromBase, resolved.items[0]?.fileNameBase)
+  assert.equal(resolved.items[1]?.fileNameBase, `${resolved.items[0]?.fileNameBase}_音频`)
   assert.equal(resolved.cover, 'https://p3.douyinpic.com/cover.webp')
 })
 

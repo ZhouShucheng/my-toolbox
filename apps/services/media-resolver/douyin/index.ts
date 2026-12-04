@@ -1,3 +1,4 @@
+import { downloadExtractedAudio } from '../src/audio.ts'
 import { config } from '../src/config.ts'
 import type { PlatformAdapter } from '../src/platform.ts'
 import { downloadDouyinImage, downloadDouyinVideo } from './download.ts'
@@ -25,6 +26,11 @@ export const douyinAdapter: PlatformAdapter = {
         timeout,
         item.allowedHost
       )
+    }
+    if (item.kind === 'audio') {
+      return downloadExtractedAudio(item, dir, timeout, async (videoSource, tempBase, sig) => {
+        await downloadDouyinVideo(videoSource, dir, tempBase, onProgress, sig, item.allowedHost)
+      })
     }
     return downloadDouyinImage(item.source, dir, item.fileNameBase, onProgress, timeout)
   }

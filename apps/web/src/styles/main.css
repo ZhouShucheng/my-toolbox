@@ -2476,6 +2476,9 @@ textarea.code-area {
 }
 
 .media-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   min-width: 6.4em;
   color: var(--muted);
   font-size: 11.5px;

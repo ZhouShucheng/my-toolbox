@@ -161,6 +161,14 @@ export function toResolvedMedia(item: DouyinItem, fallbackId: string): ResolvedM
     fileNameBase: baseName,
     source: uri
   })
+  items.push({
+    index: 1,
+    kind: 'audio',
+    label: '音频（AAC）',
+    fileNameBase: `${baseName}_音频`,
+    source: uri,
+    extractFromBase: baseName
+  })
 
   return {
     platform: 'douyin',

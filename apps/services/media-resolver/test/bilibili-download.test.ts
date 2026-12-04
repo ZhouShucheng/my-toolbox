@@ -6,7 +6,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
 import { promisify } from 'node:util'
-import { downloadBilibiliImage, downloadBilibiliVideo } from '../bilibili/download.ts'
+import {
+  downloadBilibiliAudio,
+  downloadBilibiliImage,
+  downloadBilibiliVideo
+} from '../bilibili/download.ts'
 import type { MediaSource } from '../src/platform.ts'
 
 const execFileAsync = promisify(execFile)
@@ -148,6 +152,29 @@ test('DASH 视频和音频无损合流', async () => {
     const types = probe.stdout.trim().split(/\s+/)
     assert.ok(types.includes('video'))
     assert.ok(types.includes('audio'))
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()))
+  }
+})
+
+test('DASH 音频流按字节复制保存为 .m4a', async () => {
+  const server = await serveFiles({ '/audio.m4s': { path: audioFixture, type: 'audio/mp4' } })
+  const dir = await mkdtemp(join(root, 'audio-'))
+  try {
+    const port = portOf(server)
+    const item: MediaSource = {
+      index: 1,
+      kind: 'audio',
+      label: '音频（AAC）',
+      fileNameBase: '直链_音频',
+      source: `http://127.0.0.1:${port}/audio.m4s`,
+      fallbackSources: [`http://127.0.0.1:${port}/missing.m4s`],
+      audioDirect: true,
+      allowedHost: '127.0.0.1'
+    }
+    const result = await downloadBilibiliAudio(item, dir, () => {}, AbortSignal.timeout(20_000))
+    assert.equal(result.fileName, '直链_音频.m4a')
+    assert.deepEqual(await readFile(join(dir, result.fileName)), await readFile(audioFixture))
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()))
   }

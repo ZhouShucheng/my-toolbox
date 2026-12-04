@@ -146,17 +146,38 @@ function mockMediaJob() {
                 url: '/api/jobs/job_mock/file?index=1&token=file-token'
               }
             ]
-          : [
-              {
-                index: 0,
-                kind: 'video',
-                label: '720×922',
-                fileName: '冒烟测试视频_720×922.mp4',
-                size: 1048576,
-                state: 'ready',
-                url: '/api/jobs/job_mock/file?index=0&token=file-token'
-              }
-            ]
+          : mediaMock.mode === 'audio'
+            ? [
+                {
+                  index: 0,
+                  kind: 'video',
+                  label: '720×922',
+                  fileName: '冒烟测试视频_720×922.mp4',
+                  size: 1048576,
+                  state: 'ready',
+                  url: '/api/jobs/job_mock/file?index=0&token=file-token'
+                },
+                {
+                  index: 1,
+                  kind: 'audio',
+                  label: '音频（AAC）',
+                  fileName: '冒烟测试视频_音频.m4a',
+                  size: 65536,
+                  state: 'ready',
+                  url: '/api/jobs/job_mock/file?index=1&token=file-token'
+                }
+              ]
+            : [
+                {
+                  index: 0,
+                  kind: 'video',
+                  label: '720×922',
+                  fileName: '冒烟测试视频_720×922.mp4',
+                  size: 1048576,
+                  state: 'ready',
+                  url: '/api/jobs/job_mock/file?index=0&token=file-token'
+                }
+              ]
 
   return {
     id: 'job_mock',
@@ -173,13 +194,17 @@ function mockMediaJob() {
               ? 'live'
               : mediaMock.mode === 'live-unavailable'
                 ? 'images'
-                : mediaMock.mode,
+                : mediaMock.mode === 'audio'
+                  ? 'video'
+                  : mediaMock.mode,
           title:
             mediaMock.mode === 'images'
               ? '冒烟测试图文'
-              : mediaMock.mode.startsWith('live')
-                ? '冒烟测试实况'
-                : '冒烟测试视频',
+              : mediaMock.mode === 'audio'
+                ? '冒烟测试音频'
+                : mediaMock.mode.startsWith('live')
+                  ? '冒烟测试实况'
+                  : '冒烟测试视频',
           desc: '',
           author: '测试作者',
           cover: '',
@@ -342,9 +367,11 @@ async function startMediaMock() {
           ? 'live-unavailable'
           : text.includes('实况')
             ? 'live'
-            : text.includes('图文')
-              ? 'images'
-              : 'video'
+            : text.includes('音频')
+              ? 'audio'
+              : text.includes('图文')
+                ? 'images'
+                : 'video'
       mediaMock.readyAt = Date.now() + 1600
       sendJson(202, { job: mockMediaJob() })
       return
@@ -2301,14 +2328,12 @@ try {
     '封面条目应标注来源'
   )
   assert((await firstRow.locator('strong').innerText()) === '1080×1384', '封面条目应显示分辨率')
-  const coverHref = await firstRow
-    .getByRole('link', { name: '下载', exact: true })
-    .getAttribute('href')
+  const coverHref = await firstRow.getByRole('link', { name: /^下载/ }).getAttribute('href')
   assert(
     Boolean(coverHref?.startsWith(`${MEDIA_MOCK_URL}/api/jobs/job_mock/cover?`)),
     `封面下载链接异常：${coverHref}`
   )
-  const mediaDownload = page.getByRole('link', { name: '下载', exact: true }).nth(1)
+  const mediaDownload = page.getByRole('link', { name: /^下载/ }).nth(1)
   const mediaHref = await mediaDownload.getAttribute('href')
   assert(
     Boolean(mediaHref?.startsWith(`${MEDIA_MOCK_URL}/api/jobs/job_mock/file?`)),
@@ -2324,14 +2349,33 @@ try {
   assert(mockState.deletes >= 1, '清空结果没有调用 DELETE')
   console.log('✓ 清空结果会调用 DELETE 清理任务')
 
+  await shareInput.fill('音频作品 https://v.douyin.com/mock-audio/')
+  await page.getByRole('button', { name: '解析', exact: true }).click()
+  await page.getByRole('heading', { level: 2, name: '冒烟测试音频' }).waitFor()
+  await page.locator('.media-progress').waitFor({ state: 'detached' })
+  const audioRow = page.locator('.media-row').filter({ hasText: '音频（AAC）' })
+  await audioRow.waitFor()
+  assert((await audioRow.locator('.media-kind').innerText()).includes('音频'), '音频条目应标注类型')
+  assert(
+    (await page.getByRole('link', { name: /^下载/ }).count()) === 3,
+    '音频解析应包含封面、视频和音频三个下载'
+  )
+  const audioDownload = page.getByRole('link', { name: /^下载音频/ })
+  const audioHref = await audioDownload.getAttribute('href')
+  assert(
+    Boolean(audioHref?.startsWith(`${MEDIA_MOCK_URL}/api/jobs/job_mock/file?index=1&`)),
+    `音频下载链接异常：${audioHref}`
+  )
+  console.log('✓ 音频解析：独立的音频条目与下载链接')
+
+  await page.getByRole('button', { name: '清空结果' }).click()
+  await page.getByRole('heading', { level: 2, name: '冒烟测试音频' }).waitFor({ state: 'detached' })
+
   await shareInput.fill('图文作品 https://v.douyin.com/mock-note/')
   await page.getByRole('button', { name: '解析', exact: true }).click()
   await page.getByRole('heading', { level: 2, name: '冒烟测试图文' }).waitFor()
   assert((await page.locator('.media-thumb').count()) === 2, '图文缩略图数量异常')
-  assert(
-    (await page.getByRole('link', { name: '下载', exact: true }).count()) === 2,
-    '图文下载按钮数量异常'
-  )
+  assert((await page.getByRole('link', { name: /^下载/ }).count()) === 2, '图文下载按钮数量异常')
   assert(
     (await page.locator('.media-row').first().locator('.media-kind').innerText()) === '图片',
     '图文不应提供封面条目'
@@ -2348,7 +2392,7 @@ try {
   assert((await page.locator('.media-thumb').count()) === 1, '实况只应显示静态图缩略图')
   await page.getByText('实况动图 1').waitFor()
   assert(
-    (await page.getByRole('link', { name: '下载', exact: true }).count()) === 3,
+    (await page.getByRole('link', { name: /^下载/ }).count()) === 3,
     '实况应包含封面、静态图和动图下载'
   )
   assert(
@@ -2370,7 +2414,7 @@ try {
   await page.getByText('未配置平台凭据').waitFor()
   assert((await page.locator('.media-thumb').count()) === 1, '降级时仍应保留静态图缩略图')
   assert(
-    (await page.getByRole('link', { name: '下载', exact: true }).count()) === 2,
+    (await page.getByRole('link', { name: /^下载/ }).count()) === 2,
     '降级时应有封面和静态图下载'
   )
   console.log('✓ 实况降级：保留静态图并提示动图不可用')
@@ -2382,7 +2426,7 @@ try {
   await page.getByText('该动图由你配置的第三方服务补充').waitFor()
   assert((await page.locator('.media-thumb').count()) === 1, '第三方实况仍只显示静态图缩略图')
   assert(
-    (await page.getByRole('link', { name: '下载', exact: true }).count()) === 3,
+    (await page.getByRole('link', { name: /^下载/ }).count()) === 3,
     '第三方实况应包含封面、静态图和动图下载'
   )
   console.log('✓ 第三方兜底：动图来源提示与混合下载')

@@ -44,6 +44,7 @@ export interface KuaishouPhotoNode extends KuaishouPhoto {
   photoUrl?: string
   mainMvUrls?: Array<{ url?: string }>
   manifest?: KuaishouManifest | null
+  soundTrack?: { audioUrls?: Array<{ url?: string }> }
   singlePicture?: boolean
   ext_params?: {
     atlas?: KuaishouAtlas
@@ -308,6 +309,10 @@ export function toResolvedMedia(photo: KuaishouPhotoNode, fallbackId: string): R
     }
   }
 
+  const directAudio = firstAllowedMediaUrl(
+    (photo.soundTrack?.audioUrls ?? []).map((entry) => entry.url)
+  )
+
   const durationMs =
     typeof photo.duration === 'number' && photo.duration > 0
       ? photo.duration
@@ -330,6 +335,16 @@ export function toResolvedMedia(photo: KuaishouPhotoNode, fallbackId: string): R
         label: video.label,
         fileNameBase: baseName,
         source: video.url
+      },
+      {
+        index: 1,
+        kind: 'audio',
+        label: '音频（AAC）',
+        fileNameBase: `${baseName}_音频`,
+        source: directAudio ?? video.url,
+        ...(directAudio ? { audioDirect: true } : {}),
+        extractFromBase: baseName,
+        extractVideoSource: video.url
       }
     ]
   }

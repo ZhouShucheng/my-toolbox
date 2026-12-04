@@ -6,7 +6,13 @@ import { promisify } from 'node:util'
 import { AppError } from './errors.ts'
 import { config, paths } from './config.ts'
 import { log } from './logger.ts'
-import type { CoverSourceKind, LiveInfo, PlatformAdapter, ResolvedMedia } from './platform.ts'
+import type {
+  CoverSourceKind,
+  LiveInfo,
+  MediaKind,
+  PlatformAdapter,
+  ResolvedMedia
+} from './platform.ts'
 
 const execFileAsync = promisify(execFile)
 
@@ -15,7 +21,7 @@ export type MediaState = 'pending' | 'downloading' | 'ready' | 'failed'
 
 export interface JobMedia {
   index: number
-  kind: 'video' | 'image'
+  kind: MediaKind
   label: string
   fileName: string
   size: number
@@ -66,7 +72,7 @@ export interface PublicJob {
     live?: LiveInfo
     media: Array<{
       index: number
-      kind: 'video' | 'image'
+      kind: MediaKind
       label: string
       fileName: string
       size: number
