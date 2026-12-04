@@ -129,6 +129,23 @@ Cookie 写入 `data/state/credentials.json`（权限 600），也可用 `DOUYIN_
 
 - 只影响主视频；封面、图片和实况动图不降档。改画质后需要重新解析
 
+可选 `fileNameTemplate` 自定义最终文件名，三个键分别对应视频、图片、实况：
+
+```json
+{
+  "text": "https://v.douyin.com/xxxx/",
+  "fileNameTemplate": {
+    "video": "{platform}_{author}_{title}_{pubdate}_{resolution}",
+    "images": "{platform}_{author}_{title}_{pubdate}_{resolution}_{index}",
+    "live": "{platform}_{author}_{title}_{pubdate}_{resolution}_live{index}"
+  }
+}
+```
+
+支持字段：`{title}` `{author}` `{platform}` `{kind}` `{index}` `{label}` `{resolution}` `{date}` `{time}` `{pubdate}` `{pubtime}`。`{date}` / `{time}` 是本次解析完成时间，`{pubdate}` / `{pubtime}` 是作品发布时间；作品没有发布时间时对应字段为空，多余分隔符会自动折叠。未知字段返回 `400 INVALID_TEMPLATE`。
+
+文件名主体最多 200 字节；标题过长时优先截断标题，保留日期、分辨率、序号等后缀。封面基础名固定为 `{platform}_{author}_{title}_{pubdate}`，再加 `_封面`；音频跟随对应视频模板主体加 `_音频`。
+
 响应 `202`：
 
 ```json
@@ -200,7 +217,8 @@ Cookie 写入 `data/state/credentials.json`（权限 600），也可用 `DOUYIN_
 ```
 
 - `platform` 为 `douyin`、`kuaishou` 或 `bilibili`；`kind` 为 `video` / `images` / `live`。实况作品拿到真实动轨时是 `live`，`media` 同时包含静态图项和视频项。B 站动态图文是 `images`，视频是 `video`。
-- 视频作品额外附带一项 `media[].kind === 'audio'`（文件名 `<标题>_音频.m4a`）；平台直给音频流时标签为「音频（AAC）」，从视频无损抽轨时为「音频（AAC_抽轨）」。图文动态没有音频项，音频失败不影响视频项。
+- `publishedAt` 是作品发布时间（毫秒）；抖音、B 站通常有，快手取 `timestamp`，缺失时不返回。`qualityNotice` 见上面的画质兜底说明。
+- 视频作品额外附带一项 `media[].kind === 'audio'`（文件名 `<视频模板主体>_音频.m4a`）；平台直给音频流时标签为「音频（AAC）」，从视频无损抽轨时为「音频（AAC_抽轨）」。图文动态没有音频项，音频失败不影响视频项。
 - `live` 字段说明实况动图状态：
   ```json
   { "detected": true, "motionAvailable": true, "provider": "local" }

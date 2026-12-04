@@ -44,6 +44,7 @@ export interface JobResult {
   author?: string
   cover?: string
   durationMs?: number
+  publishedAt?: number
   live?: LiveInfo
   qualityNotice?: QualityNotice | null
   media: MediaItem[]
@@ -151,6 +152,7 @@ const ERROR_HINTS: Record<string, string> = {
   TTWID_FAILED: '平台访问标识获取失败，请稍后重试',
   DOWNLOAD_FAILED: '媒体下载失败，链接可能已过期，请重新解析',
   QUALITY_NOT_AVAILABLE: '没有这个低档位的画质，请选择更高档画质或默认',
+  INVALID_TEMPLATE: '文件名模板里有不支持的字段，请在设置里检查',
   TOO_LARGE: '文件超过大小上限，已停止下载',
   TIMEOUT: '平台响应超时，请稍后重试',
   BUSY: '任务队列已满，请稍等几秒再试',

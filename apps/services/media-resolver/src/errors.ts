@@ -5,6 +5,7 @@ export type ErrorCode =
   | 'RESOLVE_FAILED'
   | 'NO_MEDIA'
   | 'QUALITY_NOT_AVAILABLE'
+  | 'INVALID_TEMPLATE'
   | 'TTWID_FAILED'
   | 'DOWNLOAD_FAILED'
   | 'TOO_LARGE'

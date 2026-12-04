@@ -78,6 +78,7 @@ export interface BilibiliView {
   desc?: string
   pic: string
   duration: number
+  pubdate?: number
   owner?: { name?: string }
   pages?: BilibiliViewPage[]
   dimension?: { width?: number; height?: number }
@@ -216,7 +217,7 @@ export interface DynamicItem {
   id_str?: string
   type?: string
   modules?: {
-    module_author?: { name?: string }
+    module_author?: { name?: string; pub_ts?: number }
     module_dynamic?: {
       desc?: { text?: string }
       major?: DynamicMajor

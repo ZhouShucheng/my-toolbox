@@ -122,6 +122,7 @@ export function toResolvedMedia(
     .slice(0, 40)
   const uri = item.video?.play_addr?.uri
   const cover = item.video?.cover?.url_list?.[0] ?? images[0]?.url_list?.[0]
+  const publishedAt = item.create_time && item.create_time > 0 ? item.create_time * 1000 : undefined
 
   const items: MediaSource[] = []
 
@@ -145,12 +146,22 @@ export function toResolvedMedia(
       desc,
       author,
       cover,
+      publishedAt,
       items
     }
   }
 
   if (!uri) {
-    return { platform: 'douyin', kind: 'video', title, desc, author, cover, items: [] }
+    return {
+      platform: 'douyin',
+      kind: 'video',
+      title,
+      desc,
+      author,
+      cover,
+      publishedAt,
+      items: []
+    }
   }
 
   items.push({
@@ -179,6 +190,7 @@ export function toResolvedMedia(
     author,
     cover,
     durationMs: item.video?.duration,
+    publishedAt,
     items
   }
 }

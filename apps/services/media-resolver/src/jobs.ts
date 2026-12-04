@@ -5,6 +5,16 @@ import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { AppError } from './errors.ts'
 import { config, paths } from './config.ts'
+import {
+  dateTimeParts,
+  DEFAULT_FILE_NAME_TEMPLATES,
+  MAX_FILE_BASE_BYTES,
+  renderCoverFileNameBase,
+  renderFileNameBase,
+  truncateUtf8,
+  type FileNameFields,
+  type FileNameTemplates
+} from './filename.ts'
 import { log } from './logger.ts'
 import type {
   CoverSourceKind,
@@ -47,6 +57,7 @@ export interface JobRecord {
   input: string
   adapter: PlatformAdapter
   maxHeight?: number
+  fileNameTemplate: FileNameTemplates
   qualityNotice: QualityNotice | null
   status: JobStatus
   progress: number
@@ -76,6 +87,7 @@ export interface PublicJob {
     author?: string
     cover?: string
     durationMs?: number
+    publishedAt?: number
     live?: LiveInfo
     qualityNotice: QualityNotice | null
     media: Array<{
@@ -104,7 +116,12 @@ const queue: string[] = []
 let running = false
 let sweeper: ReturnType<typeof setInterval> | null = null
 
-export function createJob(input: string, adapter: PlatformAdapter, maxHeight?: number) {
+export function createJob(
+  input: string,
+  adapter: PlatformAdapter,
+  maxHeight?: number,
+  fileNameTemplate: FileNameTemplates = DEFAULT_FILE_NAME_TEMPLATES
+) {
   const id = `job_${randomBytes(8).toString('hex')}`
   const now = Date.now()
   const job: JobRecord = {
@@ -112,6 +129,7 @@ export function createJob(input: string, adapter: PlatformAdapter, maxHeight?: n
     input,
     adapter,
     maxHeight,
+    fileNameTemplate,
     qualityNotice: null,
     status: 'queued',
     progress: 0,
@@ -245,6 +263,180 @@ async function readMediaSize(filePath: string): Promise<{ width: number; height:
   }
 }
 
+function extensionOf(fileName: string): string {
+  const dot = fileName.lastIndexOf('.')
+  return dot > 0 ? fileName.slice(dot) : ''
+}
+
+function baseWithoutExtension(fileName: string): string {
+  const dot = fileName.lastIndexOf('.')
+  return dot > 0 ? fileName.slice(0, dot) : fileName
+}
+
+function resolutionOf(label: string): string {
+  return /^\d+×\d+$/.test(label) ? label : ''
+}
+
+function platformLabel(platform: string): string {
+  if (platform === 'kuaishou') return '快手'
+  if (platform === 'bilibili') return 'B站'
+  return '抖音'
+}
+
+function kindLabel(kind: 'video' | 'images' | 'live'): string {
+  if (kind === 'images') return '图文'
+  if (kind === 'live') return '实况'
+  return '视频'
+}
+
+async function fileExists(dir: string, name: string): Promise<boolean> {
+  return stat(join(dir, name)).then(
+    () => true,
+    () => false
+  )
+}
+
+async function renameMediaFile(
+  job: JobRecord,
+  media: JobMedia,
+  base: string,
+  ext: string
+): Promise<string> {
+  const trimmed = truncateUtf8(base, MAX_FILE_BASE_BYTES)
+  if (!trimmed) return baseWithoutExtension(media.fileName)
+
+  let candidate = `${trimmed}${ext}`
+  let counter = 2
+  while (candidate !== media.fileName && (await fileExists(job.dir, candidate))) {
+    candidate = `${truncateUtf8(trimmed, MAX_FILE_BASE_BYTES - 4)}_${counter}${ext}`
+    counter += 1
+    if (counter > 999) break
+  }
+  if (candidate === media.fileName) return trimmed
+
+  try {
+    await rename(join(job.dir, media.fileName), join(job.dir, candidate))
+    media.fileName = candidate
+  } catch {
+    return baseWithoutExtension(media.fileName)
+  }
+  return baseWithoutExtension(candidate)
+}
+
+interface NamingContext {
+  now: ReturnType<typeof dateTimeParts>
+  published: ReturnType<typeof dateTimeParts> | null
+  platform: string
+  kind: string
+  title: string
+  author?: string
+}
+
+function namingFields(
+  context: NamingContext,
+  media: JobMedia,
+  index: number,
+  resolution: string
+): FileNameFields {
+  return {
+    title: context.title,
+    author: context.author,
+    platform: context.platform,
+    kind: context.kind,
+    index,
+    label: media.label,
+    resolution,
+    date: context.now.date,
+    time: context.now.time,
+    pubdate: context.published?.date,
+    pubtime: context.published?.time
+  }
+}
+
+async function applyFileNameTemplates(job: JobRecord) {
+  const resolved = job.resolved
+  if (!resolved || job.media.length === 0) return
+
+  const templates = job.fileNameTemplate ?? DEFAULT_FILE_NAME_TEMPLATES
+  const context: NamingContext = {
+    now: dateTimeParts(Date.now()),
+    published: resolved.publishedAt ? dateTimeParts(resolved.publishedAt) : null,
+    platform: platformLabel(resolved.platform),
+    kind: kindLabel(resolved.kind),
+    title: resolved.title,
+    author: resolved.author
+  }
+
+  let imageIndex = 0
+  let videoIndex = 0
+  let previousBase = ''
+  let lastVideoBase = ''
+  for (const media of job.media) {
+    const ext = extensionOf(media.fileName)
+    if (media.kind === 'audio') {
+      const audioBaseSource = lastVideoBase || previousBase
+      if (!audioBaseSource) continue
+      const audioBase = truncateUtf8(`${audioBaseSource}_音频`, MAX_FILE_BASE_BYTES)
+      await renameMediaFile(job, media, audioBase, ext)
+      continue
+    }
+
+    const isImage = media.kind === 'image'
+    if (isImage) imageIndex += 1
+    else videoIndex += 1
+    const template = isImage
+      ? templates.images
+      : resolved.kind === 'live'
+        ? templates.live
+        : templates.video
+    const rendered = renderFileNameBase(
+      template,
+      namingFields(context, media, isImage ? imageIndex : videoIndex, resolutionOf(media.label))
+    )
+    if (!rendered) continue
+    previousBase = await renameMediaFile(job, media, rendered, ext)
+    if (!isImage) lastVideoBase = previousBase
+  }
+}
+
+async function applyCoverFileName(job: JobRecord) {
+  const resolved = job.resolved
+  const cover = job.cover
+  if (!resolved || !cover || !cover.fileName) return
+
+  const source = job.media.find((media) => media.kind === 'video') ?? job.media[0]
+  if (!source) return
+
+  const context: NamingContext = {
+    now: dateTimeParts(Date.now()),
+    published: resolved.publishedAt ? dateTimeParts(resolved.publishedAt) : null,
+    platform: platformLabel(resolved.platform),
+    kind: kindLabel(resolved.kind),
+    title: resolved.title,
+    author: resolved.author
+  }
+  const base = renderCoverFileNameBase(namingFields(context, source, 1, resolutionOf(source.label)))
+  if (!base) return
+
+  const ext = extensionOf(cover.fileName)
+  const trimmed = truncateUtf8(`${base}_封面`, MAX_FILE_BASE_BYTES)
+  let candidate = `${trimmed}${ext}`
+  let counter = 2
+  while (candidate !== cover.fileName && (await fileExists(job.dir, candidate))) {
+    candidate = `${truncateUtf8(trimmed, MAX_FILE_BASE_BYTES - 4)}_${counter}${ext}`
+    counter += 1
+    if (counter > 999) break
+  }
+  if (candidate === cover.fileName) return
+
+  try {
+    await rename(join(job.dir, cover.fileName), join(job.dir, candidate))
+    cover.fileName = candidate
+  } catch {
+    // 封面改名失败不影响主媒体
+  }
+}
+
 async function runJob(job: JobRecord) {
   const signal = job.controller.signal
   try {
@@ -327,6 +519,8 @@ async function runJob(job: JobRecord) {
       job.updatedAt = Date.now()
     }
 
+    await applyFileNameTemplates(job)
+
     const candidates = resolved.coverCandidates ?? []
     for (const candidate of candidates) {
       throwIfAborted(signal)
@@ -386,6 +580,8 @@ async function runJob(job: JobRecord) {
       }
     }
 
+    await applyCoverFileName(job)
+
     job.status = 'ready'
     job.progress = 100
     job.updatedAt = Date.now()
@@ -430,6 +626,7 @@ export function toPublicJob(job: JobRecord): PublicJob {
           author: job.resolved.author,
           cover: job.resolved.cover,
           durationMs: job.resolved.durationMs,
+          publishedAt: job.resolved.publishedAt,
           live: job.resolved.live,
           qualityNotice: job.qualityNotice,
           media: job.media.map((media) => ({

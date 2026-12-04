@@ -49,6 +49,8 @@ export interface ResolvedMedia {
   cover?: string
   coverCandidates?: CoverCandidate[]
   durationMs?: number
+  /** 作品发布时间（毫秒） */
+  publishedAt?: number
   live?: LiveInfo
   /** 画质上限高于平台最高档时，返回最高档并给出提示 */
   qualityFallback?: boolean

@@ -9,6 +9,7 @@ import {
   ClipboardPaste,
   Copy,
   Download,
+  FileText,
   History as HistoryIcon,
   Info,
   KeyRound,
@@ -28,6 +29,13 @@ import {
 } from 'lucide-vue-next'
 import { useResolverStore } from '../stores/resolver'
 import { buildImagesZip, pickDefaultDownloadItems, zipFileName } from '../utils/download'
+import {
+  DEFAULT_FILE_NAME_TEMPLATES,
+  FILE_NAME_FIELD_OPTIONS,
+  previewTemplate,
+  templateError,
+  type FileNameTemplates
+} from '../utils/filename'
 import {
   HISTORY_DAY_OPTIONS,
   formatHistoryTime,
@@ -72,6 +80,10 @@ const thirdPartyDialog = ref<HTMLDialogElement | null>(null)
 const confirmDialog = ref<HTMLDialogElement | null>(null)
 const titleDialog = ref<HTMLDialogElement | null>(null)
 const platformDialog = ref<HTMLDialogElement | null>(null)
+const fileNameDialog = ref<HTMLDialogElement | null>(null)
+const videoTemplateInput = ref<HTMLTextAreaElement | null>(null)
+const imagesTemplateInput = ref<HTMLTextAreaElement | null>(null)
+const liveTemplateInput = ref<HTMLTextAreaElement | null>(null)
 const historyDialog = ref<HTMLDialogElement | null>(null)
 const historyConfirmDialog = ref<HTMLDialogElement | null>(null)
 const inputRef = ref<HTMLTextAreaElement | null>(null)
@@ -90,6 +102,9 @@ let pasteTimer: number | undefined
 const draftBaseUrl = ref(resolver.baseUrl)
 const draftToken = ref(resolver.token)
 const draftMaxHeight = ref(resolver.maxHeight)
+const draftFileNames = ref<FileNameTemplates>({ ...resolver.fileNameTemplate })
+const fileNameError = ref('')
+const activeTemplateField = ref<'video' | 'images' | 'live'>('video')
 const settingsError = ref('')
 const credentialStatus = ref('')
 const draftDouyinCookie = ref('')
@@ -136,6 +151,8 @@ const QUALITY_OPTIONS = [
   { value: 1080, label: '1080p 上限（≤1080）' },
   { value: 720, label: '720p 上限（≤720）' }
 ] as const
+
+const TEMPLATE_LABELS = { video: '视频', images: '图片', live: '实况' } as const
 
 const busy = computed(() => isBusy(job.value))
 const result = computed(() => job.value?.result ?? null)
@@ -230,6 +247,12 @@ const healthTone = computed(() => {
 })
 const settingsDescribedBy = computed(() =>
   settingsError.value ? 'resolver-help resolver-error' : 'resolver-help'
+)
+const fileNamePreview = computed(() =>
+  previewTemplate(
+    draftFileNames.value[activeTemplateField.value],
+    activeTemplateField.value === 'images' ? '.webp' : '.mp4'
+  )
 )
 const platformHint = computed(() => {
   const platform = detectPlatform(input.value)
@@ -363,10 +386,62 @@ function closeThirdPartyDialog() {
   thirdPartyDialog.value?.close()
 }
 
+function openFileNameDialog() {
+  draftFileNames.value = { ...resolver.fileNameTemplate }
+  fileNameError.value = ''
+  activeTemplateField.value = 'video'
+  showDialog(fileNameDialog.value)
+}
+
+function closeFileNameDialog() {
+  fileNameDialog.value?.close()
+}
+
+function resetFileNames() {
+  draftFileNames.value = { ...DEFAULT_FILE_NAME_TEMPLATES }
+  fileNameError.value = ''
+}
+
+function templateInputFor(field: 'video' | 'images' | 'live') {
+  if (field === 'images') return imagesTemplateInput.value
+  if (field === 'live') return liveTemplateInput.value
+  return videoTemplateInput.value
+}
+
+function insertFileNameToken(token: string) {
+  const field = activeTemplateField.value
+  const input = templateInputFor(field)
+  const value = draftFileNames.value[field]
+  const start = input?.selectionStart ?? value.length
+  const end = input?.selectionEnd ?? value.length
+  draftFileNames.value = {
+    ...draftFileNames.value,
+    [field]: value.slice(0, start) + token + value.slice(end)
+  }
+  void nextTick(() => {
+    input?.focus()
+    input?.setSelectionRange(start + token.length, start + token.length)
+  })
+}
+
+function saveFileNameSettings() {
+  for (const field of ['video', 'images', 'live'] as const) {
+    const error = templateError(draftFileNames.value[field])
+    if (error) {
+      activeTemplateField.value = field
+      fileNameError.value = `${TEMPLATE_LABELS[field]}：${error}`
+      return
+    }
+  }
+  fileNameError.value = ''
+  closeFileNameDialog()
+}
+
 function openSettings() {
   draftBaseUrl.value = resolver.baseUrl
   draftToken.value = resolver.token
   draftMaxHeight.value = resolver.maxHeight
+  draftFileNames.value = { ...resolver.fileNameTemplate }
   draftDouyinCookie.value = ''
   draftKuaishouCookie.value = ''
   draftBilibiliCookie.value = ''
@@ -397,6 +472,14 @@ async function saveSettings() {
   }
   if (!draftToken.value.trim()) {
     settingsError.value = '请填写 Token'
+    return
+  }
+
+  const invalidField = (['video', 'images', 'live'] as const).find((field) =>
+    templateError(draftFileNames.value[field])
+  )
+  if (invalidField) {
+    settingsError.value = `文件名模板格式不正确：${TEMPLATE_LABELS[invalidField]}`
     return
   }
 
@@ -437,7 +520,8 @@ async function saveSettings() {
   resolver.save({
     baseUrl: normalized,
     token: draftToken.value,
-    maxHeight: draftMaxHeight.value
+    maxHeight: draftMaxHeight.value,
+    fileNameTemplate: draftFileNames.value
   })
   historyDays.value = draftHistoryDays.value
   writeHistoryDays(historyDays.value)
@@ -786,7 +870,8 @@ async function resolve() {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
         text,
-        ...(resolver.maxHeight ? { maxHeight: resolver.maxHeight } : {})
+        ...(resolver.maxHeight ? { maxHeight: resolver.maxHeight } : {}),
+        fileNameTemplate: resolver.fileNameTemplate
       })
     })
     const data = (await response.json().catch(() => null)) as {
@@ -1017,6 +1102,12 @@ onBeforeUnmount(() => {
                 <span class="visually-hidden">第三方 API 说明</span>
               </button>
             </div>
+            <div class="media-subsettings-group">
+              <button class="btn btn-sm" type="button" @click="openFileNameDialog">
+                <FileText :size="15" aria-hidden="true" />
+                文件名模板
+              </button>
+            </div>
           </div>
 
           <div id="cookie-help" popover class="media-help-popover" role="note">
@@ -1218,6 +1309,86 @@ onBeforeUnmount(() => {
       </div>
       <div class="dialog-foot">
         <button class="btn btn-primary" type="button" @click="closeThirdPartyDialog">完成</button>
+      </div>
+    </dialog>
+
+    <dialog ref="fileNameDialog" class="media-dialog" aria-labelledby="file-name-dialog-title">
+      <div class="dialog-head">
+        <h2 id="file-name-dialog-title">文件名模板</h2>
+        <button
+          class="dialog-close"
+          type="button"
+          aria-label="关闭文件名模板"
+          @click="closeFileNameDialog"
+        >
+          <X :size="18" aria-hidden="true" />
+        </button>
+      </div>
+      <div class="dialog-body">
+        <p class="media-template-hint">
+          点击字段插入到当前输入框；标题过长会自动截断，避免超过文件名长度限制。封面基础名固定为「平台_作者_标题_发布日期」，音频跟随视频模板。完成后回到设置点「保存设置」生效。
+        </p>
+        <div class="media-template-fields">
+          <button
+            v-for="option in FILE_NAME_FIELD_OPTIONS"
+            :key="option.token"
+            class="media-template-chip"
+            type="button"
+            @click="insertFileNameToken(option.token)"
+          >
+            {{ option.label }}
+          </button>
+        </div>
+        <div class="media-template-inputs">
+          <label class="media-field" for="template-video">
+            <span>视频模板</span>
+            <textarea
+              id="template-video"
+              ref="videoTemplateInput"
+              v-model="draftFileNames.video"
+              class="media-template-input"
+              :class="{ 'is-active': activeTemplateField === 'video' }"
+              rows="2"
+              spellcheck="false"
+              @focus="activeTemplateField = 'video'"
+            ></textarea>
+          </label>
+          <label class="media-field" for="template-images">
+            <span>图片模板</span>
+            <textarea
+              id="template-images"
+              ref="imagesTemplateInput"
+              v-model="draftFileNames.images"
+              class="media-template-input"
+              :class="{ 'is-active': activeTemplateField === 'images' }"
+              rows="2"
+              spellcheck="false"
+              @focus="activeTemplateField = 'images'"
+            ></textarea>
+          </label>
+          <label class="media-field" for="template-live">
+            <span>实况 / 动图模板</span>
+            <textarea
+              id="template-live"
+              ref="liveTemplateInput"
+              v-model="draftFileNames.live"
+              class="media-template-input"
+              :class="{ 'is-active': activeTemplateField === 'live' }"
+              rows="2"
+              spellcheck="false"
+              @focus="activeTemplateField = 'live'"
+            ></textarea>
+          </label>
+        </div>
+        <p class="media-template-preview">
+          预览：<code>{{ fileNamePreview }}</code>
+        </p>
+        <p v-if="fileNameError" class="media-form-error" role="alert">{{ fileNameError }}</p>
+      </div>
+      <div class="dialog-foot">
+        <button class="btn" type="button" @click="resetFileNames">恢复默认</button>
+        <button class="btn" type="button" @click="closeFileNameDialog">取消</button>
+        <button class="btn btn-primary" type="button" @click="saveFileNameSettings">完成</button>
       </div>
     </dialog>
 

@@ -84,10 +84,16 @@ const mediaMock = {
   thirdParty: false,
   maxHeight: null,
   qualityFallback: false,
+  fileNameTemplate: null,
   credentials: { douyin: false, kuaishou: false, bilibili: false }
 }
 const LONG_TITLE =
   '这是一个非常长的标题用于测试展开按钮和完整文案复制，包含很多内容，确保在窄屏和桌面都会被截断，需要点击展开才能看到全部文字。后面还有更多补充说明：海边日落、城市夜景、雨后晚霞、旅行记录和拍摄花絮。'
+const DEFAULT_FILE_NAME_TEMPLATES = {
+  video: '{platform}_{author}_{title}_{pubdate}_{resolution}',
+  images: '{platform}_{author}_{title}_{pubdate}_{resolution}_{index}',
+  live: '{platform}_{author}_{title}_{pubdate}_{resolution}_live{index}'
+}
 const MOCK_COVER =
   "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='400'%3E%3Crect width='300' height='400' fill='%236366f1'/%3E%3C/svg%3E"
 let mediaMockServer = null
@@ -287,7 +293,11 @@ async function startMediaMock() {
       return
     }
     if (url.pathname === '/__state') {
-      sendJson(200, { deletes: mediaMock.deletes, maxHeight: mediaMock.maxHeight })
+      sendJson(200, {
+        deletes: mediaMock.deletes,
+        maxHeight: mediaMock.maxHeight,
+        fileNameTemplate: mediaMock.fileNameTemplate
+      })
       return
     }
     if (url.pathname === '/api/credentials' && request.method === 'GET') {
@@ -381,6 +391,7 @@ async function startMediaMock() {
       const body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')
       const text = String(body.text ?? '')
       mediaMock.maxHeight = typeof body.maxHeight === 'number' ? body.maxHeight : null
+      mediaMock.fileNameTemplate = body.fileNameTemplate ?? null
       mediaMock.qualityFallback = text.includes('画质兜底')
       if (text.includes('低画质')) {
         sendJson(422, {
@@ -2363,6 +2374,34 @@ try {
     '下载历史默认保留 30 天'
   )
 
+  await settingsDialog.getByRole('button', { name: '文件名模板', exact: true }).click()
+  const fileNameDialog = page.getByRole('dialog', { name: '文件名模板' })
+  await fileNameDialog.waitFor()
+  const videoTemplateInput = fileNameDialog.getByLabel('视频模板')
+  assert(
+    (await fileNameDialog.locator('.media-template-preview').innerText()).includes('示例作品'),
+    '模板预览应显示示例文件名'
+  )
+  assert(
+    (await videoTemplateInput.inputValue()) === DEFAULT_FILE_NAME_TEMPLATES.video,
+    '视频模板默认值异常'
+  )
+  assert(
+    (await fileNameDialog.getByLabel('图片模板').inputValue()) ===
+      DEFAULT_FILE_NAME_TEMPLATES.images,
+    '图片模板默认值异常'
+  )
+  await fileNameDialog.getByRole('button', { name: '标题', exact: true }).click()
+  assert((await videoTemplateInput.inputValue()).endsWith('{title}'), '点击字段应插入到当前输入框')
+  await fileNameDialog.getByRole('button', { name: '恢复默认' }).click()
+  assert(
+    (await videoTemplateInput.inputValue()) === DEFAULT_FILE_NAME_TEMPLATES.video,
+    '恢复默认应还原模板'
+  )
+  await fileNameDialog.getByRole('button', { name: '完成' }).click()
+  await fileNameDialog.waitFor({ state: 'hidden' })
+  console.log('✓ 文件名模板：字段插入、预览与恢复默认')
+
   // 两个「?」按钮分别展开 Cookie / 第三方说明
   await settingsDialog.getByRole('button', { name: 'Cookie 配置说明' }).click()
   await settingsDialog.getByText('平台凭据（可选）').waitFor()
@@ -2469,7 +2508,11 @@ try {
   await page.locator('.media-progress').waitFor({ state: 'detached' })
   const qualityState = await (await page.request.get(`${MEDIA_MOCK_URL}/__state`)).json()
   assert(qualityState.maxHeight === 720, `画质上限应随解析请求发送：${qualityState.maxHeight}`)
-  console.log('✓ 画质上限：720p 随解析请求发送')
+  assert(
+    qualityState.fileNameTemplate?.video === DEFAULT_FILE_NAME_TEMPLATES.video,
+    `文件名模板应随解析请求发送：${JSON.stringify(qualityState.fileNameTemplate)}`
+  )
+  console.log('✓ 画质上限与文件名模板随解析请求发送')
   const headerDownload = page
     .locator('.media-summary-actions')
     .getByRole('button', { name: '下载', exact: true })

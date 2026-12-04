@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict'
 import { unzipSync } from 'fflate'
 import { buildImagesZip, pickDefaultDownloadItems, zipFileName } from '../src/utils/download.ts'
+import {
+  DEFAULT_FILE_NAME_TEMPLATES,
+  previewTemplate,
+  templateError
+} from '../src/utils/filename.ts'
 import { historyEntryId, isHistoryDays, pruneHistory, upsertHistory } from '../src/utils/history.ts'
 import {
   describeJob,
@@ -181,6 +186,15 @@ assert.equal(
 )
 assert.equal(historyEntryId('https://b23.tv/abcd。'), 'https://b23.tv/abcd')
 assert.equal(historyEntryId('没有链接的分享文案'), '没有链接的分享文案')
+
+assert.equal(templateError(DEFAULT_FILE_NAME_TEMPLATES.video), null)
+assert.equal(templateError('{title}_{unknown}')?.includes('不支持的字段'), true)
+assert.equal(templateError('  '), '模板不能为空')
+assert.equal(
+  previewTemplate(DEFAULT_FILE_NAME_TEMPLATES.video),
+  '抖音_示例作者_示例作品_20261120_1080×1920.mp4'
+)
+assert.equal(previewTemplate('{title}__{resolution}', '.webp'), '示例作品_1080×1920.webp')
 
 const zip = await buildImagesZip(
   [imageA],

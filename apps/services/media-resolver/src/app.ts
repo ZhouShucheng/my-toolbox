@@ -10,6 +10,7 @@ import {
   setCredential
 } from './credentials.ts'
 import { AppError, toPublicError } from './errors.ts'
+import { validateFileNameTemplates } from './filename.ts'
 import { listThirdParty, removeThirdParty, setThirdParty } from './third-party.ts'
 import { sendFile } from './files.ts'
 import {
@@ -185,7 +186,13 @@ export function buildServer(options: ServerOptions): FastifyInstance {
     return reply.code(204).send()
   })
 
-  app.post<{ Body: { text?: string; maxHeight?: number } }>(
+  app.post<{
+    Body: {
+      text?: string
+      maxHeight?: number
+      fileNameTemplate?: { video?: string; images?: string; live?: string }
+    }
+  }>(
     '/api/resolve',
     {
       schema: {
@@ -195,7 +202,16 @@ export function buildServer(options: ServerOptions): FastifyInstance {
           additionalProperties: false,
           properties: {
             text: { type: 'string', minLength: 1, maxLength: 2000 },
-            maxHeight: { type: 'integer', enum: [720, 1080, 2160] }
+            maxHeight: { type: 'integer', enum: [720, 1080, 2160] },
+            fileNameTemplate: {
+              type: 'object',
+              additionalProperties: false,
+              properties: {
+                video: { type: 'string', maxLength: 200 },
+                images: { type: 'string', maxLength: 200 },
+                live: { type: 'string', maxLength: 200 }
+              }
+            }
           }
         }
       }
@@ -212,7 +228,8 @@ export function buildServer(options: ServerOptions): FastifyInstance {
         throw new AppError('BUSY', '任务队列已满，请稍后再试', 429)
       }
 
-      const job = createJob(text, adapter, request.body.maxHeight)
+      const fileNameTemplate = validateFileNameTemplates(request.body.fileNameTemplate)
+      const job = createJob(text, adapter, request.body.maxHeight, fileNameTemplate)
       enqueue(job)
       return reply.code(202).send({ job: toPublicJob(job) })
     }

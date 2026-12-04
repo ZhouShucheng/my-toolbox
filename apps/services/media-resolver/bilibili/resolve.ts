@@ -225,6 +225,7 @@ async function resolveVideo(
     author,
     cover,
     durationMs: view.duration > 0 ? view.duration * 1000 : undefined,
+    publishedAt: view.pubdate && view.pubdate > 0 ? view.pubdate * 1000 : undefined,
     qualityFallback,
     items: audioItem ? [item, audioItem] : [item]
   }
@@ -248,6 +249,9 @@ async function resolveDynamic(
   const outerText = detail.modules?.module_dynamic?.desc?.text?.trim() ?? ''
   const author = detail.modules?.module_author?.name?.trim() || undefined
   const item = detail.type === 'DYNAMIC_TYPE_FORWARD' && detail.orig ? detail.orig : detail
+  const publishedAt = item.modules?.module_author?.pub_ts
+    ? item.modules.module_author.pub_ts * 1000
+    : undefined
   const major = item.modules?.module_dynamic?.major
 
   if (major?.archive?.bvid) {
@@ -291,6 +295,7 @@ async function resolveDynamic(
     desc: outerText || undefined,
     author,
     cover: items[0]?.source,
+    publishedAt,
     items
   }
 }

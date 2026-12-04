@@ -38,6 +38,7 @@ export interface KuaishouPhoto {
   width?: number
   height?: number
   userName?: string
+  timestamp?: number
 }
 
 export interface KuaishouPhotoNode extends KuaishouPhoto {
@@ -153,6 +154,11 @@ function firstAllowedMediaUrl(values: Array<string | undefined>): string | null 
 function dimensionLabel(width?: number, height?: number): string | null {
   if (!width || !height) return null
   return `${width}×${height}`
+}
+
+function publishedAtFrom(timestamp?: number): number | undefined {
+  if (!timestamp || !Number.isFinite(timestamp) || timestamp <= 0) return undefined
+  return timestamp > 1e12 ? timestamp : timestamp * 1000
 }
 
 /** 实况单图即使没有动图轨，也常带 soundtrack / ext_params.single.music */
@@ -273,6 +279,7 @@ export function toResolvedMedia(
   const caption = photo.caption?.trim() ?? ''
   const author = photo.userName?.trim() || undefined
   const title = caption || (author ? `${author}的快手作品` : `快手作品 ${fallbackId}`)
+  const publishedAt = publishedAtFrom(photo.timestamp)
   const baseName = safeBaseName(title, `kuaishou_${fallbackId}`)
   const cover = pickCover(photo)
   const atlas = photo.ext_params?.atlas
@@ -308,6 +315,7 @@ export function toResolvedMedia(
       desc: caption || undefined,
       author,
       cover,
+      publishedAt,
       items
     }
   }
@@ -322,6 +330,7 @@ export function toResolvedMedia(
         desc: caption || undefined,
         author,
         cover,
+        publishedAt,
         items: [
           {
             index: 0,
@@ -347,6 +356,7 @@ export function toResolvedMedia(
       desc: caption || undefined,
       author,
       cover,
+      publishedAt,
       items: []
     }
   }
@@ -374,6 +384,7 @@ export function toResolvedMedia(
     author,
     cover,
     durationMs,
+    publishedAt,
     qualityFallback,
     items: [
       {
