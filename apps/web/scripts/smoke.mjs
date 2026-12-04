@@ -2369,6 +2369,24 @@ try {
   console.log('✓ 视频解析：弹窗、子窗口、帮助说明与 Cookie 保存')
 
   const shareInput = page.getByRole('textbox', { name: '分享文案' })
+  await page
+    .context()
+    .grantPermissions(['clipboard-read', 'clipboard-write'])
+    .catch(() => undefined)
+  await page.evaluate(() => navigator.clipboard.writeText('剪贴板粘贴 https://v.douyin.com/mock/'))
+  const pasteButton = page.getByRole('button', { name: '粘贴', exact: true })
+  assert((await pasteButton.count()) === 1, '输入面板缺少粘贴按钮')
+  await pasteButton.click()
+  await page.waitForFunction(() => {
+    const element = document.querySelector('textarea[name="share"]')
+    return element instanceof HTMLTextAreaElement && element.value.includes('剪贴板粘贴')
+  })
+  assert(
+    (await page.getByLabel('支持的平台').innerText()).includes('1080p'),
+    '平台条应说明 B 站 1080p 需要 Cookie'
+  )
+  console.log('✓ 视频解析：粘贴按钮与支持平台条')
+
   const confirmClear = async () => {
     await page.getByRole('button', { name: '清空结果' }).click()
     const dialog = page.getByRole('dialog', { name: '清空解析结果？' })
@@ -2380,6 +2398,12 @@ try {
   await page.getByRole('progressbar', { name: '解析进度' }).waitFor()
   await page.getByRole('heading', { level: 2, name: '冒烟测试视频' }).waitFor()
   assert((await page.getByText('@测试作者').count()) === 1, '解析结果缺少作者')
+  const metaLine = page.locator('.media-meta')
+  assert(
+    (await metaLine.innerText()) === '@测试作者 · 时长 1:05 · 1.0 MB · 720×922',
+    `结果元信息异常：${await metaLine.innerText()}`
+  )
+  assert((await page.locator('.media-cover-duration').innerText()) === '1:05', '封面缺少时长角标')
   const firstRow = page.locator('.media-row').first()
   await firstRow.waitFor()
   assert(
@@ -2460,6 +2484,10 @@ try {
     (await page.locator('.media-row').first().locator('.media-kind').innerText()) === '图片',
     '图文不应提供封面条目'
   )
+  assert(
+    (await page.locator('.media-meta').innerText()) === '@测试作者 · 2 张 · 6.0 KB',
+    `图文元信息异常：${await page.locator('.media-meta').innerText()}`
+  )
 
   const imageHeaderDownload = page
     .locator('.media-summary-actions')
@@ -2524,6 +2552,12 @@ try {
   await shareInput.fill('慢解析作品 https://v.douyin.com/mock-slow/')
   await page.getByRole('button', { name: '解析', exact: true }).click()
   await page.getByRole('button', { name: '取消解析' }).waitFor()
+  const progressNum = page.locator('.media-progress-num')
+  await progressNum.waitFor()
+  assert(
+    (await progressNum.innerText()) === '42%',
+    `解析进度百分比异常：${await progressNum.innerText()}`
+  )
   const deletesBeforeCancel = (await (await page.request.get(`${MEDIA_MOCK_URL}/__state`)).json())
     .deletes
   await page.getByRole('button', { name: '取消解析' }).click()

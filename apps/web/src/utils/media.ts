@@ -86,6 +86,24 @@ export function formatBytes(bytes: number): string {
   return `${value >= 100 || unit === 0 ? Math.round(value) : value.toFixed(1)} ${units[unit]}`
 }
 
+export interface MetaLineInput {
+  author?: string
+  durationMs?: number
+  size?: number
+  label?: string
+  count?: number
+}
+
+export function formatMetaLine(parts: MetaLineInput): string {
+  const items = [parts.author ? `@${parts.author}` : '未知作者']
+  if (parts.count && parts.count > 1) items.push(`${parts.count} 张`)
+  const duration = formatDuration(parts.durationMs)
+  if (duration) items.push(`时长 ${duration}`)
+  if (parts.size && parts.size > 0) items.push(formatBytes(parts.size))
+  if (parts.label && /^\d+×\d+$/.test(parts.label)) items.push(parts.label)
+  return items.join(' · ')
+}
+
 export function formatDuration(ms?: number): string {
   if (!ms || !Number.isFinite(ms) || ms <= 0) return ''
   const total = Math.round(ms / 1000)
@@ -151,7 +169,7 @@ export function describeJob(job: ResolveJob): string {
     case 'resolving':
       return '正在解析分享页…'
     case 'downloading':
-      return `正在下载 ${Math.max(0, Math.min(100, Math.round(job.progress)))}%`
+      return '正在下载…'
     case 'ready':
       return '解析完成'
     case 'failed':

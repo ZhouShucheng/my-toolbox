@@ -6,6 +6,7 @@ import {
   ArrowLeft,
   Check,
   Clapperboard,
+  ClipboardPaste,
   Copy,
   Download,
   KeyRound,
@@ -17,6 +18,7 @@ import {
   Settings2,
   Sparkles,
   Trash2,
+  Tv,
   Wifi,
   WifiOff,
   X
@@ -29,6 +31,7 @@ import {
   errorHint,
   formatBytes,
   formatDuration,
+  formatMetaLine,
   isBusy,
   joinUrl,
   liveHint,
@@ -58,8 +61,10 @@ const selecting = ref(false)
 const selected = ref<Set<number>>(new Set())
 const zipBusy = ref(false)
 const downloadNotice = ref('')
+const pasteNotice = ref('')
 let titleObserver: ResizeObserver | null = null
 let noticeTimer: number | undefined
+let pasteTimer: number | undefined
 const draftBaseUrl = ref(resolver.baseUrl)
 const draftToken = ref(resolver.token)
 const settingsError = ref('')
@@ -127,7 +132,23 @@ const coverRow = computed<MediaItem | null>(() => {
 const rows = computed(() =>
   coverRow.value ? [coverRow.value, ...(result.value?.media ?? [])] : (result.value?.media ?? [])
 )
-const authorText = computed(() => (result.value?.author ? `@${result.value.author}` : '未知作者'))
+const primaryMedia = computed<MediaItem | null>(() => {
+  const media = result.value?.media ?? []
+  return media.find((item) => item.kind === 'video') ?? media[0] ?? null
+})
+const metaText = computed(() => {
+  const value = result.value
+  if (!value) return ''
+  const isImages = value.kind === 'images'
+  const imageTotal = imageMedia.value.reduce((sum, item) => sum + (item.size ?? 0), 0)
+  return formatMetaLine({
+    author: value.author,
+    durationMs: value.durationMs,
+    size: isImages ? imageTotal : primaryMedia.value?.size,
+    label: isImages ? undefined : primaryMedia.value?.label,
+    count: isImages ? imageMedia.value.length : undefined
+  })
+})
 const fullText = computed(() => {
   const value = result.value
   if (!value) return ''
@@ -475,6 +496,35 @@ function showDownloadNotice(text: string) {
   }, 4000)
 }
 
+function showPasteNotice(text: string) {
+  if (pasteTimer !== undefined) window.clearTimeout(pasteTimer)
+  pasteNotice.value = text
+  pasteTimer = window.setTimeout(() => {
+    pasteNotice.value = ''
+    pasteTimer = undefined
+  }, 4000)
+}
+
+async function pasteInput() {
+  const clipboard = navigator.clipboard
+  if (!clipboard || typeof clipboard.readText !== 'function') {
+    showPasteNotice('当前浏览器不允许读取剪贴板，请长按输入框粘贴')
+    return
+  }
+  try {
+    const text = await clipboard.readText()
+    if (!text.trim()) {
+      showPasteNotice('剪贴板里没有文字')
+      return
+    }
+    input.value = text.trim()
+    error.value = ''
+    pasteNotice.value = ''
+  } catch {
+    showPasteNotice('读取剪贴板失败，请长按输入框粘贴')
+  }
+}
+
 function triggerDownload(item: MediaItem) {
   const link = document.createElement('a')
   link.href = downloadHref(item)
@@ -621,6 +671,7 @@ onBeforeUnmount(() => {
   stopPolling()
   titleObserver?.disconnect()
   if (noticeTimer !== undefined) window.clearTimeout(noticeTimer)
+  if (pasteTimer !== undefined) window.clearTimeout(pasteTimer)
   if (job.value) forgetRemote(job.value.id)
 })
 </script>
@@ -1012,9 +1063,15 @@ onBeforeUnmount(() => {
             <Link2 :size="16" />
             分享文案
           </span>
-          <button v-if="input" class="btn btn-ghost btn-sm" type="button" @click="input = ''">
-            清空输入
-          </button>
+          <div class="panel-tools">
+            <button class="btn btn-ghost btn-sm" type="button" @click="pasteInput">
+              <ClipboardPaste :size="15" aria-hidden="true" />
+              粘贴
+            </button>
+            <button v-if="input" class="btn btn-ghost btn-sm" type="button" @click="input = ''">
+              清空输入
+            </button>
+          </div>
         </div>
 
         <textarea
@@ -1029,11 +1086,33 @@ onBeforeUnmount(() => {
           placeholder="粘贴抖音或快手分享文案或链接，例如：&#10;3.14 复制打开抖音，看看【…】 https://v.douyin.com/xxxx/ 复制此链接…&#10;或：陪伴是最长情的告白 https://v.kuaishou.com/xxxxx 复制此链接…"
         />
 
+        <p v-if="pasteNotice" class="media-hint media-paste-notice" role="status">
+          {{ pasteNotice }}
+        </p>
+
         <div class="panel-foot">
           <span>{{ input.length }} 字符</span>
           <span class="hint">自动识别短链、长链和图文</span>
         </div>
       </div>
+
+      <ul class="media-platforms" aria-label="支持的平台">
+        <li>
+          <Clapperboard :size="13" aria-hidden="true" />
+          <strong>抖音</strong>
+          <span>视频 · 图文 · 实况</span>
+        </li>
+        <li>
+          <Music2 :size="13" aria-hidden="true" />
+          <strong>快手</strong>
+          <span>视频 · 图文 · 实况</span>
+        </li>
+        <li>
+          <Tv :size="13" aria-hidden="true" />
+          <strong>B 站</strong>
+          <span>视频 · 图文 · 1080p 需 Cookie</span>
+        </li>
+      </ul>
 
       <div class="media-actions">
         <button class="btn btn-primary" type="submit" :disabled="busy || !input.trim()">
@@ -1048,13 +1127,18 @@ onBeforeUnmount(() => {
     </form>
 
     <div v-if="job && busy" class="media-progress-wrap">
+      <div class="media-progress-head">
+        <p role="status" aria-live="polite">{{ describeJob(job) }}</p>
+        <span v-if="job.status === 'downloading'" class="media-progress-num">
+          {{ job.progress }}%
+        </span>
+      </div>
       <progress
         class="media-progress"
         max="100"
         :value="job.status === 'downloading' ? job.progress : undefined"
         aria-label="解析进度"
       ></progress>
-      <p role="status" aria-live="polite">{{ describeJob(job) }}</p>
     </div>
 
     <p v-if="error" class="media-error" role="alert">
@@ -1072,6 +1156,9 @@ onBeforeUnmount(() => {
             decoding="async"
             referrerpolicy="no-referrer"
           />
+          <span v-if="durationText" class="media-cover-duration" aria-hidden="true">
+            {{ durationText }}
+          </span>
         </div>
         <div class="media-info">
           <div class="media-info-top">
@@ -1103,9 +1190,7 @@ onBeforeUnmount(() => {
           </div>
           <h2 ref="titleRef" class="media-title">{{ result.title }}</h2>
           <div class="media-info-foot">
-            <p class="media-author">
-              {{ authorText }}<template v-if="durationText"> · 时长 {{ durationText }}</template>
-            </p>
+            <p class="media-meta">{{ metaText }}</p>
             <button
               v-if="titleOverflow"
               class="media-expand"

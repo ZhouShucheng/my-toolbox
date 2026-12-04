@@ -6,6 +6,7 @@ import {
   errorHint,
   formatBytes,
   formatDuration,
+  formatMetaLine,
   isBusy,
   joinUrl,
   normalizeBaseUrl
@@ -35,12 +36,26 @@ assert.equal(formatDuration(65000), '1:05')
 assert.equal(formatDuration(176100), '2:56')
 assert.equal(formatDuration(3661000), '1:01:01')
 
+assert.equal(
+  formatMetaLine({ author: '测试作者', durationMs: 65000, size: 1048576, label: '720×922' }),
+  '@测试作者 · 时长 1:05 · 1.0 MB · 720×922'
+)
+assert.equal(
+  formatMetaLine({ author: '测试作者', size: 2048, label: '图片 1' }),
+  '@测试作者 · 2.0 KB'
+)
+assert.equal(formatMetaLine({}), '未知作者')
+assert.equal(
+  formatMetaLine({ author: '测试作者', size: 6144, count: 2 }),
+  '@测试作者 · 2 张 · 6.0 KB'
+)
+
 assert.equal(errorHint('RESOLVE_FAILED').includes('已删除'), true)
 assert.equal(errorHint('UNAUTHORIZED').includes('Token'), true)
 assert.equal(errorHint('SOMETHING_ELSE').includes('解析失败'), true)
 
 const downloading = { status: 'downloading', progress: 42, error: null }
-assert.equal(describeJob(downloading), '正在下载 42%')
+assert.equal(describeJob(downloading), '正在下载…')
 assert.equal(isBusy(downloading), true)
 assert.equal(isBusy({ status: 'ready', progress: 100, error: null }), false)
 
