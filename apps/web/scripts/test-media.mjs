@@ -3,6 +3,7 @@ import { unzipSync } from 'fflate'
 import { buildImagesZip, pickDefaultDownloadItems, zipFileName } from '../src/utils/download.ts'
 import {
   describeJob,
+  detectPlatform,
   errorHint,
   formatBytes,
   formatDuration,
@@ -49,6 +50,15 @@ assert.equal(
   formatMetaLine({ author: '测试作者', size: 6144, count: 2 }),
   '@测试作者 · 2 张 · 6.0 KB'
 )
+
+assert.equal(detectPlatform('3.14 https://v.douyin.com/abc/ 复制此链接'), 'douyin')
+assert.equal(detectPlatform('https://www.kuaishou.com/short-video/123'), 'kuaishou')
+assert.equal(detectPlatform('https://v.m.chenzhongtech.com/fw/photo/123'), 'kuaishou')
+assert.equal(detectPlatform('https://b23.tv/abcd'), 'bilibili')
+assert.equal(detectPlatform('https://www.bilibili.com/video/BV1xx'), 'bilibili')
+assert.equal(detectPlatform('https://notdouyin.com/a'), null)
+assert.equal(detectPlatform('普通的一句话'), null)
+assert.equal(detectPlatform(''), null)
 
 assert.equal(errorHint('RESOLVE_FAILED').includes('已删除'), true)
 assert.equal(errorHint('UNAUTHORIZED').includes('Token'), true)

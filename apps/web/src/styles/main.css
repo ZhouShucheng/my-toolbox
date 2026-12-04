@@ -2537,6 +2537,60 @@ textarea.code-area {
   line-height: 1.6;
 }
 
+.media-platform-hint {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 9px 12px;
+  border: 1px solid color-mix(in srgb, var(--primary) 30%, var(--border));
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--primary) 7%, var(--surface));
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.media-platform-hint svg {
+  flex: none;
+  color: var(--primary);
+}
+
+.media-platform-hint p {
+  flex: 1;
+  margin: 0;
+  line-height: 1.55;
+}
+
+.media-platform-hint .btn {
+  flex: none;
+  padding: 0 10px;
+}
+
+.media-toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+  z-index: 60;
+  max-width: min(92vw, 420px);
+  padding: 10px 16px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--text);
+  color: var(--surface);
+  font-size: 13px;
+  line-height: 1.4;
+  box-shadow: 0 12px 30px rgb(15 23 42 / 0.25);
+  translate: -50% 0;
+  animation: media-toast-in 0.18s ease-out;
+}
+
+@keyframes media-toast-in {
+  from {
+    opacity: 0;
+    translate: -50% 8px;
+  }
+}
+
 .media-platforms svg {
   flex: none;
   opacity: 0.75;

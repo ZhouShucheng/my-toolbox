@@ -2325,6 +2325,14 @@ try {
   await page.getByText('解析服务已连接 · v0.1.0-mock').waitFor()
   console.log('✓ 视频解析：设置服务地址与 Token 后连接成功')
 
+  const shareInput = page.getByRole('textbox', { name: '分享文案' })
+  await shareInput.fill('看看这个 https://v.kuaishou.com/mock-hint/')
+  await page.getByText('实况动图需要先在浏览器完成验证并配置 Cookie。').waitFor()
+  await page.getByRole('button', { name: '去设置' }).waitFor()
+  await shareInput.fill('')
+  await page.getByText('实况动图需要先在浏览器完成验证并配置 Cookie。').waitFor({ state: 'hidden' })
+  console.log('✓ 视频解析：未配置凭据时按平台给出提示')
+
   await page.getByRole('button', { name: '设置', exact: true }).click()
   const settingsDialog = page.getByRole('dialog', { name: '解析服务' })
   await settingsDialog.waitFor()
@@ -2353,6 +2361,8 @@ try {
 
   await settingsDialog.getByRole('button', { name: '保存设置' }).click()
   await settingsDialog.waitFor({ state: 'hidden' })
+  await page.getByText('设置已保存').waitFor()
+  await page.getByText('设置已保存').waitFor({ state: 'hidden', timeout: 5000 })
   await page.getByRole('button', { name: '设置', exact: true }).click()
   await page
     .getByRole('dialog', { name: '解析服务' })
@@ -2368,7 +2378,6 @@ try {
   await page.getByRole('dialog', { name: '解析服务' }).getByRole('button', { name: '取消' }).click()
   console.log('✓ 视频解析：弹窗、子窗口、帮助说明与 Cookie 保存')
 
-  const shareInput = page.getByRole('textbox', { name: '分享文案' })
   await page
     .context()
     .grantPermissions(['clipboard-read', 'clipboard-write'])

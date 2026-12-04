@@ -9,6 +9,7 @@ import {
   ClipboardPaste,
   Copy,
   Download,
+  Info,
   KeyRound,
   Link2,
   Loader2,
@@ -28,6 +29,7 @@ import { buildImagesZip, pickDefaultDownloadItems, zipFileName } from '../utils/
 import {
   DEFAULT_BASE_URL,
   describeJob,
+  detectPlatform,
   errorHint,
   formatBytes,
   formatDuration,
@@ -74,6 +76,9 @@ const draftDouyinCookie = ref('')
 const draftKuaishouCookie = ref('')
 const draftBilibiliCookie = ref('')
 const credentialInfo = ref<CredentialInfo[]>([])
+const credentialsLoaded = ref(false)
+const toast = ref('')
+let toastTimer: number | undefined
 const thirdPartyInfo = ref<ThirdPartyInfo | null>(null)
 const draftThirdPartyUrl = ref('')
 const draftThirdPartyKey = ref('')
@@ -188,6 +193,18 @@ const healthTone = computed(() => {
 const settingsDescribedBy = computed(() =>
   settingsError.value ? 'resolver-help resolver-error' : 'resolver-help'
 )
+const platformHint = computed(() => {
+  const platform = detectPlatform(input.value)
+  if (!platform || !credentialsLoaded.value) return ''
+  if (isCredentialConfigured(platform)) return ''
+  if (platform === 'bilibili') {
+    return '未配置 B 站 Cookie，匿名最高 720p；配置后可下载 1080p 及以上。'
+  }
+  if (platform === 'kuaishou') {
+    return '普通视频和图文不需要 Cookie；实况动图需要先在浏览器完成验证并配置 Cookie。'
+  }
+  return '普通视频和图文不需要 Cookie；实况动图的动轨需要配置 Cookie。'
+})
 
 async function apiFetch(path: string, init: RequestInit = {}) {
   return fetch(joinUrl(resolver.baseUrl, path), {
@@ -222,6 +239,7 @@ async function loadCredentials() {
     if (!response.ok) return
     const data = (await response.json()) as { credentials?: CredentialInfo[] }
     credentialInfo.value = data.credentials ?? []
+    credentialsLoaded.value = true
   } catch {
     // 设置面板里静默处理，不影响服务地址配置
   }
@@ -381,6 +399,7 @@ async function saveSettings() {
   draftThirdPartyUrl.value = ''
   draftThirdPartyKey.value = ''
   closeSettings()
+  showToast('设置已保存')
   void loadCredentials()
   void loadThirdParty()
   void checkHealth()
@@ -503,6 +522,15 @@ function showDownloadNotice(text: string) {
     downloadNotice.value = ''
     noticeTimer = undefined
   }, 4000)
+}
+
+function showToast(text: string) {
+  if (toastTimer !== undefined) window.clearTimeout(toastTimer)
+  toast.value = text
+  toastTimer = window.setTimeout(() => {
+    toast.value = ''
+    toastTimer = undefined
+  }, 2200)
 }
 
 function showPasteNotice(text: string) {
@@ -671,6 +699,7 @@ watch(result, async () => {
 onMounted(() => {
   if (resolver.configured) {
     void checkHealth()
+    void loadCredentials()
   } else {
     openSettings()
   }
@@ -681,6 +710,7 @@ onBeforeUnmount(() => {
   titleObserver?.disconnect()
   if (noticeTimer !== undefined) window.clearTimeout(noticeTimer)
   if (pasteTimer !== undefined) window.clearTimeout(pasteTimer)
+  if (toastTimer !== undefined) window.clearTimeout(toastTimer)
   if (job.value) forgetRemote(job.value.id)
 })
 </script>
@@ -1156,6 +1186,12 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
+      <div v-if="platformHint" class="media-platform-hint">
+        <Info :size="15" aria-hidden="true" />
+        <p>{{ platformHint }}</p>
+        <button class="btn btn-sm" type="button" @click="openSettings">去设置</button>
+      </div>
+
       <div class="media-actions">
         <button class="btn btn-primary" type="submit" :disabled="busy || !input.trim()">
           <component :is="busy ? Loader2 : Sparkles" :size="17" :class="{ spin: busy }" />
@@ -1326,5 +1362,7 @@ onBeforeUnmount(() => {
       解析时，链接会发送到本机的解析服务，由本机服务访问抖音或快手获取媒体；书签和 JSON
       数据仍然只在浏览器里处理。
     </p>
+
+    <div v-if="toast" class="media-toast" role="status" aria-live="polite">{{ toast }}</div>
   </section>
 </template>

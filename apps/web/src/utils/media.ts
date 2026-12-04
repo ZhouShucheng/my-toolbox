@@ -86,6 +86,26 @@ export function formatBytes(bytes: number): string {
   return `${value >= 100 || unit === 0 ? Math.round(value) : value.toFixed(1)} ${units[unit]}`
 }
 
+export type Platform = 'douyin' | 'kuaishou' | 'bilibili'
+
+const PLATFORM_PATTERNS: Array<[Platform, RegExp]> = [
+  ['douyin', /(?:^|[^a-z0-9-])(?:[a-z0-9-]+\.)*(?:douyin\.com|iesdouyin\.com)/i],
+  [
+    'kuaishou',
+    /(?:^|[^a-z0-9-])(?:[a-z0-9-]+\.)*(?:kuaishou\.com|chenzhongtech\.com|gifshow\.com)/i
+  ],
+  ['bilibili', /(?:^|[^a-z0-9-])(?:[a-z0-9-]+\.)*(?:bilibili\.com|b23\.tv|bili2233\.cn)/i]
+]
+
+export function detectPlatform(text: string): Platform | null {
+  const value = text.trim()
+  if (!value) return null
+  for (const [platform, pattern] of PLATFORM_PATTERNS) {
+    if (pattern.test(value)) return platform
+  }
+  return null
+}
+
 export interface MetaLineInput {
   author?: string
   durationMs?: number
