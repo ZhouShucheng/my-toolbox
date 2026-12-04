@@ -53,6 +53,7 @@ const cookieDialog = ref<HTMLDialogElement | null>(null)
 const thirdPartyDialog = ref<HTMLDialogElement | null>(null)
 const confirmDialog = ref<HTMLDialogElement | null>(null)
 const titleDialog = ref<HTMLDialogElement | null>(null)
+const platformDialog = ref<HTMLDialogElement | null>(null)
 const pendingReset = ref<'cancel' | 'clear' | null>(null)
 const titleRef = ref<HTMLElement | null>(null)
 const titleOverflow = ref(false)
@@ -461,6 +462,14 @@ function closeTitleDialog() {
   titleDialog.value?.close()
 }
 
+function openPlatformDialog() {
+  showDialog(platformDialog.value)
+}
+
+function closePlatformDialog() {
+  platformDialog.value?.close()
+}
+
 async function copyTitle() {
   const text = fullText.value
   if (!text) return
@@ -684,7 +693,18 @@ onBeforeUnmount(() => {
           <ArrowLeft :size="14" aria-hidden="true" />
           全部工具
         </RouterLink>
-        <h1>视频解析</h1>
+        <div class="tool-heading">
+          <h1>视频解析</h1>
+          <button
+            class="media-help-btn"
+            type="button"
+            aria-haspopup="dialog"
+            aria-label="查看支持的平台"
+            @click="openPlatformDialog"
+          >
+            ?
+          </button>
+        </div>
         <p>粘贴抖音或快手分享文案，解析标题、封面，下载无水印视频或图文。</p>
       </div>
     </div>
@@ -1056,6 +1076,46 @@ onBeforeUnmount(() => {
       </div>
     </dialog>
 
+    <dialog ref="platformDialog" class="media-dialog" aria-labelledby="platform-dialog-heading">
+      <div class="dialog-head">
+        <h2 id="platform-dialog-heading">支持的平台</h2>
+        <button
+          class="dialog-close"
+          type="button"
+          aria-label="关闭支持平台"
+          @click="closePlatformDialog"
+        >
+          <X :size="18" aria-hidden="true" />
+        </button>
+      </div>
+      <div class="dialog-body">
+        <ul class="media-platforms media-platforms-dialog">
+          <li>
+            <Clapperboard :size="13" aria-hidden="true" />
+            <strong>抖音</strong>
+            <span>视频 · 图文 · 实况</span>
+          </li>
+          <li>
+            <Music2 :size="13" aria-hidden="true" />
+            <strong>快手</strong>
+            <span>视频 · 图文 · 实况</span>
+          </li>
+          <li>
+            <Tv :size="13" aria-hidden="true" />
+            <strong>B 站</strong>
+            <span>视频 · 图文 · 1080p 需 Cookie</span>
+          </li>
+        </ul>
+        <p class="media-platform-note">
+          实况动图需要配置对应平台的 Cookie；B 站未配置 Cookie 时最高 720p，配置含 SESSDATA 的
+          Cookie 后可下载 1080p。解析和下载都只经过本机服务。
+        </p>
+      </div>
+      <div class="dialog-foot">
+        <button class="btn" type="button" @click="closePlatformDialog">关闭</button>
+      </div>
+    </dialog>
+
     <form class="media-parse" aria-labelledby="media-parse-title" @submit.prevent="resolve">
       <div class="panel">
         <div class="panel-head">
@@ -1095,24 +1155,6 @@ onBeforeUnmount(() => {
           <span class="hint">自动识别短链、长链和图文</span>
         </div>
       </div>
-
-      <ul class="media-platforms" aria-label="支持的平台">
-        <li>
-          <Clapperboard :size="13" aria-hidden="true" />
-          <strong>抖音</strong>
-          <span>视频 · 图文 · 实况</span>
-        </li>
-        <li>
-          <Music2 :size="13" aria-hidden="true" />
-          <strong>快手</strong>
-          <span>视频 · 图文 · 实况</span>
-        </li>
-        <li>
-          <Tv :size="13" aria-hidden="true" />
-          <strong>B 站</strong>
-          <span>视频 · 图文 · 1080p 需 Cookie</span>
-        </li>
-      </ul>
 
       <div class="media-actions">
         <button class="btn btn-primary" type="submit" :disabled="busy || !input.trim()">

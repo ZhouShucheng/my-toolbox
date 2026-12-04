@@ -2381,11 +2381,17 @@ try {
     const element = document.querySelector('textarea[name="share"]')
     return element instanceof HTMLTextAreaElement && element.value.includes('剪贴板粘贴')
   })
+  const platformButton = page.getByRole('button', { name: '查看支持的平台' })
+  await platformButton.click()
+  const platformDialog = page.getByRole('dialog', { name: '支持的平台' })
+  await platformDialog.waitFor()
   assert(
-    (await page.getByLabel('支持的平台').innerText()).includes('1080p'),
-    '平台条应说明 B 站 1080p 需要 Cookie'
+    (await platformDialog.innerText()).includes('1080p'),
+    '支持平台弹窗应说明 B 站 1080p 需要 Cookie'
   )
-  console.log('✓ 视频解析：粘贴按钮与支持平台条')
+  await platformDialog.getByRole('button', { name: '关闭', exact: true }).click()
+  await platformDialog.waitFor({ state: 'hidden' })
+  console.log('✓ 视频解析：粘贴按钮与支持平台弹窗')
 
   const confirmClear = async () => {
     await page.getByRole('button', { name: '清空结果' }).click()

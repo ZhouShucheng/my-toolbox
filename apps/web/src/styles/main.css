@@ -1564,6 +1564,17 @@ body {
   letter-spacing: -0.01em;
 }
 
+.tool-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.tool-heading h1 {
+  margin: 0;
+}
+
 .tool-title p {
   margin: 0;
   color: var(--muted);
@@ -2513,6 +2524,17 @@ textarea.code-area {
 .media-platforms strong {
   color: var(--text);
   font-weight: 600;
+}
+
+.media-platforms-dialog {
+  margin: 0;
+}
+
+.media-platform-note {
+  margin: 14px 0 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.6;
 }
 
 .media-platforms svg {
