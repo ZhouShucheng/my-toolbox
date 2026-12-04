@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { extractInitState, pickVideo, readPhoto, toResolvedMedia } from '../kuaishou/share.ts'
+import {
+  extractInitState,
+  liveAudioUrl,
+  pickVideo,
+  readPhoto,
+  toResolvedMedia
+} from '../kuaishou/share.ts'
 
 function shareHtml(payload: unknown) {
   return `<html><script>window.INIT_STATE = ${JSON.stringify(payload)};</script></html>`
@@ -200,6 +206,21 @@ test('有声轨时音频走平台直链', () => {
   assert.equal(audio?.source, 'https://hw.a.yximgs.com/bs2/audio.m4a')
   assert.equal(audio?.audioDirect, true)
   assert.equal(audio?.extractVideoSource, 'https://v23-3.kwaicdn.com/video.mp4')
+})
+
+test('实况单图从 soundTrack 取音频', () => {
+  const photo = readPhoto(
+    shareHtml({
+      photo: {
+        photoId: '3xliveaudio',
+        photoType: 'SINGLE_PICTURE',
+        caption: '实况',
+        soundTrack: { audioUrls: [{ url: 'https://hw.a.yximgs.com/bs2/live.m4a' }] }
+      }
+    })
+  )
+  assert.ok(photo)
+  assert.equal(liveAudioUrl(photo), 'https://hw.a.yximgs.com/bs2/live.m4a')
 })
 
 test('图集去重、按尺寸标注并换到可用 CDN', () => {

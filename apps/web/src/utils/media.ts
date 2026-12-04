@@ -126,15 +126,15 @@ export function liveHint(live?: LiveInfo): string {
   if (!live || live.motionAvailable) return ''
   switch (live.reason) {
     case 'NO_CREDENTIAL':
-      return '这是实况动图作品，但未配置平台凭据，目前只能下载静态原图。'
+      return '这是实况动图作品，但未配置平台凭据，目前只能下载静态原图；有音轨时会一并提供音频下载。'
     case 'CREDENTIAL_INVALID':
       return '实况动图凭据已失效，请在设置里更新后重新解析。'
     case 'CAPTCHA_REQUIRED':
       return '请先在本机浏览器打开该作品并完成验证，再更新凭据重新解析。'
     case 'MOTION_NOT_FOUND':
-      return '平台没有提供这条作品的动图视频，目前只能下载静态原图。'
+      return '平台没有提供这条作品的动图视频，目前只能下载静态原图；有音轨时会一并提供音频下载。'
     default:
-      return '这是实况动图作品，目前只能下载静态原图。'
+      return '这是实况动图作品，目前只能下载静态原图；有音轨时会一并提供音频下载。'
   }
 }
 

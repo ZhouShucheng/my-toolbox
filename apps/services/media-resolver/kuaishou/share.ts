@@ -49,7 +49,7 @@ export interface KuaishouPhotoNode extends KuaishouPhoto {
   singlePicture?: boolean
   ext_params?: {
     atlas?: KuaishouAtlas
-    single?: unknown
+    single?: { music?: string; musicCdnList?: Array<{ cdn?: string }> }
     video?: number
   }
 }
@@ -151,6 +151,28 @@ function firstAllowedMediaUrl(values: Array<string | undefined>): string | null 
 function dimensionLabel(width?: number, height?: number): string | null {
   if (!width || !height) return null
   return `${width}×${height}`
+}
+
+/** 实况单图即使没有动图轨，也常带 soundtrack / ext_params.single.music */
+export function liveAudioUrl(photo: KuaishouPhotoNode): string | null {
+  const direct = firstAllowedMediaUrl((photo.soundTrack?.audioUrls ?? []).map((entry) => entry.url))
+  if (direct) return direct
+
+  const music = photo.ext_params?.single?.music
+  if (!music) return null
+  if (/^https?:\/\//i.test(music)) return firstAllowedMediaUrl([music])
+
+  for (const entry of photo.ext_params?.single?.musicCdnList ?? []) {
+    if (!entry.cdn) continue
+    const candidate = `https://${entry.cdn}${music.startsWith('/') ? '' : '/'}${music}`
+    try {
+      if (!isKuaishouMediaHost(new URL(candidate).hostname)) continue
+    } catch {
+      continue
+    }
+    return candidate
+  }
+  return null
 }
 
 function pickCover(photo: KuaishouPhotoNode): string | undefined {

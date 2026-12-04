@@ -1,9 +1,10 @@
+import { appendLiveMedia, DIRECT_AUDIO_LABEL } from '../src/audio.ts'
 import { config } from '../src/config.ts'
 import { buildCoverCandidates } from '../src/cover.ts'
 import { AppError } from '../src/errors.ts'
 import type { LiveInfo, ResolvedMedia } from '../src/platform.ts'
-import { buildLiveMediaSource, getKuaishouLive, getKuaishouOriginCover } from './live.ts'
-import { readPhoto, toResolvedMedia, type KuaishouPhotoNode } from './share.ts'
+import { getKuaishouLive, getKuaishouOriginCover } from './live.ts'
+import { liveAudioUrl, readPhoto, toResolvedMedia, type KuaishouPhotoNode } from './share.ts'
 import {
   expandShortLink,
   extractUrl,
@@ -71,12 +72,22 @@ async function withLive(
     resolved.live = info
 
     if (live.videos.length > 0 && resolved.items.length > 0) {
-      live.videos.forEach((video, index) => {
-        resolved.items.push(
-          buildLiveMediaSource(video, resolved.items.length, `kuaishou_${id}_live${index + 1}`)
-        )
-      })
+      const motionMs = appendLiveMedia(resolved.items, live.videos, `kuaishou_${id}`)
+      if (motionMs > 0) resolved.durationMs = motionMs
       resolved.kind = 'live'
+    } else {
+      // 动图轨拿不到时，快手通常仍给实况音频，直接按字节下载
+      const audio = liveAudioUrl(photo)
+      if (audio && resolved.items.length > 0) {
+        resolved.items.push({
+          index: resolved.items.length,
+          kind: 'audio',
+          label: DIRECT_AUDIO_LABEL,
+          fileNameBase: `kuaishou_${id}_音频`,
+          source: audio,
+          audioDirect: true
+        })
+      }
     }
   }
 

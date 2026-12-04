@@ -14,6 +14,7 @@ export interface LiveVideo {
   source: string
   label: string
   allowedHost?: string
+  durationMs?: number
 }
 
 export interface LiveResult {
@@ -31,7 +32,12 @@ interface PlayAddr {
 interface WebImage {
   uri?: string
   url_list?: string[]
-  video?: { play_addr?: PlayAddr; video_play_addr?: PlayAddr; video_download_addr?: PlayAddr }
+  video?: {
+    play_addr?: PlayAddr
+    video_play_addr?: PlayAddr
+    video_download_addr?: PlayAddr
+    duration?: number
+  }
   video_play_addr?: PlayAddr
   video_download_addr?: PlayAddr
   live_photo_type?: unknown
@@ -310,7 +316,11 @@ async function fetchLocalDouyinLive(
     const source = liveSourceFromImage(image)
     if (!source || seen.has(source)) continue
     seen.add(source)
-    videos.push({ source, label: `实况动图 ${videos.length + 1}` })
+    videos.push({
+      source,
+      label: `实况动图 ${videos.length + 1}`,
+      durationMs: image.video?.duration
+    })
   }
 
   if (videos.length === 0) return { detected: true, videos: [], reason: 'MOTION_NOT_FOUND' }

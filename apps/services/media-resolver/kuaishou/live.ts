@@ -39,6 +39,7 @@ export interface LiveVideo {
   source: string
   label: string
   allowedHost?: string
+  durationMs?: number
 }
 
 export interface LiveResult {
@@ -182,7 +183,7 @@ async function fetchLocalKuaishouLive(
 
   return {
     detected,
-    videos: [{ source: video.url, label: '实况动图 1' }]
+    videos: [{ source: video.url, label: '实况动图 1', durationMs: detail.duration ?? undefined }]
   }
 }
 

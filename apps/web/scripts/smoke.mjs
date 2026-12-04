@@ -111,6 +111,15 @@ function mockMediaJob() {
             size: 1048576,
             state: 'ready',
             url: '/api/jobs/job_mock/file?index=1&token=file-token'
+          },
+          {
+            index: 2,
+            kind: 'audio',
+            label: '音频（AAC_抽轨）',
+            fileName: '冒烟实况_live1_音频.m4a',
+            size: 32768,
+            state: 'ready',
+            url: '/api/jobs/job_mock/file?index=2&token=file-token'
           }
         ]
       : mediaMock.mode === 'live-unavailable'
@@ -2396,8 +2405,14 @@ try {
   assert((await page.locator('.media-thumb').count()) === 1, '实况只应显示静态图缩略图')
   await page.getByText('实况动图 1').waitFor()
   assert(
-    (await page.getByRole('link', { name: /^下载/ }).count()) === 3,
-    '实况应包含封面、静态图和动图下载'
+    (await page.getByRole('link', { name: /^下载/ }).count()) === 4,
+    '实况应包含封面、静态图、动图和音频下载'
+  )
+  const liveAudioRow = page.locator('.media-row').filter({ hasText: '音频（AAC_抽轨）' })
+  await liveAudioRow.waitFor()
+  assert(
+    (await liveAudioRow.locator('strong').innerText()) === '音频（AAC_抽轨）',
+    '实况音频应标注抽轨来源'
   )
   assert(
     (await page.locator('.media-row').first().locator('.media-kind').innerText()) ===
@@ -2430,8 +2445,8 @@ try {
   await page.getByText('该动图由你配置的第三方服务补充').waitFor()
   assert((await page.locator('.media-thumb').count()) === 1, '第三方实况仍只显示静态图缩略图')
   assert(
-    (await page.getByRole('link', { name: /^下载/ }).count()) === 3,
-    '第三方实况应包含封面、静态图和动图下载'
+    (await page.getByRole('link', { name: /^下载/ }).count()) === 4,
+    '第三方实况应包含封面、静态图、动图和音频下载'
   )
   console.log('✓ 第三方兜底：动图来源提示与混合下载')
 

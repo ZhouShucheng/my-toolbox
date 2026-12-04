@@ -97,6 +97,7 @@ https://aweme.snssdk.com/aweme/v1/play/?video_id=<uri>&ratio=1080p&line=0
 - 分享页 `_ROUTER_DATA` 里 `images[0].url_list` 是静态原图，URL 模板可能是 `~tplv-dy-lqen-new:...` 或 `~tplv-dy-aweme-images`。
 - **不能用 URL 模板识别实况**：普通图文也会用 `tplv-dy-lqen-new`（实测作品 `7658667090135934050` 就是普通图文，4 张图全是该模板）。
 - 可靠依据是 Web 详情接口的 `aweme_detail.images[].video` / `live_photo_type` / `clip_type`：实况作品有这些字段，普通图文没有。未配置凭据时无法确认，按普通图文处理，不提示实况。
+- 动图轨 `images[].video.duration` 通常只有 2–3 秒（实测 `7631075389154945125` 为 2200ms，文件 `data_size` 411254 与下载字节一致，不是截断）；分享页 `music.duration` 可能长达 68 秒，那是背景音乐，不是视频时长。音频直接从动图视频无损抽轨。
 - `video.play_addr.uri` 虽然存在，但指向 `sf26-sign.douyinstatic.com/tos-cn-ve-2774/...`，实测是 `audio/mp4`（68 秒 aac 音轨），**不是动图视频**；下载它只会得到背景音乐。
 - 真实动轨只在 PC Web 详情接口 `www.douyin.com/aweme/v1/web/aweme/detail/` 的 `aweme_detail.images[].video.play_addr` 里。匿名请求返回 `403 Blocked by ArgusSecurityPlugin Uifid Not Found`。
 - 要拿到它，需用户提供自己的 Cookie（含 UIFID），服务端带 `uifid` 请求头并计算 `x-secsdk-web-signature`。

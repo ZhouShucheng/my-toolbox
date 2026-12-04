@@ -5,7 +5,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
 import { promisify } from 'node:util'
-import { downloadExtractedAudio, extractAudioFromVideo, findLocalVideo } from '../src/audio.ts'
+import {
+  appendLiveMedia,
+  downloadExtractedAudio,
+  extractAudioFromVideo,
+  findLocalVideo
+} from '../src/audio.ts'
 import type { MediaSource } from '../src/platform.ts'
 
 const execFileAsync = promisify(execFile)
@@ -36,6 +41,31 @@ await execFileAsync('ffmpeg', [
   '-shortest',
   video
 ])
+test('实况动图追加视频与抽轨音频条目', () => {
+  const items: MediaSource[] = [
+    {
+      index: 0,
+      kind: 'image',
+      label: '1440×1920',
+      fileNameBase: '作品_1',
+      source: 'https://p3.douyinpic.com/a.webp'
+    }
+  ]
+  const motionMs = appendLiveMedia(
+    items,
+    [{ source: 'https://v.douyin.com/live1.mp4', label: '实况动图 1', durationMs: 2200 }],
+    'douyin_1'
+  )
+  assert.equal(motionMs, 2200)
+  assert.equal(items.length, 3)
+  assert.equal(items[1]?.kind, 'video')
+  assert.equal(items[1]?.fileNameBase, 'douyin_1_live1')
+  assert.equal(items[2]?.kind, 'audio')
+  assert.equal(items[2]?.fileNameBase, 'douyin_1_live1_音频')
+  assert.equal(items[2]?.extractFromBase, 'douyin_1_live1')
+  assert.equal(items[2]?.label, '音频（AAC_抽轨）')
+})
+
 test('无损抽轨只保留 aac 音轨', async () => {
   const output = join(root, 'extracted.m4a')
   const size = await extractAudioFromVideo(video, output, AbortSignal.timeout(30_000))

@@ -1,8 +1,9 @@
+import { appendLiveMedia } from '../src/audio.ts'
 import { config } from '../src/config.ts'
 import { buildCoverCandidates } from '../src/cover.ts'
 import { AppError } from '../src/errors.ts'
 import type { LiveInfo, ResolvedMedia } from '../src/platform.ts'
-import { buildLiveMediaSource, getDouyinLive, getDouyinOriginCover } from './live.ts'
+import { getDouyinLive, getDouyinOriginCover } from './live.ts'
 import { getTtwid, refreshTtwid } from './session.ts'
 import { readShareItem, toResolvedMedia, type DouyinItem } from './share.ts'
 import {
@@ -72,11 +73,8 @@ async function withLive(
     resolved.live = info
 
     if (live.videos.length > 0 && resolved.items.length > 0) {
-      live.videos.forEach((video, index) => {
-        resolved.items.push(
-          buildLiveMediaSource(video, resolved.items.length, `douyin_${id}_live${index + 1}`)
-        )
-      })
+      const motionMs = appendLiveMedia(resolved.items, live.videos, `douyin_${id}`)
+      if (motionMs > 0) resolved.durationMs = motionMs
       resolved.kind = 'live'
     }
   }
