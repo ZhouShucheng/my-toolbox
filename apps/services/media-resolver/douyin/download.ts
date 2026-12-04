@@ -119,21 +119,36 @@ export async function downloadDouyinImage(
   onProgress: ProgressFn,
   signal: AbortSignal
 ): Promise<DownloadOutcome> {
-  const response = await fetch(url, { headers: BASE_HEADERS, signal })
-  const type = response.headers.get('content-type') ?? ''
-  if (!response.ok || !type.startsWith('image/')) {
-    await response.body?.cancel().catch(() => undefined)
-    throw new AppError('DOWNLOAD_FAILED', '图片下载失败或链接已过期')
+  let lastError: unknown
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    let fileName = ''
+    try {
+      const response = await fetch(url, { headers: BASE_HEADERS, signal })
+      const type = response.headers.get('content-type') ?? ''
+      if (!response.ok || !type.startsWith('image/')) {
+        await response.body?.cancel().catch(() => undefined)
+        throw new AppError('DOWNLOAD_FAILED', '图片下载失败或链接已过期')
+      }
+
+      const extension = type.includes('png')
+        ? 'png'
+        : type.includes('webp')
+          ? 'webp'
+          : type.includes('gif')
+            ? 'gif'
+            : 'jpg'
+      fileName = `${fileNameBase}.${extension}`
+      const size = await streamToFile(response, join(dir, fileName), onProgress, signal)
+      return { fileName, size }
+    } catch (error) {
+      if (signal.aborted) throw error
+      lastError = error
+      if (fileName) await rm(join(dir, fileName), { force: true }).catch(() => undefined)
+      if (error instanceof AppError && error.code === 'TOO_LARGE') throw error
+    }
   }
 
-  const extension = type.includes('png')
-    ? 'png'
-    : type.includes('webp')
-      ? 'webp'
-      : type.includes('gif')
-        ? 'gif'
-        : 'jpg'
-  const fileName = `${fileNameBase}.${extension}`
-  const size = await streamToFile(response, join(dir, fileName), onProgress, signal)
-  return { fileName, size }
+  throw lastError instanceof AppError
+    ? lastError
+    : new AppError('DOWNLOAD_FAILED', '图片下载失败或链接已过期')
 }

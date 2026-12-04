@@ -34,6 +34,15 @@ interface WebImage {
   video?: { play_addr?: PlayAddr; video_play_addr?: PlayAddr; video_download_addr?: PlayAddr }
   video_play_addr?: PlayAddr
   video_download_addr?: PlayAddr
+  live_photo_type?: unknown
+  clip_type?: unknown
+}
+
+/** URL 模板里的 tplv-dy-lqen-new 普通图文也会用，只有详情字段能确认是实况 */
+export function isLivePhotoDetailImage(image: WebImage): boolean {
+  return Boolean(
+    image.video || image.live_photo_type !== undefined || image.clip_type !== undefined
+  )
 }
 
 interface WebCover {
@@ -275,42 +284,37 @@ async function fetchLocalDouyinLive(
 ): Promise<LiveResult> {
   if (!item.images?.length) return { detected: false, videos: [] }
 
-  const detected = (item.images ?? []).some((image) =>
-    (image.url_list ?? []).some((url) => /tplv-dy-(?:lqen|live)/i.test(url))
-  )
   const credential = getCredential('douyin')
-  if (!detected || !credential) {
-    return { detected, videos: [], reason: detected && !credential ? 'NO_CREDENTIAL' : undefined }
-  }
+  if (!credential) return { detected: false, videos: [] }
 
   const cookies = cookieEntries(credential.cookie)
   const uifid = cookies.get('uifid') ?? ''
-  if (!uifid) return { detected, videos: [], reason: 'CREDENTIAL_INVALID' }
+  if (!uifid) return { detected: false, videos: [] }
 
   let detail: WebDetail | undefined
-  let reason: LiveUnavailableReason | undefined
   try {
     const result = await fetchWebDetail(id, credential.cookie, uifid, signal)
     detail = result.detail
-    reason = result.reason
   } catch (error) {
     if (signal.aborted) throw error
-    return { detected, videos: [], reason: 'CREDENTIAL_INVALID' }
+    return { detected: false, videos: [] }
   }
+  if (!detail) return { detected: false, videos: [] }
 
-  if (!detail || reason) return { detected, videos: [], reason: reason ?? 'MOTION_NOT_FOUND' }
+  const images = extractWebImages(detail)
+  if (!images.some(isLivePhotoDetailImage)) return { detected: false, videos: [] }
 
   const seen = new Set<string>()
   const videos: LiveVideo[] = []
-  for (const image of extractWebImages(detail)) {
+  for (const image of images) {
     const source = liveSourceFromImage(image)
     if (!source || seen.has(source)) continue
     seen.add(source)
     videos.push({ source, label: `实况动图 ${videos.length + 1}` })
   }
 
-  if (videos.length === 0) return { detected, videos: [], reason: 'MOTION_NOT_FOUND' }
-  return { detected, videos }
+  if (videos.length === 0) return { detected: true, videos: [], reason: 'MOTION_NOT_FOUND' }
+  return { detected: true, videos }
 }
 
 export async function getDouyinLive(

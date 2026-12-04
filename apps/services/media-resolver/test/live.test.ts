@@ -10,21 +10,22 @@ after(async () => {
   await rm(dataDir, { recursive: true, force: true })
 })
 
-const { buildLiveMediaSource, getDouyinLive, signWebDetailUrl } = await import('../douyin/live.ts')
-const { isLivePhotoItem } = await import('../douyin/share.ts')
+const { buildLiveMediaSource, getDouyinLive, isLivePhotoDetailImage, signWebDetailUrl } =
+  await import('../douyin/live.ts')
 const { getCredential } = await import('../src/credentials.ts')
 const { buildLiveMediaSource: buildKuaishouLiveMediaSource, isKuaishouLivePhoto } =
   await import('../kuaishou/live.ts')
 
-test('识别抖音实况图文', () => {
-  const live = {
-    images: [{ url_list: ['https://p26-sign.douyinpic.com/a~tplv-dy-lqen-new:1660:2142:q80.webp'] }]
-  }
-  const still = {
-    images: [{ url_list: ['https://p5.douyinpic.com/a~tplv-dy-aweme-images:q75.webp'] }]
-  }
-  assert.equal(isLivePhotoItem(live), true)
-  assert.equal(isLivePhotoItem(still), false)
+test('只有 Web 详情字段能识别抖音实况', () => {
+  assert.equal(isLivePhotoDetailImage({ video: {} }), true)
+  assert.equal(isLivePhotoDetailImage({ live_photo_type: 1 }), true)
+  assert.equal(isLivePhotoDetailImage({ clip_type: 1 }), true)
+  assert.equal(
+    isLivePhotoDetailImage({
+      url_list: ['https://p26-sign.douyinpic.com/a~tplv-dy-lqen-new:1660:2142:q80.webp']
+    }),
+    false
+  )
 })
 
 test('识别快手实况单图', () => {
@@ -75,7 +76,7 @@ test('第三方动图保留允许的媒体 host', () => {
   assert.equal(item.allowedHost, 'cdn.example.com')
 })
 
-test('未配置凭据时抖音实况返回 NO_CREDENTIAL', async () => {
+test('未配置凭据时普通图文不误报实况', async () => {
   const previous = process.env.DOUYIN_COOKIE
   delete process.env.DOUYIN_COOKIE
   try {
@@ -85,9 +86,9 @@ test('未配置凭据时抖音实况返回 NO_CREDENTIAL', async () => {
       'https://v.douyin.com/P-rT9FXJp28/',
       AbortSignal.timeout(5000)
     )
-    assert.equal(result.detected, true)
+    assert.equal(result.detected, false)
     assert.equal(result.videos.length, 0)
-    assert.equal(result.reason, 'NO_CREDENTIAL')
+    assert.equal(result.reason, undefined)
   } finally {
     if (previous === undefined) delete process.env.DOUYIN_COOKIE
     else process.env.DOUYIN_COOKIE = previous

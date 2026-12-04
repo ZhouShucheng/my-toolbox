@@ -106,12 +106,6 @@ export function readShareItem(html: string, expectedKind: AwemeKind): DouyinItem
   return null
 }
 
-export function isLivePhotoItem(item: DouyinItem): boolean {
-  return (item.images ?? []).some((image) =>
-    (image.url_list ?? []).some((url) => /tplv-dy-(?:lqen|live)/i.test(url))
-  )
-}
-
 export function toResolvedMedia(item: DouyinItem, fallbackId: string): ResolvedMedia {
   const author = item.author?.nickname?.trim()
   const desc = item.desc?.trim() ?? ''

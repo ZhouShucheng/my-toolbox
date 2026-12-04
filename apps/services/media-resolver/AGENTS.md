@@ -37,6 +37,7 @@ test/                单元测试（固定样本，不访问真实平台）
 - 视频下载用 `aweme.snssdk.com/aweme/v1/play/?video_id=<uri>&ratio=1080p|720p|540p`，从高到低尝试；返回 `video/mp4` 才算成功。
 - 图文只用 `images[].url_list`（无水印）。`download_url_list` 带 `~tplv-dy-water-v2`，是水印图，禁止使用。
 - 实况动图：分享页只有静态图；真实动轨在 PC Web 详情接口 `aweme/v1/web/aweme/detail/`，匿名会被 Argus 拦截。用户配置 `DOUYIN_COOKIE`（需含 UIFID）后才能取，结果变成 `kind: live`。
+- 实况识别只看 Web 详情的 `images[].video` / `live_photo_type` / `clip_type`；**不要用图片 URL 模板判断**，普通图文也会带 `tplv-dy-lqen-new`。未配置凭据或详情请求失败时按普通图文处理，不显示实况提示。
 - 详情见 `docs/probe-douyin.md`。
 
 ## 平台实现要点（快手）
