@@ -344,6 +344,11 @@ function openSettings() {
   }
 }
 
+function openCookieSettings() {
+  openSettings()
+  showDialog(cookieDialog.value)
+}
+
 async function saveSettings() {
   const normalized = normalizeBaseUrl(draftBaseUrl.value)
   if (!normalized) {
@@ -1189,7 +1194,7 @@ onBeforeUnmount(() => {
       <div v-if="platformHint" class="media-platform-hint">
         <Info :size="15" aria-hidden="true" />
         <p>{{ platformHint }}</p>
-        <button class="btn btn-sm" type="button" @click="openSettings">去设置</button>
+        <button class="btn btn-sm" type="button" @click="openCookieSettings">去设置</button>
       </div>
 
       <div class="media-actions">
