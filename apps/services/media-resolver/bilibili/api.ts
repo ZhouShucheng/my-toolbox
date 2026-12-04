@@ -111,10 +111,11 @@ interface PlayUrlDurl {
 export async function fetchProgressive(
   bvid: string,
   cid: number,
-  signal: AbortSignal
+  signal: AbortSignal,
+  qn = 64
 ): Promise<ProgressiveResult> {
   const data = await getJson<{ quality?: number; durl?: PlayUrlDurl[] }>(
-    `/x/player/playurl?bvid=${encodeURIComponent(bvid)}&cid=${cid}&qn=64&fnval=1&fourk=1`,
+    `/x/player/playurl?bvid=${encodeURIComponent(bvid)}&cid=${cid}&qn=${qn}&fnval=1&fourk=1`,
     signal
   )
   const segments: ProgressiveSegment[] = []
@@ -175,12 +176,13 @@ export async function fetchDash(
   bvid: string,
   cid: number,
   signal: AbortSignal,
-  cookie?: string
+  cookie?: string,
+  qn = 116
 ): Promise<DashResult> {
   const data = await getJson<{
     dash?: { video?: RawDashStream[]; audio?: RawDashStream[] }
   }>(
-    `/x/player/playurl?bvid=${encodeURIComponent(bvid)}&cid=${cid}&qn=116&fnval=16&fourk=1`,
+    `/x/player/playurl?bvid=${encodeURIComponent(bvid)}&cid=${cid}&qn=${qn}&fnval=16&fourk=1`,
     signal,
     { cookie }
   )

@@ -111,6 +111,17 @@ Cookie 写入 `data/state/credentials.json`（权限 600），也可用 `DOUYIN_
 
 `text` 可以是完整分享文案、长链接、短链、分享页链接；服务端自己提取第一个受支持的平台 URL。抖音支持 `iesdouyin` 分享页，快手支持 `v.kuaishou.com`、`www.kuaishou.com/short-video/...`、`chenzhongtech.com/fw/photo/...` 等；B 站支持 `b23.tv`、`bili2233.cn`、`/video/BV...`、`/video/av...`、`t.bilibili.com/<id>`、`/opus/<id>`。
 
+可选 `maxHeight` 限制**主视频**高度，取值 `2160` / `1080` / `720`；不传表示取平台最高档。
+
+```json
+{ "text": "https://v.douyin.com/xxxx/", "maxHeight": 720 }
+```
+
+- 抖音按档位请求：`1080p` → `720p` → `540p`，上限 720 时从 `720p` 开始
+- 快手过滤 `manifest` 里高于上限的档位，取剩余最高；没有低于上限的档位时取最低档
+- B 站 DASH 按上限使用 `qn=120` / `116` / `74` 请求，再按画面短边过滤（竖屏视频取宽边）；4K 需要配置含 `SESSDATA` 且有 4K 权限的 Cookie，否则平台自然回落到可用的最高档
+- 只影响主视频；封面、图片和实况动图不降档。改画质后需要重新解析
+
 响应 `202`：
 
 ```json

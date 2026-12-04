@@ -185,7 +185,7 @@ export function buildServer(options: ServerOptions): FastifyInstance {
     return reply.code(204).send()
   })
 
-  app.post<{ Body: { text?: string } }>(
+  app.post<{ Body: { text?: string; maxHeight?: number } }>(
     '/api/resolve',
     {
       schema: {
@@ -193,7 +193,10 @@ export function buildServer(options: ServerOptions): FastifyInstance {
           type: 'object',
           required: ['text'],
           additionalProperties: false,
-          properties: { text: { type: 'string', minLength: 1, maxLength: 2000 } }
+          properties: {
+            text: { type: 'string', minLength: 1, maxLength: 2000 },
+            maxHeight: { type: 'integer', enum: [720, 1080, 2160] }
+          }
         }
       }
     },
@@ -209,7 +212,7 @@ export function buildServer(options: ServerOptions): FastifyInstance {
         throw new AppError('BUSY', '任务队列已满，请稍后再试', 429)
       }
 
-      const job = createJob(text, adapter)
+      const job = createJob(text, adapter, request.body.maxHeight)
       enqueue(job)
       return reply.code(202).send({ job: toPublicJob(job) })
     }

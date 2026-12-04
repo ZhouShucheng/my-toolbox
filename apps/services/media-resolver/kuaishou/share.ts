@@ -190,7 +190,14 @@ interface VideoChoice {
   label: string
 }
 
-export function pickVideo(photo: KuaishouPhotoNode): VideoChoice | null {
+function shortSide(representation: KuaishouRepresentation): number {
+  const width = representation.width ?? 0
+  const height = representation.height ?? 0
+  if (width > 0 && height > 0) return Math.min(width, height)
+  return Math.max(width, height)
+}
+
+export function pickVideo(photo: KuaishouPhotoNode, maxHeight?: number): VideoChoice | null {
   const representations: Array<KuaishouRepresentation & { url: string }> = []
 
   for (const set of photo.manifest?.adaptationSet ?? []) {
@@ -202,7 +209,20 @@ export function pickVideo(photo: KuaishouPhotoNode): VideoChoice | null {
     }
   }
 
-  representations.sort((left, right) => {
+  let pool = representations
+  if (maxHeight && maxHeight > 0 && representations.length > 0) {
+    const capped = representations.filter(
+      (representation) => shortSide(representation) > 0 && shortSide(representation) <= maxHeight
+    )
+    if (capped.length > 0) {
+      pool = capped
+    } else {
+      const minHeight = Math.min(...representations.map(shortSide))
+      pool = representations.filter((representation) => shortSide(representation) === minHeight)
+    }
+  }
+
+  pool.sort((left, right) => {
     const byHeight = (right.height ?? 0) - (left.height ?? 0)
     if (byHeight !== 0) return byHeight
 
@@ -212,7 +232,7 @@ export function pickVideo(photo: KuaishouPhotoNode): VideoChoice | null {
     return (right.fileSize ?? 0) - (left.fileSize ?? 0)
   })
 
-  const best = representations[0]
+  const best = pool[0]
   if (best) {
     return {
       url: best.url,
@@ -253,7 +273,11 @@ function atlasImageUrl(path: string, atlas: KuaishouAtlas | undefined): string |
   return null
 }
 
-export function toResolvedMedia(photo: KuaishouPhotoNode, fallbackId: string): ResolvedMedia {
+export function toResolvedMedia(
+  photo: KuaishouPhotoNode,
+  fallbackId: string,
+  maxHeight?: number
+): ResolvedMedia {
   const caption = photo.caption?.trim() ?? ''
   const author = photo.userName?.trim() || undefined
   const title = caption || (author ? `${author}的快手作品` : `快手作品 ${fallbackId}`)
@@ -319,7 +343,7 @@ export function toResolvedMedia(photo: KuaishouPhotoNode, fallbackId: string): R
     }
   }
 
-  const video = pickVideo(photo)
+  const video = pickVideo(photo, maxHeight)
   if (!video) {
     return {
       platform: 'kuaishou',

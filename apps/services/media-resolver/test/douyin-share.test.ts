@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { extractRouterData, readShareItem, toResolvedMedia } from '../douyin/share.ts'
+import { ratiosForMaxHeight } from '../douyin/download.ts'
 
 function shareHtml(payload: unknown) {
   return `<html><script>window._ROUTER_DATA = ${JSON.stringify(payload)};</script></html>`
@@ -120,4 +121,19 @@ test('没有媒体地址时返回空列表', () => {
   const item = readShareItem(html, 'video')
   assert.ok(item)
   assert.equal(toResolvedMedia(item, '1').items.length, 0)
+})
+
+test('画质上限决定抖音请求档位顺序', () => {
+  assert.deepEqual(ratiosForMaxHeight(undefined), ['1080p', '720p', '540p'])
+  assert.deepEqual(ratiosForMaxHeight(2160), ['1080p', '720p', '540p'])
+  assert.deepEqual(ratiosForMaxHeight(1080), ['1080p', '720p', '540p'])
+  assert.deepEqual(ratiosForMaxHeight(720), ['720p', '540p'])
+})
+
+test('画质上限传给抖音视频与抽轨音频条目', () => {
+  const item = readShareItem(videoHtml, 'video')
+  assert.ok(item)
+  const resolved = toResolvedMedia(item, '1', 720)
+  assert.equal(resolved.items[0]?.maxHeight, 720)
+  assert.equal(resolved.items[1]?.maxHeight, 720)
 })

@@ -11,9 +11,9 @@ export const douyinAdapter: PlatformAdapter = {
   match(input) {
     return extractUrl(input) !== null
   },
-  resolve(input, signal) {
+  resolve(input, signal, options) {
     const timeout = AbortSignal.any([signal, AbortSignal.timeout(config.resolveTimeoutMs)])
-    return resolveDouyin(input, timeout)
+    return resolveDouyin(input, timeout, options)
   },
   download(item, dir, onProgress, signal) {
     const timeout = AbortSignal.any([signal, AbortSignal.timeout(config.downloadTimeoutMs)])
@@ -24,12 +24,21 @@ export const douyinAdapter: PlatformAdapter = {
         item.fileNameBase,
         onProgress,
         timeout,
-        item.allowedHost
+        item.allowedHost,
+        item.maxHeight
       )
     }
     if (item.kind === 'audio') {
       return downloadExtractedAudio(item, dir, timeout, async (videoSource, tempBase, sig) => {
-        await downloadDouyinVideo(videoSource, dir, tempBase, onProgress, sig, item.allowedHost)
+        await downloadDouyinVideo(
+          videoSource,
+          dir,
+          tempBase,
+          onProgress,
+          sig,
+          item.allowedHost,
+          item.maxHeight
+        )
       })
     }
     return downloadDouyinImage(item.source, dir, item.fileNameBase, onProgress, timeout)

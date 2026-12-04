@@ -2,7 +2,7 @@ import { DIRECT_AUDIO_LABEL, EXTRACTED_AUDIO_LABEL } from '../src/audio.ts'
 import { buildCoverCandidates } from '../src/cover.ts'
 import { getCredential } from '../src/credentials.ts'
 import { AppError } from '../src/errors.ts'
-import type { MediaSource, ResolvedMedia } from '../src/platform.ts'
+import type { MediaSource, ResolvedMedia, ResolveOptions } from '../src/platform.ts'
 import {
   fetchDash,
   fetchDynamic,
@@ -42,12 +42,26 @@ function qualityLabel(qn: number) {
   return labels[qn] ?? `清晰度 ${qn}`
 }
 
-export function pickDashVideo(streams: DashStream[]): DashStream | null {
+export function pickDashVideo(streams: DashStream[], maxHeight?: number): DashStream | null {
   const usable = streams.filter((stream) => stream.baseUrl && stream.width > 0 && stream.height > 0)
   if (usable.length === 0) return null
-  const maxArea = Math.max(...usable.map((stream) => stream.width * stream.height))
+
+  // 竖屏视频的 height 是长边，画质档位按短边（min）判断
+  const shortSide = (stream: DashStream) => Math.min(stream.width, stream.height)
+  let pool = usable
+  if (maxHeight && maxHeight > 0) {
+    const capped = usable.filter((stream) => shortSide(stream) <= maxHeight)
+    if (capped.length > 0) {
+      pool = capped
+    } else {
+      const minHeight = Math.min(...usable.map(shortSide))
+      pool = usable.filter((stream) => shortSide(stream) === minHeight)
+    }
+  }
+
+  const maxArea = Math.max(...pool.map((stream) => stream.width * stream.height))
   return (
-    usable
+    pool
       .filter((stream) => stream.width * stream.height === maxArea)
       .sort(
         (left, right) =>
@@ -55,6 +69,16 @@ export function pickDashVideo(streams: DashStream[]): DashStream | null {
           right.bandwidth - left.bandwidth
       )[0] ?? null
   )
+}
+
+function dashQn(maxHeight?: number) {
+  if (!maxHeight || maxHeight >= 2160) return 120
+  if (maxHeight >= 1080) return 116
+  return 74
+}
+
+function progressiveQn(maxHeight?: number) {
+  return maxHeight && maxHeight <= 720 ? 64 : 80
 }
 
 export function pickDashAudio(streams: DashStream[]): DashStream | null {
@@ -87,7 +111,8 @@ export function collectDynamicImages(major: DynamicMajor | undefined): DynamicIm
 async function resolveVideo(
   target: Extract<BilibiliTarget, { kind: 'video' }>,
   dynamicText: string | undefined,
-  signal: AbortSignal
+  signal: AbortSignal,
+  maxHeight?: number
 ): Promise<ResolvedMedia> {
   const view = await fetchView(target, signal)
   const pages = view.pages ?? []
@@ -109,8 +134,8 @@ async function resolveVideo(
   const credential = getCredential('bilibili')
   if (credential) {
     try {
-      const dash = await fetchDash(view.bvid, cid, signal, credential.cookie)
-      const video = pickDashVideo(dash.video)
+      const dash = await fetchDash(view.bvid, cid, signal, credential.cookie, dashQn(maxHeight))
+      const video = pickDashVideo(dash.video, maxHeight)
       const audio = pickDashAudio(dash.audio)
       if (video && audio) {
         item = {
@@ -145,7 +170,7 @@ async function resolveVideo(
   }
 
   if (!item) {
-    const progressive = await fetchProgressive(view.bvid, cid, signal)
+    const progressive = await fetchProgressive(view.bvid, cid, signal, progressiveQn(maxHeight))
     const primary = progressive.segments[0]
     item = {
       index: 0,
@@ -191,7 +216,11 @@ async function resolveVideo(
   return resolved
 }
 
-async function resolveDynamic(id: string, signal: AbortSignal): Promise<ResolvedMedia> {
+async function resolveDynamic(
+  id: string,
+  signal: AbortSignal,
+  maxHeight?: number
+): Promise<ResolvedMedia> {
   const detail = await fetchDynamic(id, signal)
   const outerText = detail.modules?.module_dynamic?.desc?.text?.trim() ?? ''
   const author = detail.modules?.module_author?.name?.trim() || undefined
@@ -202,7 +231,8 @@ async function resolveDynamic(id: string, signal: AbortSignal): Promise<Resolved
     return resolveVideo(
       { kind: 'video', bvid: major.archive.bvid, page: 1 },
       outerText || undefined,
-      signal
+      signal,
+      maxHeight
     )
   }
 
@@ -242,7 +272,11 @@ async function resolveDynamic(id: string, signal: AbortSignal): Promise<Resolved
   }
 }
 
-export async function resolveBilibili(input: string, signal: AbortSignal): Promise<ResolvedMedia> {
+export async function resolveBilibili(
+  input: string,
+  signal: AbortSignal,
+  options: ResolveOptions = {}
+): Promise<ResolvedMedia> {
   const extracted = extractUrl(input)
   if (!extracted) throw new AppError('UNSUPPORTED_PLATFORM', '没有找到 B 站链接', 400)
 
@@ -250,6 +284,6 @@ export async function resolveBilibili(input: string, signal: AbortSignal): Promi
   const target = parseTarget(expanded)
   if (!target) throw new AppError('INVALID_URL', '链接里没有视频或动态 ID', 400)
 
-  if (target.kind === 'dynamic') return resolveDynamic(target.id, signal)
-  return resolveVideo(target, undefined, signal)
+  if (target.kind === 'dynamic') return resolveDynamic(target.id, signal, options.maxHeight)
+  return resolveVideo(target, undefined, signal, options.maxHeight)
 }

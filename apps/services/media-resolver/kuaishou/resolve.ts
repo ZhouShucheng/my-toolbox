@@ -2,7 +2,7 @@ import { appendLiveMedia, DIRECT_AUDIO_LABEL } from '../src/audio.ts'
 import { config } from '../src/config.ts'
 import { buildCoverCandidates } from '../src/cover.ts'
 import { AppError } from '../src/errors.ts'
-import type { LiveInfo, ResolvedMedia } from '../src/platform.ts'
+import type { LiveInfo, ResolvedMedia, ResolveOptions } from '../src/platform.ts'
 import { getKuaishouLive, getKuaishouOriginCover } from './live.ts'
 import { liveAudioUrl, readPhoto, toResolvedMedia, type KuaishouPhotoNode } from './share.ts'
 import {
@@ -58,9 +58,10 @@ async function withLive(
   photo: KuaishouPhotoNode,
   id: string,
   input: string,
-  signal: AbortSignal
+  signal: AbortSignal,
+  maxHeight?: number
 ): Promise<ResolvedMedia> {
-  const resolved = toResolvedMedia(photo, id)
+  const resolved = toResolvedMedia(photo, id, maxHeight)
   const live = await getKuaishouLive(photo, id, input, signal)
   if (live.detected) {
     const info: LiveInfo = {
@@ -100,7 +101,12 @@ async function withLive(
   return resolved
 }
 
-export async function resolveKuaishou(input: string, signal: AbortSignal): Promise<ResolvedMedia> {
+export async function resolveKuaishou(
+  input: string,
+  signal: AbortSignal,
+  options: ResolveOptions = {}
+): Promise<ResolvedMedia> {
+  const { maxHeight } = options
   const extracted = extractUrl(input)
   if (!extracted) throw new AppError('INVALID_URL', '没有找到快手链接', 400)
 
@@ -115,5 +121,5 @@ export async function resolveKuaishou(input: string, signal: AbortSignal): Promi
   const photo = await fetchPhoto(id, signal)
   if (!photo) throw new AppError('RESOLVE_FAILED', '作品不存在、已删除，或暂时无法解析', 422)
 
-  return withLive(photo, id, input, signal)
+  return withLive(photo, id, input, signal, maxHeight)
 }

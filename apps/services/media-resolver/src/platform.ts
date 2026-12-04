@@ -28,6 +28,8 @@ export interface MediaSource {
   extractFromBase?: string
   /** 需要临时下载视频时用的地址；缺省用 source */
   extractVideoSource?: string
+  /** 画质上限，仅主视频使用；缺省不限制 */
+  maxHeight?: number
 }
 
 export type CoverSourceKind = 'origin' | 'frame' | 'thumb'
@@ -59,11 +61,16 @@ export interface DownloadResult {
 
 export type ProgressFn = (loaded: number, total?: number) => void
 
+export interface ResolveOptions {
+  /** 主视频高度上限；不传表示取平台最高档 */
+  maxHeight?: number
+}
+
 export interface PlatformAdapter {
   id: string
   hosts: string[]
   match(input: string): boolean
-  resolve(input: string, signal: AbortSignal): Promise<ResolvedMedia>
+  resolve(input: string, signal: AbortSignal, options?: ResolveOptions): Promise<ResolvedMedia>
   download(
     item: MediaSource,
     dir: string,

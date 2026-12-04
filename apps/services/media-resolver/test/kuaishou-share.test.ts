@@ -111,6 +111,21 @@ test('视频优先选最高分辨率，同分辨率优先 avc', () => {
   assert.equal(video?.url, 'https://v23-3.kwaicdn.com/avc-1080.mp4')
 })
 
+test('画质上限会过滤快手 manifest 档位', () => {
+  const photo = readPhoto(shareHtml(videoState))
+  assert.ok(photo)
+  const video = pickVideo(photo, 720)
+  assert.equal(video?.label, '720p')
+  assert.equal(video?.url, 'https://v23-3.kwaicdn.com/hevc-720.mp4')
+})
+
+test('画质上限低于所有档位时取最低档，不直接失败', () => {
+  const photo = readPhoto(shareHtml(videoState))
+  assert.ok(photo)
+  const video = pickVideo(photo, 480)
+  assert.equal(video?.label, '720p')
+})
+
 test('没有 manifest 时退回 mainMvUrls', () => {
   const html = shareHtml({
     photo: {

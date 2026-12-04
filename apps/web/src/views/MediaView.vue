@@ -89,6 +89,7 @@ let noticeTimer: number | undefined
 let pasteTimer: number | undefined
 const draftBaseUrl = ref(resolver.baseUrl)
 const draftToken = ref(resolver.token)
+const draftMaxHeight = ref(resolver.maxHeight)
 const settingsError = ref('')
 const credentialStatus = ref('')
 const draftDouyinCookie = ref('')
@@ -128,6 +129,13 @@ interface ThirdPartyInfo {
 let pollTimer: number | undefined
 
 const START_COMMAND = 'cd /root/projects/my-toolbox && pnpm start:api'
+
+const QUALITY_OPTIONS = [
+  { value: 0, label: '最高（平台最高档）' },
+  { value: 2160, label: '4K 上限（≤2160）' },
+  { value: 1080, label: '1080p 上限（≤1080）' },
+  { value: 720, label: '720p 上限（≤720）' }
+] as const
 
 const busy = computed(() => isBusy(job.value))
 const result = computed(() => job.value?.result ?? null)
@@ -352,6 +360,7 @@ function closeThirdPartyDialog() {
 function openSettings() {
   draftBaseUrl.value = resolver.baseUrl
   draftToken.value = resolver.token
+  draftMaxHeight.value = resolver.maxHeight
   draftDouyinCookie.value = ''
   draftKuaishouCookie.value = ''
   draftBilibiliCookie.value = ''
@@ -419,7 +428,11 @@ async function saveSettings() {
     }
   }
 
-  resolver.save({ baseUrl: normalized, token: draftToken.value })
+  resolver.save({
+    baseUrl: normalized,
+    token: draftToken.value,
+    maxHeight: draftMaxHeight.value
+  })
   historyDays.value = draftHistoryDays.value
   writeHistoryDays(historyDays.value)
   history.value = pruneHistory(history.value, historyDays.value)
@@ -765,7 +778,10 @@ async function resolve() {
     const response = await apiFetch('/api/resolve', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ text })
+      body: JSON.stringify({
+        text,
+        ...(resolver.maxHeight ? { maxHeight: resolver.maxHeight } : {})
+      })
     })
     const data = (await response.json().catch(() => null)) as {
       job?: ResolveJob
@@ -936,6 +952,19 @@ onBeforeUnmount(() => {
                 placeholder="apps/services/data/token.txt 里的内容"
               />
             </label>
+            <label class="media-field" for="quality-max">
+              <span>画质上限</span>
+              <select
+                id="quality-max"
+                v-model.number="draftMaxHeight"
+                name="maxHeight"
+                aria-label="画质上限"
+              >
+                <option v-for="option in QUALITY_OPTIONS" :key="option.value" :value="option.value">
+                  {{ option.label }}
+                </option>
+              </select>
+            </label>
             <label class="media-field" for="history-days">
               <span>下载历史保留</span>
               <select
@@ -957,6 +986,8 @@ onBeforeUnmount(() => {
 
           <p id="resolver-help" class="media-hint">
             Token 在 <code>apps/services/data/token.txt</code>，只保存在本机浏览器，不会上传。
+            画质上限只影响主视频，改后需要重新解析；4K 需要 B 站 Cookie 和账号权限，抖音最高为 1080p
+            档。
           </p>
 
           <div class="media-subsettings">

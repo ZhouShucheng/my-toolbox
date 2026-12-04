@@ -27,6 +27,32 @@ test('DASH 视频优先最大分辨率，同分辨率优先 avc', () => {
   assert.equal(best?.bandwidth, 800)
 })
 
+test('DASH 画质上限过滤高于上限的流，4K 上限保留最高档', () => {
+  const streams = [
+    stream({ width: 3840, height: 2160, bandwidth: 5000, codecid: 12 }),
+    stream({ width: 1920, height: 1080, bandwidth: 900, codecid: 7 }),
+    stream({ width: 1280, height: 720, bandwidth: 700, codecid: 7 })
+  ]
+  assert.equal(pickDashVideo(streams, 1080)?.height, 1080)
+  assert.equal(pickDashVideo(streams, 720)?.height, 720)
+  assert.equal(pickDashVideo(streams, 2160)?.height, 2160)
+  assert.equal(pickDashVideo(streams)?.height, 2160)
+})
+
+test('DASH 上限低于所有流时取最低档，不直接返回 null', () => {
+  const streams = [stream({ width: 1920, height: 1080 }), stream({ width: 1280, height: 720 })]
+  assert.equal(pickDashVideo(streams, 480)?.height, 720)
+})
+
+test('竖屏 DASH 按短边判断画质档位', () => {
+  const streams = [
+    stream({ width: 1080, height: 1920, bandwidth: 900 }),
+    stream({ width: 720, height: 1280, bandwidth: 600 })
+  ]
+  assert.equal(pickDashVideo(streams, 720)?.height, 1280)
+  assert.equal(pickDashVideo(streams, 1080)?.height, 1920)
+})
+
 test('DASH 音频选最高码率', () => {
   const best = pickDashAudio([
     stream({ id: 30216, bandwidth: 43_962 }),

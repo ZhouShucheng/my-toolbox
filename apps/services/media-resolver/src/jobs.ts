@@ -41,6 +41,7 @@ export interface JobRecord {
   id: string
   input: string
   adapter: PlatformAdapter
+  maxHeight?: number
   status: JobStatus
   progress: number
   createdAt: number
@@ -96,13 +97,14 @@ const queue: string[] = []
 let running = false
 let sweeper: ReturnType<typeof setInterval> | null = null
 
-export function createJob(input: string, adapter: PlatformAdapter) {
+export function createJob(input: string, adapter: PlatformAdapter, maxHeight?: number) {
   const id = `job_${randomBytes(8).toString('hex')}`
   const now = Date.now()
   const job: JobRecord = {
     id,
     input,
     adapter,
+    maxHeight,
     status: 'queued',
     progress: 0,
     createdAt: now,
@@ -241,7 +243,9 @@ async function runJob(job: JobRecord) {
     job.status = 'resolving'
     job.updatedAt = Date.now()
 
-    const resolved = await job.adapter.resolve(job.input, signal)
+    const resolved = await job.adapter.resolve(job.input, signal, {
+      maxHeight: job.maxHeight
+    })
     if (resolved.items.length === 0) throw new AppError('NO_MEDIA', '没有找到可下载的内容', 422)
 
     job.resolved = resolved

@@ -2,7 +2,7 @@ import { appendLiveMedia } from '../src/audio.ts'
 import { config } from '../src/config.ts'
 import { buildCoverCandidates } from '../src/cover.ts'
 import { AppError } from '../src/errors.ts'
-import type { LiveInfo, ResolvedMedia } from '../src/platform.ts'
+import type { LiveInfo, ResolvedMedia, ResolveOptions } from '../src/platform.ts'
 import { getDouyinLive, getDouyinOriginCover } from './live.ts'
 import { getTtwid, refreshTtwid } from './session.ts'
 import { readShareItem, toResolvedMedia, type DouyinItem } from './share.ts'
@@ -59,9 +59,10 @@ async function withLive(
   item: DouyinItem,
   id: string,
   input: string,
-  signal: AbortSignal
+  signal: AbortSignal,
+  maxHeight?: number
 ): Promise<ResolvedMedia> {
-  const resolved = toResolvedMedia(item, id)
+  const resolved = toResolvedMedia(item, id, maxHeight)
   const live = await getDouyinLive(item, id, input, signal)
   if (live.detected) {
     const info: LiveInfo = {
@@ -89,7 +90,12 @@ async function withLive(
   return resolved
 }
 
-export async function resolveDouyin(input: string, signal: AbortSignal): Promise<ResolvedMedia> {
+export async function resolveDouyin(
+  input: string,
+  signal: AbortSignal,
+  options: ResolveOptions = {}
+): Promise<ResolvedMedia> {
+  const { maxHeight } = options
   const extracted = extractUrl(input)
   if (!extracted) throw new AppError('INVALID_URL', '没有找到抖音链接', 400)
 
@@ -108,11 +114,11 @@ export async function resolveDouyin(input: string, signal: AbortSignal): Promise
 
   const ttwid = await getTtwid(signal)
   const item = await tryKinds(kinds, target.id, ttwid, signal)
-  if (item) return withLive(item, target.id, input, signal)
+  if (item) return withLive(item, target.id, input, signal, maxHeight)
 
   const refreshed = await refreshTtwid(signal)
   const retried = await tryKinds(kinds, target.id, refreshed, signal)
-  if (retried) return withLive(retried, target.id, input, signal)
+  if (retried) return withLive(retried, target.id, input, signal, maxHeight)
 
   throw new AppError('RESOLVE_FAILED', '作品不存在、已删除，或暂时无法解析', 422)
 }

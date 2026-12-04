@@ -59,7 +59,7 @@ test/                单元测试（固定样本，不访问真实平台）
 
 - 短链 `b23.tv` / `bili2233.cn` 302 展开，逐跳校验只允许 B 站域名。
 - 视频：`x/web-interface/view` 取标题、封面、作者、分 P；链接带 `?p=` 时只解析该 P，默认第 1 P。
-- 匿名 `fnval=1` 给渐进式 MP4，最高 720p、单文件带音轨；保存 `BILIBILI_COOKIE`（含 `SESSDATA`）后改用 `fnval=16` DASH，取最高分辨率，再用 `ffmpeg -c copy` 合流，失败回退渐进式。
+- 匿名 `fnval=1` 给渐进式 MP4，最高 720p、单文件带音轨；保存 `BILIBILI_COOKIE`（含 `SESSDATA`）后改用 `fnval=16` DASH，按 `maxHeight` 用 `qn=120` / `116` / `74` 请求并取符合上限的最高分辨率，再用 `ffmpeg -c copy` 合流，失败回退渐进式。4K 需要账号本身有权限，否则平台回落到可用档。
 - DASH 只做无损封装；分段 `durl` 用 `ffmpeg -f concat -c copy` 拼接。主地址不可达时按官方 `backup_url` 依次重试。
 - 视频 CDN 必须带 `Referer: https://www.bilibili.com/`，只允许 `.bilivideo.com` / `.bilivideo.cn` / `.akamaized.net` / `.v.smtcdns.com` / `.edge.mountaintoys.cn`；图片只允许 `.hdslb.com`。B 站会在这些域名间轮换，`.bilivideo.com` 还可能 302 到 `.v.smtcdns.com`，白名单必须包含跳转目标。
 - 动态：`x/polymer/web-dynamic/v1/detail`；DRAW / OPUS 取图片，AV 转视频解析，FORWARD 读 `item.orig`；WORD / ARTICLE / 直播分享返回 `NO_MEDIA`。

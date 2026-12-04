@@ -11,8 +11,8 @@ export const bilibiliAdapter: PlatformAdapter = {
   match(input) {
     return URL_PATTERN.test(input)
   },
-  resolve(input, signal) {
-    return resolveBilibili(input, signal)
+  resolve(input, signal, options) {
+    return resolveBilibili(input, signal, options)
   },
   async download(item, dir, onProgress, signal) {
     if (item.kind === 'audio') {

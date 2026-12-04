@@ -106,7 +106,11 @@ export function readShareItem(html: string, expectedKind: AwemeKind): DouyinItem
   return null
 }
 
-export function toResolvedMedia(item: DouyinItem, fallbackId: string): ResolvedMedia {
+export function toResolvedMedia(
+  item: DouyinItem,
+  fallbackId: string,
+  maxHeight?: number
+): ResolvedMedia {
   const author = item.author?.nickname?.trim()
   const desc = item.desc?.trim() ?? ''
   const title = desc || (author ? `${author}的抖音作品` : `抖音作品 ${fallbackId}`)
@@ -154,7 +158,8 @@ export function toResolvedMedia(item: DouyinItem, fallbackId: string): ResolvedM
     kind: 'video',
     label: '待下载',
     fileNameBase: baseName,
-    source: uri
+    source: uri,
+    maxHeight
   })
   items.push({
     index: 1,
@@ -162,7 +167,8 @@ export function toResolvedMedia(item: DouyinItem, fallbackId: string): ResolvedM
     label: EXTRACTED_AUDIO_LABEL,
     fileNameBase: `${baseName}_音频`,
     source: uri,
-    extractFromBase: baseName
+    extractFromBase: baseName,
+    maxHeight
   })
 
   return {

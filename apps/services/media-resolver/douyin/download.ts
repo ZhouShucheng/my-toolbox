@@ -9,6 +9,12 @@ import { isDouyinMediaHost } from './url.ts'
 
 const VIDEO_RATIOS = ['1080p', '720p', '540p'] as const
 
+export function ratiosForMaxHeight(maxHeight?: number): readonly string[] {
+  if (!maxHeight || maxHeight >= 1080) return VIDEO_RATIOS
+  if (maxHeight >= 720) return VIDEO_RATIOS.slice(1)
+  return VIDEO_RATIOS.slice(2)
+}
+
 export interface DownloadOutcome {
   fileName: string
   size: number
@@ -64,7 +70,8 @@ export async function downloadDouyinVideo(
   fileNameBase: string,
   onProgress: ProgressFn,
   signal: AbortSignal,
-  allowedHost?: string
+  allowedHost?: string,
+  maxHeight?: number
 ): Promise<DownloadOutcome> {
   if (/^https?:\/\//i.test(uri)) {
     try {
@@ -90,7 +97,7 @@ export async function downloadDouyinVideo(
 
   let lastMessage = '视频下载失败'
 
-  for (const ratio of VIDEO_RATIOS) {
+  for (const ratio of ratiosForMaxHeight(maxHeight)) {
     const url = `https://aweme.snssdk.com/aweme/v1/play/?video_id=${encodeURIComponent(uri)}&ratio=${ratio}&line=0`
     try {
       const response = await fetch(url, { headers: BASE_HEADERS, signal })

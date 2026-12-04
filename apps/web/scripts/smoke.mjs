@@ -82,6 +82,7 @@ const mediaMock = {
   slow: false,
   offline: false,
   thirdParty: false,
+  maxHeight: null,
   credentials: { douyin: false, kuaishou: false, bilibili: false }
 }
 const LONG_TITLE =
@@ -282,7 +283,7 @@ async function startMediaMock() {
       return
     }
     if (url.pathname === '/__state') {
-      sendJson(200, { deletes: mediaMock.deletes })
+      sendJson(200, { deletes: mediaMock.deletes, maxHeight: mediaMock.maxHeight })
       return
     }
     if (url.pathname === '/api/credentials' && request.method === 'GET') {
@@ -375,6 +376,7 @@ async function startMediaMock() {
       for await (const chunk of request) chunks.push(chunk)
       const body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')
       const text = String(body.text ?? '')
+      mediaMock.maxHeight = typeof body.maxHeight === 'number' ? body.maxHeight : null
       if (text.includes('bad')) {
         sendJson(400, { error: { code: 'UNSUPPORTED_PLATFORM', message: 'mock 不支持' } })
         return
@@ -2321,9 +2323,11 @@ try {
   await mediaBaseInput.waitFor()
   await mediaBaseInput.fill(MEDIA_MOCK_URL)
   await page.getByRole('textbox', { name: '访问 Token' }).fill(MEDIA_MOCK_TOKEN)
+  assert((await page.getByLabel('画质上限').inputValue()) === '0', '画质上限默认应为最高')
+  await page.getByLabel('画质上限').selectOption('720')
   await page.getByRole('button', { name: '保存设置' }).click()
   await page.getByText('解析服务已连接 · v0.1.0-mock').waitFor()
-  console.log('✓ 视频解析：设置服务地址与 Token 后连接成功')
+  console.log('✓ 视频解析：设置服务地址与 Token 后连接成功，画质默认最高并可下调')
 
   const shareInput = page.getByRole('textbox', { name: '分享文案' })
   await shareInput.fill('看看这个 https://v.kuaishou.com/mock-hint/')
@@ -2449,6 +2453,9 @@ try {
     `下载链接异常：${mediaHref}`
   )
   await page.locator('.media-progress').waitFor({ state: 'detached' })
+  const qualityState = await (await page.request.get(`${MEDIA_MOCK_URL}/__state`)).json()
+  assert(qualityState.maxHeight === 720, `画质上限应随解析请求发送：${qualityState.maxHeight}`)
+  console.log('✓ 画质上限：720p 随解析请求发送')
   const headerDownload = page
     .locator('.media-summary-actions')
     .getByRole('button', { name: '下载', exact: true })
