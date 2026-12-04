@@ -142,6 +142,12 @@ const result = computed(() => job.value?.result ?? null)
 const imageMedia = computed(() => result.value?.media.filter((item) => item.kind === 'image') ?? [])
 const liveNotice = computed(() => liveHint(result.value?.live))
 const thirdPartyNotice = computed(() => thirdPartyHint(result.value?.live))
+const qualityNoticeText = computed(() => {
+  const notice = result.value?.qualityNotice
+  if (!notice) return ''
+  const label = notice.maxHeight === 2160 ? '4K' : notice.maxHeight === 1080 ? '1080p' : '720p'
+  return `没有 ${label} 档位的画质，已返回默认最高画质资源。`
+})
 const durationText = computed(() => formatDuration(result.value?.durationMs))
 const coverSourceLabel = computed(() => {
   const cover = result.value?.coverDownload
@@ -1559,6 +1565,10 @@ onBeforeUnmount(() => {
       <p v-if="thirdPartyNotice" class="media-hint media-live-notice" role="status">
         <Sparkles :size="14" aria-hidden="true" />
         {{ thirdPartyNotice }}
+      </p>
+      <p v-if="qualityNoticeText" class="media-hint media-live-notice" role="status">
+        <Info :size="14" aria-hidden="true" />
+        {{ qualityNoticeText }}
       </p>
 
       <div v-if="selecting" class="media-selection-bar">

@@ -50,6 +50,8 @@ export interface ResolvedMedia {
   coverCandidates?: CoverCandidate[]
   durationMs?: number
   live?: LiveInfo
+  /** 画质上限高于平台最高档时，返回最高档并给出提示 */
+  qualityFallback?: boolean
   items: MediaSource[]
 }
 
@@ -57,6 +59,8 @@ export interface DownloadResult {
   fileName: string
   size: number
   label?: string
+  /** 本次可用的最高档短边，供 jobs 判断是否低于画质上限 */
+  availableMaxHeight?: number
 }
 
 export type ProgressFn = (loaded: number, total?: number) => void

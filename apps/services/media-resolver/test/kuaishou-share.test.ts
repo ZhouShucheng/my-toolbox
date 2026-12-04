@@ -126,6 +126,24 @@ test('画质上限低于所有档位时取最低档，不直接失败', () => {
   assert.equal(video?.label, '720p')
 })
 
+test('快手所有档位都高于上限时解析失败', () => {
+  const photo = readPhoto(shareHtml(videoState))
+  assert.ok(photo)
+  assert.throws(() => toResolvedMedia(photo, '3xq8t5ribufar4i', 480), /没有这个低档位/)
+})
+
+test('快手上限高于所有档位时返回最高档并标记兜底', () => {
+  const photo = readPhoto(shareHtml(videoState))
+  assert.ok(photo)
+  const resolved = toResolvedMedia(photo, '3xq8t5ribufar4i', 2160)
+  assert.equal(resolved.qualityFallback, true)
+  assert.equal(resolved.items[0]?.label, '1080p')
+
+  const exact = toResolvedMedia(photo, '3xq8t5ribufar4i', 720)
+  assert.equal(exact.qualityFallback, false)
+  assert.equal(exact.items[0]?.label, '720p')
+})
+
 test('没有 manifest 时退回 mainMvUrls', () => {
   const html = shareHtml({
     photo: {

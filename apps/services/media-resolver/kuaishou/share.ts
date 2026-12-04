@@ -1,6 +1,7 @@
 import { DIRECT_AUDIO_LABEL, EXTRACTED_AUDIO_LABEL } from '../src/audio.ts'
+import { AppError } from '../src/errors.ts'
 import type { MediaSource, ResolvedMedia } from '../src/platform.ts'
-import { filterByMaxHeight } from '../src/quality.ts'
+import { filterByMaxHeight, qualityRange } from '../src/quality.ts'
 import { isKuaishouMediaHost, preferredImageUrl, safeBaseName } from './url.ts'
 
 export interface KuaishouCdn {
@@ -189,6 +190,8 @@ function pickCover(photo: KuaishouPhotoNode): string | undefined {
 interface VideoChoice {
   url: string
   label: string
+  availableMaxHeight?: number
+  availableMinHeight?: number
 }
 
 export function pickVideo(photo: KuaishouPhotoNode, maxHeight?: number): VideoChoice | null {
@@ -202,6 +205,10 @@ export function pickVideo(photo: KuaishouPhotoNode, maxHeight?: number): VideoCh
       representations.push({ ...representation, url })
     }
   }
+
+  const range = qualityRange(representations)
+  const availableMaxHeight = range?.max
+  const availableMinHeight = range?.min
 
   const pool = filterByMaxHeight(representations, maxHeight)
 
@@ -219,7 +226,9 @@ export function pickVideo(photo: KuaishouPhotoNode, maxHeight?: number): VideoCh
   if (best) {
     return {
       url: best.url,
-      label: best.qualityType?.trim() || dimensionLabel(best.width, best.height) || '视频'
+      label: best.qualityType?.trim() || dimensionLabel(best.width, best.height) || '视频',
+      availableMaxHeight,
+      availableMinHeight
     }
   }
 
@@ -327,6 +336,9 @@ export function toResolvedMedia(
   }
 
   const video = pickVideo(photo, maxHeight)
+  if (maxHeight && video?.availableMinHeight && video.availableMinHeight > maxHeight) {
+    throw new AppError('QUALITY_NOT_AVAILABLE', '没有这个低档位的画质，请选择更高档画质或默认', 422)
+  }
   if (!video) {
     return {
       platform: 'kuaishou',
@@ -350,6 +362,10 @@ export function toResolvedMedia(
         ? photo.ext_params.video
         : undefined
 
+  const qualityFallback = Boolean(
+    maxHeight && video.availableMaxHeight && maxHeight > video.availableMaxHeight
+  )
+
   return {
     platform: 'kuaishou',
     kind: 'video',
@@ -358,6 +374,7 @@ export function toResolvedMedia(
     author,
     cover,
     durationMs,
+    qualityFallback,
     items: [
       {
         index: 0,

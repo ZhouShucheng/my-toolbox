@@ -1,12 +1,25 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { filterByMaxHeight, shortSide } from '../src/quality.ts'
+import { filterByMaxHeight, qualityRange, shortSide } from '../src/quality.ts'
 
 test('画质档位按短边判断，竖屏取宽边', () => {
   assert.equal(shortSide({ width: 1920, height: 1080 }), 1080)
   assert.equal(shortSide({ width: 1080, height: 1920 }), 1080)
   assert.equal(shortSide({ width: 720, height: 1280 }), 720)
   assert.equal(shortSide({ width: 0, height: 1280 }), 1280)
+})
+
+test('qualityRange 返回短边最小和最大值', () => {
+  assert.deepEqual(
+    qualityRange([
+      { width: 3840, height: 2160 },
+      { width: 1080, height: 1920 },
+      { width: 720, height: 1280 }
+    ]),
+    { min: 720, max: 2160 }
+  )
+  assert.equal(qualityRange([]), null)
+  assert.equal(qualityRange([{ width: 0, height: 0 }]), null)
 })
 
 test('不传上限时返回原候选列表', () => {

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { extractRouterData, readShareItem, toResolvedMedia } from '../douyin/share.ts'
-import { ratiosForMaxHeight } from '../douyin/download.ts'
+import { planDouyinQuality, ratiosForMaxHeight } from '../douyin/download.ts'
 
 function shareHtml(payload: unknown) {
   return `<html><script>window._ROUTER_DATA = ${JSON.stringify(payload)};</script></html>`
@@ -136,4 +136,25 @@ test('画质上限传给抖音视频与抽轨音频条目', () => {
   const resolved = toResolvedMedia(item, '1', 720)
   assert.equal(resolved.items[0]?.maxHeight, 720)
   assert.equal(resolved.items[1]?.maxHeight, 720)
+})
+
+test('抖音可用档位全部高于上限时标记 tooLow', () => {
+  const plan = planDouyinQuality(['1080p'], 720)
+  assert.equal(plan.tooLow, true)
+  assert.deepEqual(plan.ratios, [])
+  assert.equal(plan.availableMaxHeight, 1080)
+})
+
+test('抖音可用档位低于上限时保留最高档并记录可用上限', () => {
+  const plan = planDouyinQuality(['1080p', '720p'], 2160)
+  assert.equal(plan.tooLow, false)
+  assert.deepEqual(plan.ratios, ['1080p', '720p'])
+  assert.equal(plan.availableMaxHeight, 1080)
+})
+
+test('抖音按上限过滤可用档位', () => {
+  const plan = planDouyinQuality(['1080p', '720p'], 720)
+  assert.equal(plan.tooLow, false)
+  assert.deepEqual(plan.ratios, ['720p'])
+  assert.equal(plan.availableMaxHeight, 1080)
 })

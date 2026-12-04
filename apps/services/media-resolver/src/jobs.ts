@@ -37,11 +37,17 @@ export interface JobCover {
   height: number | null
 }
 
+export interface QualityNotice {
+  code: 'HIGHER_CAP_FALLBACK'
+  maxHeight: number
+}
+
 export interface JobRecord {
   id: string
   input: string
   adapter: PlatformAdapter
   maxHeight?: number
+  qualityNotice: QualityNotice | null
   status: JobStatus
   progress: number
   createdAt: number
@@ -71,6 +77,7 @@ export interface PublicJob {
     cover?: string
     durationMs?: number
     live?: LiveInfo
+    qualityNotice: QualityNotice | null
     media: Array<{
       index: number
       kind: MediaKind
@@ -105,6 +112,7 @@ export function createJob(input: string, adapter: PlatformAdapter, maxHeight?: n
     input,
     adapter,
     maxHeight,
+    qualityNotice: null,
     status: 'queued',
     progress: 0,
     createdAt: now,
@@ -249,6 +257,9 @@ async function runJob(job: JobRecord) {
     if (resolved.items.length === 0) throw new AppError('NO_MEDIA', '没有找到可下载的内容', 422)
 
     job.resolved = resolved
+    if (resolved.qualityFallback && job.maxHeight) {
+      job.qualityNotice = { code: 'HIGHER_CAP_FALLBACK', maxHeight: job.maxHeight }
+    }
     job.media = resolved.items.map((item) => ({
       index: item.index,
       kind: item.kind,
@@ -288,6 +299,15 @@ async function runJob(job: JobRecord) {
       media.fileName = result.fileName
       media.size = result.size
       if (result.label) media.label = result.label
+      if (
+        media.kind === 'video' &&
+        !job.qualityNotice &&
+        job.maxHeight &&
+        result.availableMaxHeight &&
+        result.availableMaxHeight < job.maxHeight
+      ) {
+        job.qualityNotice = { code: 'HIGHER_CAP_FALLBACK', maxHeight: job.maxHeight }
+      }
       if (media.kind === 'video') {
         const size = await readMediaSize(join(job.dir, result.fileName))
         if (size) {
@@ -411,6 +431,7 @@ export function toPublicJob(job: JobRecord): PublicJob {
           cover: job.resolved.cover,
           durationMs: job.resolved.durationMs,
           live: job.resolved.live,
+          qualityNotice: job.qualityNotice,
           media: job.media.map((media) => ({
             index: media.index,
             kind: media.kind,

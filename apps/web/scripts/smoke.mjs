@@ -83,6 +83,7 @@ const mediaMock = {
   offline: false,
   thirdParty: false,
   maxHeight: null,
+  qualityFallback: false,
   credentials: { douyin: false, kuaishou: false, bilibili: false }
 }
 const LONG_TITLE =
@@ -236,6 +237,9 @@ function mockMediaJob() {
                 reason: mediaMock.mode === 'live-unavailable' ? 'NO_CREDENTIAL' : undefined
               }
             : undefined,
+          qualityNotice: mediaMock.qualityFallback
+            ? { code: 'HIGHER_CAP_FALLBACK', maxHeight: 2160 }
+            : undefined,
           media,
           coverDownload:
             mediaMock.mode === 'images'
@@ -377,6 +381,16 @@ async function startMediaMock() {
       const body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')
       const text = String(body.text ?? '')
       mediaMock.maxHeight = typeof body.maxHeight === 'number' ? body.maxHeight : null
+      mediaMock.qualityFallback = text.includes('画质兜底')
+      if (text.includes('低画质')) {
+        sendJson(422, {
+          error: {
+            code: 'QUALITY_NOT_AVAILABLE',
+            message: '没有这个低档位的画质，请选择更高档画质或默认'
+          }
+        })
+        return
+      }
       if (text.includes('bad')) {
         sendJson(400, { error: { code: 'UNSUPPORTED_PLATFORM', message: 'mock 不支持' } })
         return
@@ -503,7 +517,7 @@ page.on('console', (message) => {
   const text = message.text()
   if (
     ignoreExpectedHttpErrors &&
-    /Failed to load resource: the server responded with a status of (400|503)/.test(text)
+    /Failed to load resource: the server responded with a status of (400|422|503)/.test(text)
   ) {
     return
   }
@@ -2539,6 +2553,20 @@ try {
   const mockState = await (await page.request.get(`${MEDIA_MOCK_URL}/__state`)).json()
   assert(mockState.deletes >= 1, '清空结果没有调用 DELETE')
   console.log('✓ 清空结果二次确认：返回保留结果，确认后调用 DELETE')
+
+  await shareInput.fill('画质兜底 https://v.douyin.com/mock-quality/')
+  await page.getByRole('button', { name: '解析', exact: true }).click()
+  await page.getByRole('heading', { level: 2, name: '冒烟测试视频' }).waitFor()
+  await page.getByText('没有 4K 档位的画质，已返回默认最高画质资源。').waitFor()
+  await page.locator('.media-progress').waitFor({ state: 'detached' })
+  console.log('✓ 画质兜底：上限高于平台最高档时提示并返回最高档')
+
+  ignoreExpectedHttpErrors = true
+  await shareInput.fill('低画质 https://v.douyin.com/mock-low/')
+  await page.getByRole('button', { name: '解析', exact: true }).click()
+  await page.getByText('没有这个低档位的画质，请选择更高档画质或默认').waitFor()
+  console.log('✓ 画质不可用：所有档位高于上限时报错')
+  ignoreExpectedHttpErrors = false
 
   await shareInput.fill('音频作品 https://v.douyin.com/mock-audio/')
   await page.getByRole('button', { name: '解析', exact: true }).click()

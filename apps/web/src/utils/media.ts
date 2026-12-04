@@ -11,6 +11,11 @@ export interface LiveInfo {
   reason?: 'NO_CREDENTIAL' | 'CREDENTIAL_INVALID' | 'CAPTCHA_REQUIRED' | 'MOTION_NOT_FOUND'
 }
 
+export interface QualityNotice {
+  code: 'HIGHER_CAP_FALLBACK'
+  maxHeight: number
+}
+
 export interface MediaItem {
   index: number
   kind: 'video' | 'image' | 'audio'
@@ -40,6 +45,7 @@ export interface JobResult {
   cover?: string
   durationMs?: number
   live?: LiveInfo
+  qualityNotice?: QualityNotice | null
   media: MediaItem[]
   coverDownload?: CoverDownload | null
 }
@@ -144,6 +150,7 @@ const ERROR_HINTS: Record<string, string> = {
   NO_MEDIA: '解析成功，但没有可下载的视频或图片',
   TTWID_FAILED: '平台访问标识获取失败，请稍后重试',
   DOWNLOAD_FAILED: '媒体下载失败，链接可能已过期，请重新解析',
+  QUALITY_NOT_AVAILABLE: '没有这个低档位的画质，请选择更高档画质或默认',
   TOO_LARGE: '文件超过大小上限，已停止下载',
   TIMEOUT: '平台响应超时，请稍后重试',
   BUSY: '任务队列已满，请稍等几秒再试',

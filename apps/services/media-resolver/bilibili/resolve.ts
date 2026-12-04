@@ -3,7 +3,7 @@ import { buildCoverCandidates } from '../src/cover.ts'
 import { getCredential } from '../src/credentials.ts'
 import { AppError } from '../src/errors.ts'
 import type { MediaSource, ResolvedMedia, ResolveOptions } from '../src/platform.ts'
-import { filterByMaxHeight } from '../src/quality.ts'
+import { filterByMaxHeight, qualityRange } from '../src/quality.ts'
 import {
   fetchDash,
   fetchDynamic,
@@ -41,6 +41,21 @@ function qualityLabel(qn: number) {
     120: '4K'
   }
   return labels[qn] ?? `清晰度 ${qn}`
+}
+
+const QN_HEIGHTS: Record<number, number> = {
+  16: 360,
+  32: 480,
+  64: 720,
+  74: 720,
+  80: 1080,
+  112: 1080,
+  116: 1080,
+  120: 2160
+}
+
+function qnHeight(qn: number): number {
+  return QN_HEIGHTS[qn] ?? 0
 }
 
 export function pickDashVideo(streams: DashStream[], maxHeight?: number): DashStream | null {
@@ -121,37 +136,48 @@ async function resolveVideo(
 
   let item: MediaSource | null = null
   let audioItem: MediaSource | null = null
+  let qualityFallback = false
+  let dashQualityTooLow = false
   const credential = getCredential('bilibili')
   if (credential) {
     try {
       const dash = await fetchDash(view.bvid, cid, signal, credential.cookie, dashQn(maxHeight))
-      const video = pickDashVideo(dash.video, maxHeight)
-      const audio = pickDashAudio(dash.audio)
-      if (video && audio) {
-        item = {
-          index: 0,
-          kind: 'video',
-          label: `${video.width}×${video.height}`,
-          fileNameBase: baseName,
-          source: normalizeMediaUrl(video.baseUrl),
-          ...(video.backupUrls.length
-            ? { fallbackSources: video.backupUrls.map(normalizeMediaUrl) }
-            : {}),
-          audioSource: normalizeMediaUrl(audio.baseUrl),
-          ...(audio.backupUrls.length
-            ? { audioFallbackSources: audio.backupUrls.map(normalizeMediaUrl) }
-            : {})
-        }
-        audioItem = {
-          index: 1,
-          kind: 'audio',
-          label: DIRECT_AUDIO_LABEL,
-          fileNameBase: `${baseName}_音频`,
-          source: normalizeMediaUrl(audio.baseUrl),
-          ...(audio.backupUrls.length
-            ? { fallbackSources: audio.backupUrls.map(normalizeMediaUrl) }
-            : {}),
-          audioDirect: true
+      const usable = dash.video.filter(
+        (stream) => stream.baseUrl && stream.width > 0 && stream.height > 0
+      )
+      const range = qualityRange(usable)
+      if (maxHeight && range && range.min > maxHeight) {
+        dashQualityTooLow = true
+      } else {
+        const video = pickDashVideo(usable, maxHeight)
+        const audio = pickDashAudio(dash.audio)
+        if (video && audio) {
+          qualityFallback = Boolean(maxHeight && range && maxHeight > range.max)
+          item = {
+            index: 0,
+            kind: 'video',
+            label: `${video.width}×${video.height}`,
+            fileNameBase: baseName,
+            source: normalizeMediaUrl(video.baseUrl),
+            ...(video.backupUrls.length
+              ? { fallbackSources: video.backupUrls.map(normalizeMediaUrl) }
+              : {}),
+            audioSource: normalizeMediaUrl(audio.baseUrl),
+            ...(audio.backupUrls.length
+              ? { audioFallbackSources: audio.backupUrls.map(normalizeMediaUrl) }
+              : {})
+          }
+          audioItem = {
+            index: 1,
+            kind: 'audio',
+            label: DIRECT_AUDIO_LABEL,
+            fileNameBase: `${baseName}_音频`,
+            source: normalizeMediaUrl(audio.baseUrl),
+            ...(audio.backupUrls.length
+              ? { fallbackSources: audio.backupUrls.map(normalizeMediaUrl) }
+              : {}),
+            audioDirect: true
+          }
         }
       }
     } catch (error) {
@@ -159,9 +185,15 @@ async function resolveVideo(
     }
   }
 
+  if (dashQualityTooLow) {
+    throw new AppError('QUALITY_NOT_AVAILABLE', '没有这个低档位的画质，请选择更高档画质或默认', 422)
+  }
+
   if (!item) {
     const progressive = await fetchProgressive(view.bvid, cid, signal, progressiveQn(maxHeight))
     const primary = progressive.segments[0]
+    const height = qnHeight(progressive.quality)
+    qualityFallback = Boolean(maxHeight && height > 0 && maxHeight > height)
     item = {
       index: 0,
       kind: 'video',
@@ -193,6 +225,7 @@ async function resolveVideo(
     author,
     cover,
     durationMs: view.duration > 0 ? view.duration * 1000 : undefined,
+    qualityFallback,
     items: audioItem ? [item, audioItem] : [item]
   }
 

@@ -4,6 +4,7 @@ export type ErrorCode =
   | 'SHORTLINK_FAILED'
   | 'RESOLVE_FAILED'
   | 'NO_MEDIA'
+  | 'QUALITY_NOT_AVAILABLE'
   | 'TTWID_FAILED'
   | 'DOWNLOAD_FAILED'
   | 'TOO_LARGE'

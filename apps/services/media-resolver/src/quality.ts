@@ -11,6 +11,12 @@ export function shortSide(item: QualityCandidate): number {
   return Math.max(width, height)
 }
 
+export function qualityRange(items: QualityCandidate[]): { min: number; max: number } | null {
+  const sides = items.map((item) => shortSide(item)).filter((side) => side > 0)
+  if (sides.length === 0) return null
+  return { min: Math.min(...sides), max: Math.max(...sides) }
+}
+
 /**
  * 过滤掉高于上限的候选；没有低于上限的候选时退回最低档，尽量保证能下载。
  * 不传上限时返回原列表。
