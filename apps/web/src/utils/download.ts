@@ -14,14 +14,30 @@ export function pickDefaultDownloadItems(result: JobResult | null): MediaItem[] 
   return []
 }
 
-export function zipFileName(title: string, selected = false) {
-  const base =
-    (title || '解析结果')
-      .replace(/[\\/:*?"<>|\r\n\t]+/g, ' ')
-      .replace(/\s+/g, ' ')
-      .trim()
-      .slice(0, 40) || '解析结果'
-  return `${base}_${selected ? '选中图片' : '图片'}.zip`
+const encoder = new TextEncoder()
+
+function truncateBytes(value: string, maxBytes: number): string {
+  let used = 0
+  let result = ''
+  for (const char of value) {
+    const size = encoder.encode(char).length
+    if (used + size > maxBytes) break
+    used += size
+    result += char
+  }
+  return result
+}
+
+export function zipFileName(base: string, selected = false) {
+  const cleaned =
+    truncateBytes(
+      (base || '解析结果')
+        .replace(/[\\/:*?"<>|\r\n\t]+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim(),
+      200
+    ) || '解析结果'
+  return `${cleaned}${selected ? '_选中' : ''}.zip`
 }
 
 /** 图片本身已压缩，ZIP 使用 store 模式，避免二次压缩消耗 CPU */

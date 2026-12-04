@@ -20,7 +20,8 @@ import {
   getJob,
   queueLength,
   removeJob,
-  toPublicJob
+  toPublicJob,
+  updateJobFileNameTemplate
 } from './jobs.ts'
 import { log } from './logger.ts'
 import type { PlatformAdapter } from './platform.ts'
@@ -240,6 +241,45 @@ export function buildServer(options: ServerOptions): FastifyInstance {
     if (!job) throw new AppError('NOT_FOUND', '任务不存在或已过期', 404)
     return { job: toPublicJob(job) }
   })
+
+  app.put<{
+    Params: { id: string }
+    Body: { fileNameTemplate?: { video?: string; images?: string; live?: string } }
+  }>(
+    '/api/jobs/:id/file-names',
+    {
+      schema: {
+        params: {
+          type: 'object',
+          required: ['id'],
+          properties: { id: { type: 'string' } }
+        },
+        body: {
+          type: 'object',
+          required: ['fileNameTemplate'],
+          additionalProperties: false,
+          properties: {
+            fileNameTemplate: {
+              type: 'object',
+              additionalProperties: false,
+              properties: {
+                video: { type: 'string', maxLength: 200 },
+                images: { type: 'string', maxLength: 200 },
+                live: { type: 'string', maxLength: 200 }
+              }
+            }
+          }
+        }
+      }
+    },
+    async (request) => {
+      const job = getJob(request.params.id)
+      if (!job) throw new AppError('NOT_FOUND', '任务不存在或已过期', 404)
+      const templates = validateFileNameTemplates(request.body.fileNameTemplate)
+      await updateJobFileNameTemplate(job, templates)
+      return { job: toPublicJob(job) }
+    }
+  )
 
   app.delete<{ Params: { id: string } }>('/api/jobs/:id', async (request, reply) => {
     const job = getJob(request.params.id)

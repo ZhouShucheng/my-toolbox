@@ -59,6 +59,7 @@ export interface JobRecord {
   maxHeight?: number
   fileNameTemplate: FileNameTemplates
   qualityNotice: QualityNotice | null
+  archiveBase: string | null
   status: JobStatus
   progress: number
   createdAt: number
@@ -90,6 +91,7 @@ export interface PublicJob {
     publishedAt?: number
     live?: LiveInfo
     qualityNotice: QualityNotice | null
+    archiveBase: string | null
     media: Array<{
       index: number
       kind: MediaKind
@@ -131,6 +133,7 @@ export function createJob(
     maxHeight,
     fileNameTemplate,
     qualityNotice: null,
+    archiveBase: null,
     status: 'queued',
     progress: 0,
     createdAt: now,
@@ -335,7 +338,7 @@ interface NamingContext {
 function namingFields(
   context: NamingContext,
   media: JobMedia,
-  index: number,
+  index: number | undefined,
   resolution: string
 ): FileNameFields {
   return {
@@ -397,6 +400,18 @@ async function applyFileNameTemplates(job: JobRecord) {
     previousBase = await renameMediaFile(job, media, rendered, ext)
     if (!isImage) lastVideoBase = previousBase
   }
+
+  if (resolved.kind === 'images') {
+    const firstImage = job.media.find((media) => media.kind === 'image')
+    job.archiveBase = firstImage
+      ? renderFileNameBase(
+          templates.images,
+          namingFields(context, firstImage, undefined, resolutionOf(firstImage.label))
+        ) || null
+      : null
+  } else {
+    job.archiveBase = null
+  }
 }
 
 async function applyCoverFileName(job: JobRecord) {
@@ -435,6 +450,17 @@ async function applyCoverFileName(job: JobRecord) {
   } catch {
     // 封面改名失败不影响主媒体
   }
+}
+
+export async function updateJobFileNameTemplate(
+  job: JobRecord,
+  templates: FileNameTemplates
+): Promise<void> {
+  job.fileNameTemplate = templates
+  if (job.status !== 'ready') return
+  await applyFileNameTemplates(job)
+  await applyCoverFileName(job)
+  job.updatedAt = Date.now()
 }
 
 async function runJob(job: JobRecord) {
@@ -629,6 +655,7 @@ export function toPublicJob(job: JobRecord): PublicJob {
           publishedAt: job.resolved.publishedAt,
           live: job.resolved.live,
           qualityNotice: job.qualityNotice,
+          archiveBase: job.archiveBase,
           media: job.media.map((media) => ({
             index: media.index,
             kind: media.kind,

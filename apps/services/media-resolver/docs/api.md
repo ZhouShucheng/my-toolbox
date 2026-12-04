@@ -218,6 +218,7 @@ Cookie 写入 `data/state/credentials.json`（权限 600），也可用 `DOUYIN_
 
 - `platform` 为 `douyin`、`kuaishou` 或 `bilibili`；`kind` 为 `video` / `images` / `live`。实况作品拿到真实动轨时是 `live`，`media` 同时包含静态图项和视频项。B 站动态图文是 `images`，视频是 `video`。
 - `publishedAt` 是作品发布时间（毫秒）；抖音、B 站通常有，快手取 `timestamp`，缺失时不返回。`qualityNotice` 见上面的画质兜底说明。
+- 图文结果带 `archiveBase`：图片模板去掉序号后的基础名，前端用它命名 ZIP（全量 `<archiveBase>.zip`，选中 `<archiveBase>_选中.zip`）。
 - 视频作品额外附带一项 `media[].kind === 'audio'`（文件名 `<视频模板主体>_音频.m4a`）；平台直给音频流时标签为「音频（AAC）」，从视频无损抽轨时为「音频（AAC_抽轨）」。图文动态没有音频项，音频失败不影响视频项。
 - `live` 字段说明实况动图状态：
   ```json
@@ -249,6 +250,22 @@ Cookie 写入 `data/state/credentials.json`（权限 600），也可用 `DOUYIN_
     - 快手：`origin`（分享页原图）→ `origin`（带 Cookie 的 GraphQL 新签名地址）→ `frame`
   - 任一候选成功即停止；全部失败时任务仍为 `ready`，只有封面显示失败
   - 所有 URL 候选先过平台媒体白名单，不下载任意地址
+
+## PUT /api/jobs/:id/file-names
+
+重新应用文件名模板。`ready` 任务会立即重命名已下载的媒体和封面，返回更新后的 `job`；解析 / 下载中的任务只更新模板，完成时使用新模板。任务不存在返回 `404`。
+
+```json
+{
+  "fileNameTemplate": {
+    "video": "{platform}_{author}_{title}_{pubdate}_{resolution}",
+    "images": "{platform}_{author}_{title}_{pubdate}_{resolution}_{index}",
+    "live": "{platform}_{author}_{title}_{pubdate}_{resolution}_live{index}"
+  }
+}
+```
+
+成功返回 `200 { job }`，格式同 `GET /api/jobs/:id`。
 
 ## GET /api/jobs/:id/file
 

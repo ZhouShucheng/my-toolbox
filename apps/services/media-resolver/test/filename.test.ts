@@ -43,6 +43,17 @@ test('图片与实况模板带序号', () => {
   )
 })
 
+test('去掉序号后得到图片 ZIP 的基础名', () => {
+  assert.equal(
+    renderFileNameBase(DEFAULT_FILE_NAME_TEMPLATES.images, {
+      ...fields,
+      kind: '图文',
+      index: undefined
+    }),
+    '抖音_作者甲_测试标题_20261120_1080×1920'
+  )
+})
+
 test('空字段折叠多余分隔符', () => {
   assert.equal(
     renderFileNameBase(DEFAULT_FILE_NAME_TEMPLATES.video, {

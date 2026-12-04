@@ -134,8 +134,8 @@ assert.equal(
   0
 )
 
-assert.equal(zipFileName('a/b:c', false), 'a b c_图片.zip')
-assert.equal(zipFileName('', true), '解析结果_选中图片.zip')
+assert.equal(zipFileName('a/b:c', false), 'a b c.zip')
+assert.equal(zipFileName('', true), '解析结果_选中.zip')
 
 const historyNow = 1_800_000_000_000
 const makeHistory = (id, savedAt) => ({

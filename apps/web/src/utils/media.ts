@@ -47,6 +47,7 @@ export interface JobResult {
   publishedAt?: number
   live?: LiveInfo
   qualityNotice?: QualityNotice | null
+  archiveBase?: string | null
   media: MediaItem[]
   coverDownload?: CoverDownload | null
 }

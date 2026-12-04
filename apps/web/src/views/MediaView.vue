@@ -527,6 +527,7 @@ async function saveSettings() {
   writeHistoryDays(historyDays.value)
   history.value = pruneHistory(history.value, historyDays.value)
   writeHistory(history.value)
+  void refreshJobFileNames()
   settingsError.value = ''
   credentialStatus.value =
     douyinCookie || kuaishouCookie || bilibiliCookie ? '平台凭据已保存到本机服务' : ''
@@ -540,6 +541,23 @@ async function saveSettings() {
   void loadCredentials()
   void loadThirdParty()
   void checkHealth()
+}
+
+async function refreshJobFileNames() {
+  const current = job.value
+  if (!current) return
+  try {
+    const response = await apiFetch(`/api/jobs/${current.id}/file-names`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ fileNameTemplate: resolver.fileNameTemplate })
+    })
+    if (!response.ok) return
+    const data = (await response.json()) as { job: ResolveJob }
+    job.value = data.job
+  } catch {
+    // 改名失败不影响设置保存；新模板会在下次解析时生效
+  }
 }
 
 function stopPolling() {
@@ -796,7 +814,10 @@ async function handleDownload() {
       const href = URL.createObjectURL(blob)
       const link = document.createElement('a')
       link.href = href
-      link.download = zipFileName(result.value?.title ?? '', selecting.value)
+      link.download = zipFileName(
+        result.value?.archiveBase || result.value?.title || '',
+        selecting.value
+      )
       document.body.appendChild(link)
       link.click()
       link.remove()

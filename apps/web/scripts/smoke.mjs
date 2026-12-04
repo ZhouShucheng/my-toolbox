@@ -94,6 +94,7 @@ const DEFAULT_FILE_NAME_TEMPLATES = {
   images: '{platform}_{author}_{title}_{pubdate}_{resolution}_{index}',
   live: '{platform}_{author}_{title}_{pubdate}_{resolution}_live{index}'
 }
+const IMAGE_ARCHIVE_BASE = '抖音_测试作者_冒烟测试图文_20261204_1080×1920'
 const MOCK_COVER =
   "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='400'%3E%3Crect width='300' height='400' fill='%236366f1'/%3E%3C/svg%3E"
 let mediaMockServer = null
@@ -246,6 +247,7 @@ function mockMediaJob() {
           qualityNotice: mediaMock.qualityFallback
             ? { code: 'HIGHER_CAP_FALLBACK', maxHeight: 2160 }
             : undefined,
+          archiveBase: mediaMock.mode === 'images' ? IMAGE_ARCHIVE_BASE : null,
           media,
           coverDownload:
             mediaMock.mode === 'images'
@@ -2658,8 +2660,8 @@ try {
   await imageHeaderDownload.click()
   const zipDownload = await zipDownloadPromise
   assert(
-    zipDownload.suggestedFilename().endsWith('.zip'),
-    `图文顶部下载应得到 zip：${zipDownload.suggestedFilename()}`
+    zipDownload.suggestedFilename() === `${IMAGE_ARCHIVE_BASE}.zip`,
+    `图文顶部下载应得到与图片同名的 zip：${zipDownload.suggestedFilename()}`
   )
   await page.getByText('已打包 2 张图片').waitFor()
 
@@ -2674,8 +2676,8 @@ try {
   await page.getByRole('button', { name: '下载选中 (2)', exact: true }).click()
   const selectedZip = await selectedZipPromise
   assert(
-    selectedZip.suggestedFilename().endsWith('_选中图片.zip'),
-    `选中的图片应打包为选中 zip：${selectedZip.suggestedFilename()}`
+    selectedZip.suggestedFilename() === `${IMAGE_ARCHIVE_BASE}_选中.zip`,
+    `选中的图片应打包为同名选中 zip：${selectedZip.suggestedFilename()}`
   )
   await page.getByRole('button', { name: '全不选', exact: true }).click()
   await page.getByRole('button', { name: '下载选中', exact: true }).waitFor()
