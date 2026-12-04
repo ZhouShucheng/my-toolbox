@@ -84,6 +84,7 @@ test('视频作品映射到播放 uri', () => {
   assert.equal(resolved.items[0]?.source, 'v0300fg10000abc')
   assert.equal(resolved.items[0]?.kind, 'video')
   assert.equal(resolved.items[1]?.kind, 'audio')
+  assert.equal(resolved.items[1]?.label, '音频（AAC_抽轨）')
   assert.equal(resolved.items[1]?.extractFromBase, resolved.items[0]?.fileNameBase)
   assert.equal(resolved.items[1]?.fileNameBase, `${resolved.items[0]?.fileNameBase}_音频`)
   assert.equal(resolved.cover, 'https://p3.douyinpic.com/cover.webp')

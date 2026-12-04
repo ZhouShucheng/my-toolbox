@@ -1,3 +1,4 @@
+import { DIRECT_AUDIO_LABEL, EXTRACTED_AUDIO_LABEL } from '../src/audio.ts'
 import type { MediaSource, ResolvedMedia } from '../src/platform.ts'
 import { isKuaishouMediaHost, preferredImageUrl, safeBaseName } from './url.ts'
 
@@ -339,7 +340,7 @@ export function toResolvedMedia(photo: KuaishouPhotoNode, fallbackId: string): R
       {
         index: 1,
         kind: 'audio',
-        label: '音频（AAC）',
+        label: directAudio ? DIRECT_AUDIO_LABEL : EXTRACTED_AUDIO_LABEL,
         fileNameBase: `${baseName}_音频`,
         source: directAudio ?? video.url,
         ...(directAudio ? { audioDirect: true } : {}),

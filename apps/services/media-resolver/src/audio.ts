@@ -8,6 +8,9 @@ import type { DownloadResult, MediaSource } from './platform.ts'
 
 const execFileAsync = promisify(execFile)
 
+export const DIRECT_AUDIO_LABEL = '音频（AAC）'
+export const EXTRACTED_AUDIO_LABEL = '音频（AAC_抽轨）'
+
 /** 找同任务里已下载好的视频（jobs.ts 会把它重命名为 <前缀>_宽×高.mp4） */
 export async function findLocalVideo(dir: string, base: string): Promise<string | null> {
   const names = await readdir(dir).catch(() => [])
@@ -86,7 +89,7 @@ export async function downloadExtractedAudio(
   try {
     if (!sourcePath) throw new AppError('DOWNLOAD_FAILED', '没有可抽取音频的视频')
     const size = await extractAudioFromVideo(sourcePath, outputPath, signal)
-    return { fileName, size, label: item.label }
+    return { fileName, size, label: EXTRACTED_AUDIO_LABEL }
   } finally {
     if (tempBase) {
       const names = await readdir(dir).catch(() => [])

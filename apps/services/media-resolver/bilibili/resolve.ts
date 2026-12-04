@@ -1,3 +1,4 @@
+import { DIRECT_AUDIO_LABEL, EXTRACTED_AUDIO_LABEL } from '../src/audio.ts'
 import { buildCoverCandidates } from '../src/cover.ts'
 import { getCredential } from '../src/credentials.ts'
 import { AppError } from '../src/errors.ts'
@@ -129,7 +130,7 @@ async function resolveVideo(
         audioItem = {
           index: 1,
           kind: 'audio',
-          label: '音频（AAC）',
+          label: DIRECT_AUDIO_LABEL,
           fileNameBase: `${baseName}_音频`,
           source: normalizeMediaUrl(audio.baseUrl),
           ...(audio.backupUrls.length
@@ -162,7 +163,7 @@ async function resolveVideo(
     audioItem = {
       index: 1,
       kind: 'audio',
-      label: '音频（AAC）',
+      label: EXTRACTED_AUDIO_LABEL,
       fileNameBase: `${baseName}_音频`,
       source: normalizeMediaUrl(primary.url),
       extractFromBase: baseName

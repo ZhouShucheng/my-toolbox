@@ -1,3 +1,4 @@
+import { EXTRACTED_AUDIO_LABEL } from '../src/audio.ts'
 import type { MediaSource, ResolvedMedia } from '../src/platform.ts'
 import { safeBaseName, type AwemeKind } from './url.ts'
 
@@ -164,7 +165,7 @@ export function toResolvedMedia(item: DouyinItem, fallbackId: string): ResolvedM
   items.push({
     index: 1,
     kind: 'audio',
-    label: '音频（AAC）',
+    label: EXTRACTED_AUDIO_LABEL,
     fileNameBase: `${baseName}_音频`,
     source: uri,
     extractFromBase: baseName

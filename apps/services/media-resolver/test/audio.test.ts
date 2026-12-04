@@ -98,6 +98,7 @@ test('复用已下载视频抽轨，不触发二次下载', async () => {
   })
   assert.equal(downloads, 0)
   assert.equal(result.fileName, '作品_音频.m4a')
+  assert.equal(result.label, '音频（AAC_抽轨）')
   const probe = await execFileAsync('ffprobe', [
     '-v',
     'error',
@@ -128,6 +129,7 @@ test('没有本地视频时才下载源视频，并清理临时文件', async ()
     }
   )
   assert.equal(result.fileName, '作品_音频.m4a')
+  assert.equal(result.label, '音频（AAC_抽轨）')
   assert.ok(result.size > 0)
   assert.deepEqual(await readdirNames(dir), ['作品_音频.m4a'])
 })

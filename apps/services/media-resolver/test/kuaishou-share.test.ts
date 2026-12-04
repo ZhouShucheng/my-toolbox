@@ -175,6 +175,7 @@ test('视频映射为可下载媒体', () => {
   assert.equal(resolved.items[0]?.source, 'https://v23-3.kwaicdn.com/avc-1080.mp4')
   assert.equal(resolved.items[0]?.label, '1080p')
   assert.equal(resolved.items[1]?.kind, 'audio')
+  assert.equal(resolved.items[1]?.label, '音频（AAC_抽轨）')
   assert.equal(resolved.items[1]?.extractFromBase, resolved.items[0]?.fileNameBase)
   assert.equal(resolved.items[1]?.fileNameBase, `${resolved.items[0]?.fileNameBase}_音频`)
 })
@@ -195,6 +196,7 @@ test('有声轨时音频走平台直链', () => {
   const resolved = toResolvedMedia(photo, '3xsoundtrack')
   const audio = resolved.items[1]
   assert.equal(audio?.kind, 'audio')
+  assert.equal(audio?.label, '音频（AAC）')
   assert.equal(audio?.source, 'https://hw.a.yximgs.com/bs2/audio.m4a')
   assert.equal(audio?.audioDirect, true)
   assert.equal(audio?.extractVideoSource, 'https://v23-3.kwaicdn.com/video.mp4')

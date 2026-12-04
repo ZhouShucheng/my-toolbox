@@ -160,7 +160,7 @@ function mockMediaJob() {
                 {
                   index: 1,
                   kind: 'audio',
-                  label: '音频（AAC）',
+                  label: '音频（AAC_抽轨）',
                   fileName: '冒烟测试视频_音频.m4a',
                   size: 65536,
                   state: 'ready',
@@ -2353,9 +2353,13 @@ try {
   await page.getByRole('button', { name: '解析', exact: true }).click()
   await page.getByRole('heading', { level: 2, name: '冒烟测试音频' }).waitFor()
   await page.locator('.media-progress').waitFor({ state: 'detached' })
-  const audioRow = page.locator('.media-row').filter({ hasText: '音频（AAC）' })
+  const audioRow = page.locator('.media-row').filter({ hasText: '音频（AAC_抽轨）' })
   await audioRow.waitFor()
   assert((await audioRow.locator('.media-kind').innerText()).includes('音频'), '音频条目应标注类型')
+  assert(
+    (await audioRow.locator('strong').innerText()) === '音频（AAC_抽轨）',
+    '抽轨音频应在标签上标注来源'
+  )
   assert(
     (await page.getByRole('link', { name: /^下载/ }).count()) === 3,
     '音频解析应包含封面、视频和音频三个下载'
