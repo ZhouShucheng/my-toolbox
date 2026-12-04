@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import { unzipSync } from 'fflate'
+import { buildImagesZip, pickDefaultDownloadItems, zipFileName } from '../src/utils/download.ts'
 import {
   describeJob,
   errorHint,
@@ -41,5 +43,79 @@ const downloading = { status: 'downloading', progress: 42, error: null }
 assert.equal(describeJob(downloading), '正在下载 42%')
 assert.equal(isBusy(downloading), true)
 assert.equal(isBusy({ status: 'ready', progress: 100, error: null }), false)
+
+const imageA = {
+  index: 0,
+  kind: 'image',
+  label: '1080×1920',
+  fileName: 'a.jpg',
+  size: 3,
+  state: 'ready',
+  url: '/api/jobs/demo/file?index=0'
+}
+const imageB = {
+  index: 1,
+  kind: 'image',
+  label: '1080×1920',
+  fileName: 'b.jpg',
+  size: 3,
+  state: 'ready',
+  url: '/api/jobs/demo/file?index=1'
+}
+const video = {
+  index: 0,
+  kind: 'video',
+  label: '720×960',
+  fileName: 'v.mp4',
+  size: 3,
+  state: 'ready',
+  url: '/api/jobs/demo/file?index=0'
+}
+const audio = {
+  index: 1,
+  kind: 'audio',
+  label: '音频（AAC）',
+  fileName: 'a.m4a',
+  size: 3,
+  state: 'ready',
+  url: '/api/jobs/demo/file?index=1'
+}
+
+assert.deepEqual(pickDefaultDownloadItems(null), [])
+assert.deepEqual(
+  pickDefaultDownloadItems({ kind: 'images', media: [imageA, imageB, audio] }).map(
+    (item) => item.fileName
+  ),
+  ['a.jpg', 'b.jpg']
+)
+assert.deepEqual(
+  pickDefaultDownloadItems({ kind: 'video', media: [video, audio] }).map((item) => item.fileName),
+  ['v.mp4']
+)
+assert.deepEqual(
+  pickDefaultDownloadItems({ kind: 'live', media: [imageA, video, audio] }).map(
+    (item) => item.fileName
+  ),
+  ['v.mp4']
+)
+assert.equal(
+  pickDefaultDownloadItems({ kind: 'images', media: [{ ...imageA, url: null }] }).length,
+  0
+)
+
+assert.equal(zipFileName('a/b:c', false), 'a b c_图片.zip')
+assert.equal(zipFileName('', true), '解析结果_选中图片.zip')
+
+const zip = await buildImagesZip(
+  [imageA],
+  () => 'https://example.test/a.jpg',
+  async () =>
+    new Response(new Uint8Array([1, 2, 3]), {
+      status: 200,
+      headers: { 'content-type': 'image/jpeg' }
+    })
+)
+const entries = unzipSync(new Uint8Array(await zip.arrayBuffer()))
+assert.deepEqual(Array.from(entries['a.jpg']), [1, 2, 3])
 
 console.log('视频解析工具测试全部通过。')

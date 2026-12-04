@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import {
   AlertCircle,
   ArrowLeft,
+  Check,
   Clapperboard,
+  Copy,
   Download,
   KeyRound,
   Link2,
@@ -20,6 +22,7 @@ import {
   X
 } from 'lucide-vue-next'
 import { useResolverStore } from '../stores/resolver'
+import { buildImagesZip, pickDefaultDownloadItems, zipFileName } from '../utils/download'
 import {
   DEFAULT_BASE_URL,
   describeJob,
@@ -45,6 +48,18 @@ const healthVersion = ref('')
 const settingsDialog = ref<HTMLDialogElement | null>(null)
 const cookieDialog = ref<HTMLDialogElement | null>(null)
 const thirdPartyDialog = ref<HTMLDialogElement | null>(null)
+const confirmDialog = ref<HTMLDialogElement | null>(null)
+const titleDialog = ref<HTMLDialogElement | null>(null)
+const pendingReset = ref<'cancel' | 'clear' | null>(null)
+const titleRef = ref<HTMLElement | null>(null)
+const titleOverflow = ref(false)
+const copyStatus = ref<'idle' | 'copied' | 'failed'>('idle')
+const selecting = ref(false)
+const selected = ref<Set<number>>(new Set())
+const zipBusy = ref(false)
+const downloadNotice = ref('')
+let titleObserver: ResizeObserver | null = null
+let noticeTimer: number | undefined
 const draftBaseUrl = ref(resolver.baseUrl)
 const draftToken = ref(resolver.token)
 const settingsError = ref('')
@@ -112,6 +127,30 @@ const coverRow = computed<MediaItem | null>(() => {
 const rows = computed(() =>
   coverRow.value ? [coverRow.value, ...(result.value?.media ?? [])] : (result.value?.media ?? [])
 )
+const authorText = computed(() => (result.value?.author ? `@${result.value.author}` : '未知作者'))
+const fullText = computed(() => {
+  const value = result.value
+  if (!value) return ''
+  const title = value.title?.trim() ?? ''
+  const desc = value.desc?.trim() ?? ''
+  if (!desc || desc === title) return title
+  if (!title || desc.includes(title)) return desc
+  return `${title}\n\n${desc}`
+})
+const canSelect = computed(() => result.value?.kind === 'images' && imageMedia.value.length > 0)
+const selectedImages = computed(() =>
+  imageMedia.value.filter((item) => selected.value.has(item.index))
+)
+const defaultDownloads = computed(() => pickDefaultDownloadItems(result.value))
+const downloadLabel = computed(() => {
+  if (!selecting.value) return '下载'
+  return selectedImages.value.length > 0 ? `下载选中 (${selectedImages.value.length})` : '下载选中'
+})
+const downloadDisabled = computed(() => {
+  if (zipBusy.value) return true
+  const targets = selecting.value ? selectedImages.value : defaultDownloads.value
+  return targets.length === 0 || targets.some((item) => !item.url)
+})
 function mediaKindText(media: MediaItem) {
   if (media.index === -1) return coverSourceLabel.value
   if (result.value?.kind === 'live' && media.kind === 'video') return '实况'
@@ -343,6 +382,140 @@ function resetJob(removeRemote = true) {
   error.value = ''
 }
 
+function askReset() {
+  pendingReset.value = busy.value ? 'cancel' : 'clear'
+  showDialog(confirmDialog.value)
+}
+
+function closeConfirmDialog() {
+  confirmDialog.value?.close()
+}
+
+function confirmReset() {
+  confirmDialog.value?.close()
+  pendingReset.value = null
+  resetJob()
+}
+
+function toggleSelecting() {
+  if (!canSelect.value) return
+  selecting.value = !selecting.value
+  selected.value = new Set()
+}
+
+function toggleImageSelection(index: number) {
+  const next = new Set(selected.value)
+  if (next.has(index)) next.delete(index)
+  else next.add(index)
+  selected.value = next
+}
+
+function selectAllImages() {
+  selected.value = new Set(imageMedia.value.map((item) => item.index))
+}
+
+function clearSelectedImages() {
+  selected.value = new Set()
+}
+
+function measureTitle() {
+  const element = titleRef.value
+  titleOverflow.value = Boolean(element && element.scrollHeight > element.clientHeight + 1)
+}
+
+function observeTitle() {
+  titleObserver?.disconnect()
+  titleObserver = null
+  if (typeof ResizeObserver === 'undefined' || !titleRef.value) return
+  titleObserver = new ResizeObserver(() => measureTitle())
+  titleObserver.observe(titleRef.value)
+}
+
+function openTitleDialog() {
+  copyStatus.value = 'idle'
+  showDialog(titleDialog.value)
+}
+
+function closeTitleDialog() {
+  titleDialog.value?.close()
+}
+
+async function copyTitle() {
+  const text = fullText.value
+  if (!text) return
+  try {
+    await navigator.clipboard.writeText(text)
+    copyStatus.value = 'copied'
+    return
+  } catch {
+    // 剪贴板不可用时退回 textarea + execCommand
+  }
+
+  const textarea = document.createElement('textarea')
+  textarea.value = text
+  textarea.style.position = 'fixed'
+  textarea.style.opacity = '0'
+  document.body.appendChild(textarea)
+  textarea.select()
+  try {
+    copyStatus.value = document.execCommand('copy') ? 'copied' : 'failed'
+  } catch {
+    copyStatus.value = 'failed'
+  } finally {
+    textarea.remove()
+  }
+}
+
+function showDownloadNotice(text: string) {
+  if (noticeTimer !== undefined) window.clearTimeout(noticeTimer)
+  downloadNotice.value = text
+  noticeTimer = window.setTimeout(() => {
+    downloadNotice.value = ''
+    noticeTimer = undefined
+  }, 4000)
+}
+
+function triggerDownload(item: MediaItem) {
+  const link = document.createElement('a')
+  link.href = downloadHref(item)
+  link.download = item.fileName
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+}
+
+async function handleDownload() {
+  const targets = selecting.value ? selectedImages.value : defaultDownloads.value
+  if (targets.length === 0 || targets.some((item) => !item.url)) return
+
+  if (targets.length > 1 && targets.every((item) => item.kind === 'image')) {
+    zipBusy.value = true
+    try {
+      const blob = await buildImagesZip(targets, (item) => downloadHref(item))
+      const href = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = href
+      link.download = zipFileName(result.value?.title ?? '', selecting.value)
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      window.setTimeout(() => URL.revokeObjectURL(href), 10_000)
+      showDownloadNotice(`已打包 ${targets.length} 张图片`)
+    } catch {
+      showDownloadNotice('图片打包失败，请重试')
+    } finally {
+      zipBusy.value = false
+    }
+    return
+  }
+
+  for (const [index, item] of targets.entries()) {
+    if (index > 0) await new Promise((resolve) => window.setTimeout(resolve, 350))
+    triggerDownload(item)
+  }
+  if (targets.length > 1) showDownloadNotice(`已开始下载 ${targets.length} 个文件`)
+}
+
 function startPolling(id: string) {
   stopPolling()
 
@@ -424,8 +597,17 @@ function downloadHref(media: MediaItem) {
 
 function coverSource(url: string | undefined) {
   if (!url) return ''
-  return /^https?:\/\//i.test(url) ? url : joinUrl(resolver.baseUrl, url)
+  return /^(?:https?:|data:|blob:)/i.test(url) ? url : joinUrl(resolver.baseUrl, url)
 }
+
+watch(result, async () => {
+  selecting.value = false
+  selected.value = new Set()
+  downloadNotice.value = ''
+  await nextTick()
+  observeTitle()
+  measureTitle()
+})
 
 onMounted(() => {
   if (resolver.configured) {
@@ -437,6 +619,8 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   stopPolling()
+  titleObserver?.disconnect()
+  if (noticeTimer !== undefined) window.clearTimeout(noticeTimer)
   if (job.value) forgetRemote(job.value.id)
 })
 </script>
@@ -761,6 +945,66 @@ onBeforeUnmount(() => {
       </div>
     </dialog>
 
+    <dialog
+      ref="confirmDialog"
+      class="media-dialog media-confirm"
+      aria-labelledby="confirm-dialog-title"
+    >
+      <div class="dialog-head">
+        <h2 id="confirm-dialog-title">
+          {{ pendingReset === 'cancel' ? '取消当前解析？' : '清空解析结果？' }}
+        </h2>
+        <button
+          class="dialog-close"
+          type="button"
+          aria-label="关闭确认弹窗"
+          @click="closeConfirmDialog"
+        >
+          <X :size="18" aria-hidden="true" />
+        </button>
+      </div>
+      <div class="dialog-body">
+        <p v-if="pendingReset === 'cancel'">
+          正在解析或下载的任务会停止，已生成的临时文件会从本机服务删除。
+        </p>
+        <p v-else>已下载的文件会从本机服务删除，需要重新解析才能再次下载。</p>
+      </div>
+      <div class="dialog-foot">
+        <button class="btn" type="button" @click="closeConfirmDialog">返回</button>
+        <button class="btn btn-danger" type="button" @click="confirmReset">
+          {{ pendingReset === 'cancel' ? '确认取消' : '确认清空' }}
+        </button>
+      </div>
+    </dialog>
+
+    <dialog ref="titleDialog" class="media-dialog" aria-labelledby="title-dialog-heading">
+      <div class="dialog-head">
+        <h2 id="title-dialog-heading">完整文案</h2>
+        <button
+          class="dialog-close"
+          type="button"
+          aria-label="关闭完整文案"
+          @click="closeTitleDialog"
+        >
+          <X :size="18" aria-hidden="true" />
+        </button>
+      </div>
+      <div class="dialog-body">
+        <p class="media-title-full">{{ fullText }}</p>
+        <p v-if="copyStatus === 'copied'" class="media-copy-status" role="status">已复制</p>
+        <p v-else-if="copyStatus === 'failed'" class="media-copy-status is-error" role="alert">
+          复制失败，请手动选择文字复制。
+        </p>
+      </div>
+      <div class="dialog-foot">
+        <button class="btn" type="button" @click="closeTitleDialog">关闭</button>
+        <button class="btn btn-primary" type="button" @click="copyTitle">
+          <Copy :size="15" aria-hidden="true" />
+          复制文案
+        </button>
+      </div>
+    </dialog>
+
     <form class="media-parse" aria-labelledby="media-parse-title" @submit.prevent="resolve">
       <div class="panel">
         <div class="panel-head">
@@ -796,8 +1040,8 @@ onBeforeUnmount(() => {
           <component :is="busy ? Loader2 : Sparkles" :size="17" :class="{ spin: busy }" />
           {{ busy ? '解析中…' : '解析' }}
         </button>
-        <button v-if="job" class="btn btn-ghost" type="button" @click="resetJob()">
-          <component :is="busy ? X : Trash2" :size="16" />
+        <button v-if="job" class="btn btn-ghost" type="button" @click="askReset">
+          <component :is="busy ? X : Trash2" :size="16" aria-hidden="true" />
           {{ busy ? '取消解析' : '清空结果' }}
         </button>
       </div>
@@ -830,15 +1074,53 @@ onBeforeUnmount(() => {
           />
         </div>
         <div class="media-info">
-          <span class="media-badge">
-            <Clapperboard :size="13" aria-hidden="true" />
-            {{ result.kind === 'images' ? '图文' : result.kind === 'live' ? '实况' : '视频' }}
-          </span>
-          <h2>{{ result.title }}</h2>
-          <p v-if="result.author" class="media-author">@{{ result.author }}</p>
-          <p v-if="durationText" class="media-meta">时长 {{ durationText }}</p>
+          <div class="media-info-top">
+            <span class="media-badge">
+              <Clapperboard :size="13" aria-hidden="true" />
+              {{ result.kind === 'images' ? '图文' : result.kind === 'live' ? '实况' : '视频' }}
+            </span>
+            <div class="media-summary-actions">
+              <button
+                v-if="canSelect"
+                class="btn btn-sm"
+                type="button"
+                :aria-pressed="selecting"
+                @click="toggleSelecting"
+              >
+                {{ selecting ? '取消选择' : '选择' }}
+              </button>
+              <button
+                class="btn btn-primary btn-sm"
+                type="button"
+                :disabled="downloadDisabled"
+                @click="handleDownload"
+              >
+                <Loader2 v-if="zipBusy" :size="14" class="spin" aria-hidden="true" />
+                <Download v-else :size="14" aria-hidden="true" />
+                {{ zipBusy ? '打包中…' : downloadLabel }}
+              </button>
+            </div>
+          </div>
+          <h2 ref="titleRef" class="media-title">{{ result.title }}</h2>
+          <div class="media-info-foot">
+            <p class="media-author">
+              {{ authorText }}<template v-if="durationText"> · 时长 {{ durationText }}</template>
+            </p>
+            <button
+              v-if="titleOverflow"
+              class="media-expand"
+              type="button"
+              @click="openTitleDialog"
+            >
+              展开
+            </button>
+          </div>
         </div>
       </div>
+
+      <p v-if="downloadNotice" class="media-hint media-download-notice" role="status">
+        {{ downloadNotice }}
+      </p>
 
       <p v-if="liveNotice" class="media-hint media-live-notice" role="status">
         <Sparkles :size="14" aria-hidden="true" />
@@ -849,16 +1131,43 @@ onBeforeUnmount(() => {
         {{ thirdPartyNotice }}
       </p>
 
-      <div v-if="result.kind === 'images' || result.kind === 'live'" class="media-gallery">
-        <a
-          v-for="media in imageMedia"
-          :key="media.index"
-          :href="downloadHref(media)"
-          :download="media.fileName"
-          class="media-thumb"
-        >
-          <img :src="downloadHref(media)" :alt="media.label" loading="lazy" decoding="async" />
-        </a>
+      <div v-if="selecting" class="media-selection-bar">
+        <span>已选 {{ selectedImages.length }} / {{ imageMedia.length }}</span>
+        <div class="media-selection-actions">
+          <button class="btn btn-sm" type="button" @click="selectAllImages">全选</button>
+          <button class="btn btn-sm" type="button" @click="clearSelectedImages">全不选</button>
+        </div>
+      </div>
+
+      <div
+        v-if="result.kind === 'images' || result.kind === 'live'"
+        class="media-gallery"
+        :class="{ 'is-selecting': selecting }"
+      >
+        <template v-for="media in imageMedia" :key="media.index">
+          <a
+            v-if="!selecting"
+            :href="downloadHref(media)"
+            :download="media.fileName"
+            class="media-thumb"
+          >
+            <img :src="downloadHref(media)" :alt="media.label" loading="lazy" decoding="async" />
+          </a>
+          <button
+            v-else
+            class="media-thumb media-thumb-select"
+            :class="{ 'is-selected': selected.has(media.index) }"
+            type="button"
+            :aria-pressed="selected.has(media.index)"
+            :aria-label="`${selected.has(media.index) ? '取消选择' : '选择'}图片 ${media.index + 1}`"
+            @click="toggleImageSelection(media.index)"
+          >
+            <img :src="downloadHref(media)" :alt="media.label" loading="lazy" decoding="async" />
+            <span class="media-thumb-check" aria-hidden="true">
+              <Check v-if="selected.has(media.index)" :size="16" />
+            </span>
+          </button>
+        </template>
       </div>
 
       <ul class="media-list">

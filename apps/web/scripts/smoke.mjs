@@ -79,10 +79,15 @@ const mediaMock = {
   deletes: 0,
   mode: 'video',
   readyAt: 0,
+  slow: false,
   offline: false,
   thirdParty: false,
   credentials: { douyin: false, kuaishou: false, bilibili: false }
 }
+const LONG_TITLE =
+  '这是一个非常长的标题用于测试展开按钮和完整文案复制，包含很多内容，确保在窄屏和桌面都会被截断，需要点击展开才能看到全部文字。后面还有更多补充说明：海边日落、城市夜景、雨后晚霞、旅行记录和拍摄花絮。'
+const MOCK_COVER =
+  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='400'%3E%3Crect width='300' height='400' fill='%236366f1'/%3E%3C/svg%3E"
 let mediaMockServer = null
 let MEDIA_MOCK_URL = ''
 
@@ -205,18 +210,22 @@ function mockMediaJob() {
                 ? 'images'
                 : mediaMock.mode === 'audio'
                   ? 'video'
-                  : mediaMock.mode,
+                  : mediaMock.mode === 'long-title'
+                    ? 'video'
+                    : mediaMock.mode,
           title:
             mediaMock.mode === 'images'
               ? '冒烟测试图文'
               : mediaMock.mode === 'audio'
                 ? '冒烟测试音频'
-                : mediaMock.mode.startsWith('live')
-                  ? '冒烟测试实况'
-                  : '冒烟测试视频',
+                : mediaMock.mode === 'long-title'
+                  ? LONG_TITLE
+                  : mediaMock.mode.startsWith('live')
+                    ? '冒烟测试实况'
+                    : '冒烟测试视频',
           desc: '',
           author: '测试作者',
-          cover: '',
+          cover: MOCK_COVER,
           durationMs: mediaMock.mode === 'images' ? undefined : 65000,
           live: mediaMock.mode.startsWith('live')
             ? {
@@ -376,12 +385,15 @@ async function startMediaMock() {
           ? 'live-unavailable'
           : text.includes('实况')
             ? 'live'
-            : text.includes('音频')
-              ? 'audio'
-              : text.includes('图文')
-                ? 'images'
-                : 'video'
-      mediaMock.readyAt = Date.now() + 1600
+            : text.includes('长标题')
+              ? 'long-title'
+              : text.includes('音频')
+                ? 'audio'
+                : text.includes('图文')
+                  ? 'images'
+                  : 'video'
+      mediaMock.slow = text.includes('慢解析')
+      mediaMock.readyAt = Date.now() + (mediaMock.slow ? 20_000 : 1600)
       sendJson(202, { job: mockMediaJob() })
       return
     }
@@ -2357,6 +2369,12 @@ try {
   console.log('✓ 视频解析：弹窗、子窗口、帮助说明与 Cookie 保存')
 
   const shareInput = page.getByRole('textbox', { name: '分享文案' })
+  const confirmClear = async () => {
+    await page.getByRole('button', { name: '清空结果' }).click()
+    const dialog = page.getByRole('dialog', { name: '清空解析结果？' })
+    await dialog.waitFor()
+    await dialog.getByRole('button', { name: '确认清空' }).click()
+  }
   await shareInput.fill('3.14 复制打开抖音，看看【冒烟】 https://v.douyin.com/mock/ 复制此链接')
   await page.getByRole('button', { name: '解析', exact: true }).click()
   await page.getByRole('progressbar', { name: '解析进度' }).waitFor()
@@ -2381,14 +2399,31 @@ try {
     `下载链接异常：${mediaHref}`
   )
   await page.locator('.media-progress').waitFor({ state: 'detached' })
+  const headerDownload = page
+    .locator('.media-summary-actions')
+    .getByRole('button', { name: '下载', exact: true })
+  assert(!(await headerDownload.isDisabled()), '视频顶部下载按钮不应禁用')
+  const videoDownloadPromise = page.waitForEvent('download')
+  await headerDownload.click()
+  const videoDownload = await videoDownloadPromise
+  assert(
+    videoDownload.suggestedFilename().endsWith('.mp4'),
+    `视频顶部下载应得到 mp4：${videoDownload.suggestedFilename()}`
+  )
   await page.screenshot({ path: `${SHOT_DIR}/smoke-media-video.png` })
-  console.log('✓ 视频解析：进度、标题、作者、下载链接')
+  console.log('✓ 视频解析：进度、标题、作者、下载链接与顶部下载')
 
   await page.getByRole('button', { name: '清空结果' }).click()
+  const mediaClearDialog = page.getByRole('dialog', { name: '清空解析结果？' })
+  await mediaClearDialog.waitFor()
+  await page.screenshot({ path: `${SHOT_DIR}/smoke-media-confirm.png` })
+  await mediaClearDialog.getByRole('button', { name: '返回' }).click()
+  await page.getByRole('heading', { level: 2, name: '冒烟测试视频' }).waitFor()
+  await confirmClear()
   await page.getByRole('heading', { level: 2, name: '冒烟测试视频' }).waitFor({ state: 'detached' })
   const mockState = await (await page.request.get(`${MEDIA_MOCK_URL}/__state`)).json()
   assert(mockState.deletes >= 1, '清空结果没有调用 DELETE')
-  console.log('✓ 清空结果会调用 DELETE 清理任务')
+  console.log('✓ 清空结果二次确认：返回保留结果，确认后调用 DELETE')
 
   await shareInput.fill('音频作品 https://v.douyin.com/mock-audio/')
   await page.getByRole('button', { name: '解析', exact: true }).click()
@@ -2413,7 +2448,7 @@ try {
   )
   console.log('✓ 音频解析：独立的音频条目与下载链接')
 
-  await page.getByRole('button', { name: '清空结果' }).click()
+  await confirmClear()
   await page.getByRole('heading', { level: 2, name: '冒烟测试音频' }).waitFor({ state: 'detached' })
 
   await shareInput.fill('图文作品 https://v.douyin.com/mock-note/')
@@ -2425,14 +2460,102 @@ try {
     (await page.locator('.media-row').first().locator('.media-kind').innerText()) === '图片',
     '图文不应提供封面条目'
   )
-  await page.screenshot({ path: `${SHOT_DIR}/smoke-media-images.png` })
-  console.log('✓ 图文解析：缩略图与逐张下载')
 
-  await page.getByRole('button', { name: '清空结果' }).click()
+  const imageHeaderDownload = page
+    .locator('.media-summary-actions')
+    .getByRole('button', { name: '下载', exact: true })
+  const zipDownloadPromise = page.waitForEvent('download')
+  await imageHeaderDownload.click()
+  const zipDownload = await zipDownloadPromise
+  assert(
+    zipDownload.suggestedFilename().endsWith('.zip'),
+    `图文顶部下载应得到 zip：${zipDownload.suggestedFilename()}`
+  )
+  await page.getByText('已打包 2 张图片').waitFor()
+
+  await page.getByRole('button', { name: '选择', exact: true }).click()
+  assert((await page.locator('.media-thumb-select').count()) === 2, '选择模式应显示可勾选缩略图')
+  await page.locator('.media-thumb-select').first().click()
+  await page.getByRole('button', { name: '下载选中 (1)', exact: true }).waitFor()
+  await page.screenshot({ path: `${SHOT_DIR}/smoke-media-selection.png` })
+  await page.getByRole('button', { name: '全选', exact: true }).click()
+  await page.getByRole('button', { name: '下载选中 (2)', exact: true }).waitFor()
+  const selectedZipPromise = page.waitForEvent('download')
+  await page.getByRole('button', { name: '下载选中 (2)', exact: true }).click()
+  const selectedZip = await selectedZipPromise
+  assert(
+    selectedZip.suggestedFilename().endsWith('_选中图片.zip'),
+    `选中的图片应打包为选中 zip：${selectedZip.suggestedFilename()}`
+  )
+  await page.getByRole('button', { name: '全不选', exact: true }).click()
+  await page.getByRole('button', { name: '下载选中', exact: true }).waitFor()
+  await page.getByRole('button', { name: '取消选择', exact: true }).click()
+  assert(
+    (await page.locator('.media-thumb-select').count()) === 0,
+    '退出选择模式应恢复单张下载链接'
+  )
+
+  await page.screenshot({ path: `${SHOT_DIR}/smoke-media-images.png` })
+  console.log('✓ 图文解析：缩略图、顶部 ZIP 下载与选择模式')
+
+  await confirmClear()
+  await shareInput.fill('长标题作品 https://v.douyin.com/mock-long/')
+  await page.getByRole('button', { name: '解析', exact: true }).click()
+  await page.getByRole('heading', { level: 2, name: /这是一个非常长的标题/ }).waitFor()
+  await page.getByRole('button', { name: '展开', exact: true }).waitFor()
+  await page.getByRole('button', { name: '展开', exact: true }).click()
+  const titleDialog = page.getByRole('dialog', { name: '完整文案' })
+  await titleDialog.waitFor()
+  assert(
+    (await titleDialog.locator('.media-title-full').innerText()) === LONG_TITLE,
+    '完整文案弹窗应展示全部标题'
+  )
+  await page.screenshot({ path: `${SHOT_DIR}/smoke-media-long-title.png` })
+  await page
+    .context()
+    .grantPermissions(['clipboard-read', 'clipboard-write'])
+    .catch(() => undefined)
+  await titleDialog.getByRole('button', { name: '复制文案' }).click()
+  await titleDialog.getByText('已复制').waitFor()
+  await titleDialog.getByRole('button', { name: '关闭', exact: true }).click()
+  console.log('✓ 长标题：展开弹窗与一键复制')
+
+  await confirmClear()
+  await shareInput.fill('慢解析作品 https://v.douyin.com/mock-slow/')
+  await page.getByRole('button', { name: '解析', exact: true }).click()
+  await page.getByRole('button', { name: '取消解析' }).waitFor()
+  const deletesBeforeCancel = (await (await page.request.get(`${MEDIA_MOCK_URL}/__state`)).json())
+    .deletes
+  await page.getByRole('button', { name: '取消解析' }).click()
+  const cancelDialog = page.getByRole('dialog', { name: '取消当前解析？' })
+  await cancelDialog.waitFor()
+  await cancelDialog.getByRole('button', { name: '返回' }).click()
+  await page.getByRole('button', { name: '取消解析' }).waitFor()
+  await page.getByRole('button', { name: '取消解析' }).click()
+  await page
+    .getByRole('dialog', { name: '取消当前解析？' })
+    .getByRole('button', { name: '确认取消' })
+    .click()
+  await page.getByRole('button', { name: '取消解析' }).waitFor({ state: 'detached' })
+  const deletesAfterCancel = (await (await page.request.get(`${MEDIA_MOCK_URL}/__state`)).json())
+    .deletes
+  assert(deletesAfterCancel > deletesBeforeCancel, '取消解析没有调用 DELETE')
+  console.log('✓ 取消解析二次确认：返回保留任务，确认后停止并清理')
+
   await shareInput.fill('实况作品 https://v.douyin.com/mock-live/')
   await page.getByRole('button', { name: '解析', exact: true }).click()
   await page.getByRole('heading', { level: 2, name: '冒烟测试实况' }).waitFor()
   await page.locator('.media-progress').waitFor({ state: 'detached' })
+  const liveHeaderDownload = page
+    .locator('.media-summary-actions')
+    .getByRole('button', { name: '下载', exact: true })
+  const liveDownloadPromise = page.waitForEvent('download')
+  await liveHeaderDownload.click()
+  const liveDownload = await liveDownloadPromise
+  assert(
+    liveDownload.suggestedFilename().endsWith('.mp4'),
+    `实况顶部下载应得到动图视频：${liveDownload.suggestedFilename()}`
+  )
   assert((await page.getByText('实况', { exact: true }).count()) >= 1, '实况徽章缺失')
   assert((await page.locator('.media-thumb').count()) === 1, '实况只应显示静态图缩略图')
   await page.getByText('实况动图 1').waitFor()
@@ -2458,7 +2581,7 @@ try {
   await page.screenshot({ path: `${SHOT_DIR}/smoke-media-live.png` })
   console.log('✓ 实况解析：静态图 + 动图视频混合展示')
 
-  await page.getByRole('button', { name: '清空结果' }).click()
+  await confirmClear()
   await shareInput.fill('实况不可用 https://v.kuaishou.com/mock-live/')
   await page.getByRole('button', { name: '解析', exact: true }).click()
   await page.getByRole('heading', { level: 2, name: '冒烟测试实况' }).waitFor()
@@ -2470,7 +2593,7 @@ try {
   )
   console.log('✓ 实况降级：保留静态图并提示动图不可用')
 
-  await page.getByRole('button', { name: '清空结果' }).click()
+  await confirmClear()
   await shareInput.fill('第三方实况 https://v.kuaishou.com/mock-live-third-party/')
   await page.getByRole('button', { name: '解析', exact: true }).click()
   await page.getByRole('heading', { level: 2, name: '冒烟测试实况' }).waitFor()
