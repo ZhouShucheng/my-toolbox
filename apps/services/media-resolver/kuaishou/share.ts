@@ -1,5 +1,6 @@
 import { DIRECT_AUDIO_LABEL, EXTRACTED_AUDIO_LABEL } from '../src/audio.ts'
 import type { MediaSource, ResolvedMedia } from '../src/platform.ts'
+import { filterByMaxHeight } from '../src/quality.ts'
 import { isKuaishouMediaHost, preferredImageUrl, safeBaseName } from './url.ts'
 
 export interface KuaishouCdn {
@@ -190,13 +191,6 @@ interface VideoChoice {
   label: string
 }
 
-function shortSide(representation: KuaishouRepresentation): number {
-  const width = representation.width ?? 0
-  const height = representation.height ?? 0
-  if (width > 0 && height > 0) return Math.min(width, height)
-  return Math.max(width, height)
-}
-
 export function pickVideo(photo: KuaishouPhotoNode, maxHeight?: number): VideoChoice | null {
   const representations: Array<KuaishouRepresentation & { url: string }> = []
 
@@ -209,18 +203,7 @@ export function pickVideo(photo: KuaishouPhotoNode, maxHeight?: number): VideoCh
     }
   }
 
-  let pool = representations
-  if (maxHeight && maxHeight > 0 && representations.length > 0) {
-    const capped = representations.filter(
-      (representation) => shortSide(representation) > 0 && shortSide(representation) <= maxHeight
-    )
-    if (capped.length > 0) {
-      pool = capped
-    } else {
-      const minHeight = Math.min(...representations.map(shortSide))
-      pool = representations.filter((representation) => shortSide(representation) === minHeight)
-    }
-  }
+  const pool = filterByMaxHeight(representations, maxHeight)
 
   pool.sort((left, right) => {
     const byHeight = (right.height ?? 0) - (left.height ?? 0)

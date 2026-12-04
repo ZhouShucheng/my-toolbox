@@ -3,6 +3,7 @@ import { buildCoverCandidates } from '../src/cover.ts'
 import { getCredential } from '../src/credentials.ts'
 import { AppError } from '../src/errors.ts'
 import type { MediaSource, ResolvedMedia, ResolveOptions } from '../src/platform.ts'
+import { filterByMaxHeight } from '../src/quality.ts'
 import {
   fetchDash,
   fetchDynamic,
@@ -46,18 +47,7 @@ export function pickDashVideo(streams: DashStream[], maxHeight?: number): DashSt
   const usable = streams.filter((stream) => stream.baseUrl && stream.width > 0 && stream.height > 0)
   if (usable.length === 0) return null
 
-  // 竖屏视频的 height 是长边，画质档位按短边（min）判断
-  const shortSide = (stream: DashStream) => Math.min(stream.width, stream.height)
-  let pool = usable
-  if (maxHeight && maxHeight > 0) {
-    const capped = usable.filter((stream) => shortSide(stream) <= maxHeight)
-    if (capped.length > 0) {
-      pool = capped
-    } else {
-      const minHeight = Math.min(...usable.map(shortSide))
-      pool = usable.filter((stream) => shortSide(stream) === minHeight)
-    }
-  }
+  const pool = filterByMaxHeight(usable, maxHeight)
 
   const maxArea = Math.max(...pool.map((stream) => stream.width * stream.height))
   return (
