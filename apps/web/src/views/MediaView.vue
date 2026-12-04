@@ -9,6 +9,7 @@ import {
   ClipboardPaste,
   Copy,
   Download,
+  History as HistoryIcon,
   Info,
   KeyRound,
   Link2,
@@ -16,6 +17,7 @@ import {
   Music2,
   Plug,
   RefreshCw,
+  RotateCcw,
   Settings2,
   Sparkles,
   Trash2,
@@ -26,6 +28,19 @@ import {
 } from 'lucide-vue-next'
 import { useResolverStore } from '../stores/resolver'
 import { buildImagesZip, pickDefaultDownloadItems, zipFileName } from '../utils/download'
+import {
+  HISTORY_DAY_OPTIONS,
+  formatHistoryTime,
+  historyDaysLabel,
+  historyEntryId,
+  pruneHistory,
+  readHistory,
+  readHistoryDays,
+  upsertHistory,
+  writeHistory,
+  writeHistoryDays,
+  type HistoryEntry
+} from '../utils/history'
 import {
   DEFAULT_BASE_URL,
   describeJob,
@@ -39,6 +54,7 @@ import {
   liveHint,
   normalizeBaseUrl,
   thirdPartyHint,
+  type JobResult,
   type MediaItem,
   type ResolveJob
 } from '../utils/media'
@@ -56,6 +72,9 @@ const thirdPartyDialog = ref<HTMLDialogElement | null>(null)
 const confirmDialog = ref<HTMLDialogElement | null>(null)
 const titleDialog = ref<HTMLDialogElement | null>(null)
 const platformDialog = ref<HTMLDialogElement | null>(null)
+const historyDialog = ref<HTMLDialogElement | null>(null)
+const historyConfirmDialog = ref<HTMLDialogElement | null>(null)
+const inputRef = ref<HTMLTextAreaElement | null>(null)
 const pendingReset = ref<'cancel' | 'clear' | null>(null)
 const titleRef = ref<HTMLElement | null>(null)
 const titleOverflow = ref(false)
@@ -79,6 +98,11 @@ const credentialInfo = ref<CredentialInfo[]>([])
 const credentialsLoaded = ref(false)
 const toast = ref('')
 let toastTimer: number | undefined
+const history = ref<HistoryEntry[]>([])
+const historyDays = ref(readHistoryDays())
+const draftHistoryDays = ref(historyDays.value)
+const historyCoverFailed = ref<Set<string>>(new Set())
+const submittedInput = ref('')
 const thirdPartyInfo = ref<ThirdPartyInfo | null>(null)
 const draftThirdPartyUrl = ref('')
 const draftThirdPartyKey = ref('')
@@ -335,6 +359,7 @@ function openSettings() {
   draftThirdPartyKey.value = ''
   draftThirdPartyEnabled.value = thirdPartyInfo.value?.enabled ?? false
   draftThirdPartyAck.value = thirdPartyInfo.value?.ack ?? false
+  draftHistoryDays.value = historyDays.value
   settingsError.value = ''
   credentialStatus.value = ''
   showDialog(settingsDialog.value)
@@ -395,6 +420,10 @@ async function saveSettings() {
   }
 
   resolver.save({ baseUrl: normalized, token: draftToken.value })
+  historyDays.value = draftHistoryDays.value
+  writeHistoryDays(historyDays.value)
+  history.value = pruneHistory(history.value, historyDays.value)
+  writeHistory(history.value)
   settingsError.value = ''
   credentialStatus.value =
     douyinCookie || kuaishouCookie || bilibiliCookie ? '平台凭据已保存到本机服务' : ''
@@ -492,6 +521,83 @@ function openPlatformDialog() {
 
 function closePlatformDialog() {
   platformDialog.value?.close()
+}
+
+function openHistory() {
+  history.value = readHistory(historyDays.value)
+  historyCoverFailed.value = new Set()
+  showDialog(historyDialog.value)
+}
+
+function closeHistory() {
+  historyDialog.value?.close()
+}
+
+function markHistoryCoverFailed(id: string) {
+  const next = new Set(historyCoverFailed.value)
+  next.add(id)
+  historyCoverFailed.value = next
+}
+
+function reparseHistory(entry: HistoryEntry) {
+  input.value = entry.input
+  closeHistory()
+  void nextTick(() => inputRef.value?.focus())
+}
+
+function deleteHistoryEntry(id: string) {
+  history.value = history.value.filter((entry) => entry.id !== id)
+  writeHistory(history.value)
+}
+
+function askClearHistory() {
+  showDialog(historyConfirmDialog.value)
+}
+
+function closeHistoryConfirm() {
+  historyConfirmDialog.value?.close()
+}
+
+function confirmClearHistory() {
+  history.value = []
+  writeHistory(history.value)
+  closeHistoryConfirm()
+}
+
+function recordHistory(value: JobResult) {
+  const source = submittedInput.value.trim()
+  const entry: HistoryEntry = {
+    id: historyEntryId(source || value.title),
+    input: source || value.title,
+    platform: value.platform as HistoryEntry['platform'],
+    kind: value.kind,
+    title: value.title,
+    author: value.author ?? '',
+    durationMs: value.durationMs,
+    cover: value.cover ? coverSource(value.cover) : undefined,
+    files: value.media.map((item) => ({ name: item.fileName, size: item.size })),
+    savedAt: Date.now()
+  }
+  history.value = upsertHistory(history.value, entry, historyDays.value)
+  writeHistory(history.value)
+}
+
+function historyKindLabel(entry: HistoryEntry) {
+  if (entry.kind === 'images') return '图文'
+  if (entry.kind === 'live') return '实况'
+  return '视频'
+}
+
+function historyPlatformLabel(entry: HistoryEntry) {
+  if (entry.platform === 'kuaishou') return '快手'
+  if (entry.platform === 'bilibili') return 'B 站'
+  return '抖音'
+}
+
+function historyFileSummary(entry: HistoryEntry) {
+  if (entry.files.length === 0) return ''
+  const total = entry.files.reduce((sum, file) => sum + (file.size ?? 0), 0)
+  return `${entry.files.length} 个文件 · ${formatBytes(total)}`
 }
 
 async function copyTitle() {
@@ -649,6 +755,7 @@ async function resolve() {
   }
   const text = input.value.trim()
   if (!text || busy.value) return
+  submittedInput.value = text
 
   if (job.value) resetJob()
   error.value = ''
@@ -692,7 +799,8 @@ function coverSource(url: string | undefined) {
   return /^(?:https?:|data:|blob:)/i.test(url) ? url : joinUrl(resolver.baseUrl, url)
 }
 
-watch(result, async () => {
+watch(result, async (value) => {
+  if (value && job.value?.status === 'ready') recordHistory(value)
   selecting.value = false
   selected.value = new Set()
   downloadNotice.value = ''
@@ -702,6 +810,8 @@ watch(result, async () => {
 })
 
 onMounted(() => {
+  history.value = readHistory(historyDays.value)
+  writeHistory(history.value)
   if (resolver.configured) {
     void checkHealth()
     void loadCredentials()
@@ -730,15 +840,21 @@ onBeforeUnmount(() => {
         </RouterLink>
         <div class="tool-heading">
           <h1>视频解析</h1>
-          <button
-            class="media-help-btn"
-            type="button"
-            aria-haspopup="dialog"
-            aria-label="查看支持的平台"
-            @click="openPlatformDialog"
-          >
-            ?
-          </button>
+          <div class="tool-heading-actions">
+            <button class="btn btn-sm" type="button" @click="openHistory">
+              <HistoryIcon :size="14" aria-hidden="true" />
+              历史
+            </button>
+            <button
+              class="media-help-btn"
+              type="button"
+              aria-haspopup="dialog"
+              aria-label="查看支持的平台"
+              @click="openPlatformDialog"
+            >
+              ?
+            </button>
+          </div>
         </div>
         <p>粘贴抖音或快手分享文案，解析标题、封面，下载无水印视频或图文。</p>
       </div>
@@ -819,6 +935,23 @@ onBeforeUnmount(() => {
                 :aria-describedby="settingsDescribedBy"
                 placeholder="apps/services/data/token.txt 里的内容"
               />
+            </label>
+            <label class="media-field" for="history-days">
+              <span>下载历史保留</span>
+              <select
+                id="history-days"
+                v-model.number="draftHistoryDays"
+                name="historyDays"
+                aria-label="下载历史保留时间"
+              >
+                <option
+                  v-for="option in HISTORY_DAY_OPTIONS"
+                  :key="option.days"
+                  :value="option.days"
+                >
+                  {{ option.label }}
+                </option>
+              </select>
             </label>
           </div>
 
@@ -1151,6 +1284,103 @@ onBeforeUnmount(() => {
       </div>
     </dialog>
 
+    <dialog ref="historyDialog" class="media-dialog" aria-labelledby="history-dialog-heading">
+      <div class="dialog-head">
+        <h2 id="history-dialog-heading">下载历史</h2>
+        <button class="dialog-close" type="button" aria-label="关闭下载历史" @click="closeHistory">
+          <X :size="18" aria-hidden="true" />
+        </button>
+      </div>
+      <div class="dialog-body">
+        <ul v-if="history.length > 0" class="history-list">
+          <li v-for="entry in history" :key="entry.id" class="history-row">
+            <div class="history-cover">
+              <img
+                v-if="entry.cover && !historyCoverFailed.has(entry.id)"
+                :src="entry.cover"
+                alt=""
+                loading="lazy"
+                decoding="async"
+                referrerpolicy="no-referrer"
+                @error="markHistoryCoverFailed(entry.id)"
+              />
+              <span v-else class="history-cover-fallback">
+                {{ entry.cover ? '封面过期' : '无封面' }}
+              </span>
+            </div>
+            <div class="history-info">
+              <p class="history-title">{{ entry.title }}</p>
+              <p class="history-meta">
+                {{ historyPlatformLabel(entry) }} · {{ historyKindLabel(entry) }} ·
+                {{ formatHistoryTime(entry.savedAt) }}
+              </p>
+              <p v-if="entry.author || historyFileSummary(entry)" class="history-meta">
+                {{ entry.author ? `@${entry.author}` : '' }}
+                {{ entry.author && historyFileSummary(entry) ? ' · ' : '' }}
+                {{ historyFileSummary(entry) }}
+              </p>
+            </div>
+            <div class="history-actions">
+              <button class="btn btn-sm" type="button" @click="reparseHistory(entry)">
+                <RotateCcw :size="13" aria-hidden="true" />
+                重新解析
+              </button>
+              <button
+                class="history-delete"
+                type="button"
+                :aria-label="`删除历史：${entry.title}`"
+                @click="deleteHistoryEntry(entry.id)"
+              >
+                <Trash2 :size="15" aria-hidden="true" />
+              </button>
+            </div>
+          </li>
+        </ul>
+        <p v-else class="history-empty">还没有记录，解析成功后会自动保存。</p>
+        <p class="history-note">
+          只保存在本机浏览器，包含分享文案和封面链接；保留{{
+            historyDaysLabel(historyDays)
+          }}。封面链接失效时显示「封面过期」。
+        </p>
+      </div>
+      <div class="dialog-foot history-foot">
+        <button
+          v-if="history.length > 0"
+          class="btn btn-danger"
+          type="button"
+          @click="askClearHistory"
+        >
+          清空历史
+        </button>
+        <button class="btn" type="button" @click="closeHistory">关闭</button>
+      </div>
+    </dialog>
+
+    <dialog
+      ref="historyConfirmDialog"
+      class="media-dialog media-confirm"
+      aria-labelledby="history-confirm-title"
+    >
+      <div class="dialog-head">
+        <h2 id="history-confirm-title">清空下载历史？</h2>
+        <button
+          class="dialog-close"
+          type="button"
+          aria-label="关闭清空历史弹窗"
+          @click="closeHistoryConfirm"
+        >
+          <X :size="18" aria-hidden="true" />
+        </button>
+      </div>
+      <div class="dialog-body">
+        <p>本机浏览器里保存的解析记录会全部删除，封面链接和分享文案一并清除。</p>
+      </div>
+      <div class="dialog-foot">
+        <button class="btn" type="button" @click="closeHistoryConfirm">返回</button>
+        <button class="btn btn-danger" type="button" @click="confirmClearHistory">确认清空</button>
+      </div>
+    </dialog>
+
     <form class="media-parse" aria-labelledby="media-parse-title" @submit.prevent="resolve">
       <div class="panel">
         <div class="panel-head">
@@ -1170,6 +1400,7 @@ onBeforeUnmount(() => {
         </div>
 
         <textarea
+          ref="inputRef"
           v-model="input"
           class="code-area media-input"
           name="share"

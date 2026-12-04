@@ -2340,6 +2340,10 @@ try {
   await page.getByRole('button', { name: '设置', exact: true }).click()
   const settingsDialog = page.getByRole('dialog', { name: '解析服务' })
   await settingsDialog.waitFor()
+  assert(
+    (await settingsDialog.getByLabel('下载历史保留时间').inputValue()) === '30',
+    '下载历史默认保留 30 天'
+  )
 
   // 两个「?」按钮分别展开 Cookie / 第三方说明
   await settingsDialog.getByRole('button', { name: 'Cookie 配置说明' }).click()
@@ -2416,7 +2420,10 @@ try {
   await page.getByRole('button', { name: '解析', exact: true }).click()
   await page.getByRole('progressbar', { name: '解析进度' }).waitFor()
   await page.getByRole('heading', { level: 2, name: '冒烟测试视频' }).waitFor()
-  assert((await page.getByText('@测试作者').count()) === 1, '解析结果缺少作者')
+  assert(
+    (await page.locator('.media-meta').innerText()).startsWith('@测试作者'),
+    '解析结果缺少作者'
+  )
   const metaLine = page.locator('.media-meta')
   assert(
     (await metaLine.innerText()) === '@测试作者 · 时长 1:05 · 1.0 MB · 720×922',
@@ -2455,6 +2462,64 @@ try {
   )
   await page.screenshot({ path: `${SHOT_DIR}/smoke-media-video.png` })
   console.log('✓ 视频解析：进度、标题、作者、下载链接与顶部下载')
+
+  const historyButton = page.getByRole('button', { name: '历史', exact: true })
+  await historyButton.click()
+  const historyDialog = page.getByRole('dialog', { name: '下载历史' })
+  await historyDialog.waitFor()
+  const firstHistory = historyDialog.locator('.history-row').first()
+  await firstHistory.waitFor()
+  assert(
+    (await firstHistory.locator('.history-title').innerText()) === '冒烟测试视频',
+    '解析成功后应写入下载历史'
+  )
+  assert(
+    (await firstHistory.locator('.history-meta').first().innerText()).includes('抖音'),
+    '历史记录应标注平台'
+  )
+  assert((await firstHistory.locator('.history-cover img').count()) === 1, '历史记录应保存封面')
+  await historyDialog.getByRole('button', { name: '重新解析' }).first().click()
+  assert(
+    (await shareInput.inputValue()).includes('v.douyin.com/mock/'),
+    '重新解析应把分享文案填回输入框'
+  )
+  await historyButton.click()
+  await historyDialog.waitFor()
+  await historyDialog.getByRole('button', { name: '删除历史：冒烟测试视频' }).click()
+  await historyDialog.getByText('还没有记录，解析成功后会自动保存。').waitFor()
+  await historyDialog.getByRole('button', { name: '关闭', exact: true }).click()
+  console.log('✓ 下载历史：解析后记录、封面、重新解析与删除')
+
+  await page.evaluate(() => {
+    localStorage.setItem(
+      'toolbox:media-history',
+      JSON.stringify([
+        {
+          id: 'expired-entry',
+          input: 'https://v.douyin.com/expired/',
+          platform: 'douyin',
+          kind: 'video',
+          title: '封面过期示例',
+          author: '',
+          cover: 'data:image/png;base64,',
+          files: [],
+          savedAt: Date.now()
+        }
+      ])
+    )
+  })
+  await historyButton.click()
+  await historyDialog.waitFor()
+  const coverFallback = historyDialog.locator('.history-cover-fallback')
+  await coverFallback.waitFor()
+  assert((await coverFallback.innerText()) === '封面过期', '封面失效时应显示过期占位')
+  await historyDialog.getByRole('button', { name: '清空历史' }).click()
+  const historyClearDialog = page.getByRole('dialog', { name: '清空下载历史？' })
+  await historyClearDialog.waitFor()
+  await historyClearDialog.getByRole('button', { name: '确认清空' }).click()
+  await historyDialog.getByText('还没有记录，解析成功后会自动保存。').waitFor()
+  await historyDialog.getByRole('button', { name: '关闭', exact: true }).click()
+  console.log('✓ 下载历史：封面失效显示过期，清空需二次确认')
 
   await page.getByRole('button', { name: '清空结果' }).click()
   const mediaClearDialog = page.getByRole('dialog', { name: '清空解析结果？' })

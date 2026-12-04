@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { unzipSync } from 'fflate'
 import { buildImagesZip, pickDefaultDownloadItems, zipFileName } from '../src/utils/download.ts'
+import { historyEntryId, isHistoryDays, pruneHistory, upsertHistory } from '../src/utils/history.ts'
 import {
   describeJob,
   detectPlatform,
@@ -130,6 +131,56 @@ assert.equal(
 
 assert.equal(zipFileName('a/b:c', false), 'a b c_图片.zip')
 assert.equal(zipFileName('', true), '解析结果_选中图片.zip')
+
+const historyNow = 1_800_000_000_000
+const makeHistory = (id, savedAt) => ({
+  id,
+  input: id,
+  platform: 'douyin',
+  kind: 'video',
+  title: id,
+  author: '',
+  files: [],
+  savedAt
+})
+assert.equal(isHistoryDays(30), true)
+assert.equal(isHistoryDays(0), true)
+assert.equal(isHistoryDays(1), false)
+assert.deepEqual(
+  pruneHistory(
+    [
+      makeHistory('old', historyNow - 31 * 24 * 60 * 60 * 1000),
+      makeHistory('recent', historyNow - 29 * 24 * 60 * 60 * 1000),
+      makeHistory('new', historyNow)
+    ],
+    30,
+    historyNow
+  ).map((entry) => entry.id),
+  ['new', 'recent']
+)
+assert.equal(
+  pruneHistory(
+    Array.from({ length: 60 }, (_, index) => makeHistory(`e${index}`, historyNow - index)),
+    30,
+    historyNow
+  ).length,
+  50
+)
+assert.deepEqual(
+  upsertHistory(
+    [makeHistory('same', historyNow - 1000), makeHistory('other', historyNow - 2000)],
+    makeHistory('same', historyNow),
+    30,
+    historyNow
+  ).map((entry) => entry.id),
+  ['same', 'other']
+)
+assert.equal(
+  historyEntryId('3.14 复制 https://v.douyin.com/abc/ 复制此链接'),
+  'https://v.douyin.com/abc/'
+)
+assert.equal(historyEntryId('https://b23.tv/abcd。'), 'https://b23.tv/abcd')
+assert.equal(historyEntryId('没有链接的分享文案'), '没有链接的分享文案')
 
 const zip = await buildImagesZip(
   [imageA],
