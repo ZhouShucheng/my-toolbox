@@ -10,7 +10,14 @@ const WEB_HOSTS = new Set([
   'space.bilibili.com'
 ])
 
-const VIDEO_SUFFIXES = ['.bilivideo.com', '.bilivideo.cn', '.akamaized.net']
+// B 站官方 playurl 会在这几类 CDN 之间轮换，且 .bilivideo.com 可能 302 到 .v.smtcdns.com
+const VIDEO_SUFFIXES = [
+  '.bilivideo.com',
+  '.bilivideo.cn',
+  '.akamaized.net',
+  '.v.smtcdns.com',
+  '.edge.mountaintoys.cn'
+]
 const IMAGE_SUFFIXES = ['.hdslb.com']
 
 export type BilibiliTarget =

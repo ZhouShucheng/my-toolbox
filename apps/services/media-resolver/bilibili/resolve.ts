@@ -26,6 +26,21 @@ function dimensionLabel(item: { width?: number; height?: number } | undefined) {
   return `${item.width}×${item.height}`
 }
 
+// 下载完成前用请求档位做占位，完成后 jobs.ts 会用 ffprobe 的实测分辨率覆盖
+function qualityLabel(qn: number) {
+  const labels: Record<number, string> = {
+    16: '360p',
+    32: '480p',
+    64: '720p',
+    74: '720p60',
+    80: '1080p',
+    112: '1080p+',
+    116: '1080p60',
+    120: '4K'
+  }
+  return labels[qn] ?? `清晰度 ${qn}`
+}
+
 export function pickDashVideo(streams: DashStream[]): DashStream | null {
   const usable = streams.filter((stream) => stream.baseUrl && stream.width > 0 && stream.height > 0)
   if (usable.length === 0) return null
@@ -102,7 +117,13 @@ async function resolveVideo(
           label: `${video.width}×${video.height}`,
           fileNameBase: baseName,
           source: normalizeMediaUrl(video.baseUrl),
-          audioSource: normalizeMediaUrl(audio.baseUrl)
+          ...(video.backupUrls.length
+            ? { fallbackSources: video.backupUrls.map(normalizeMediaUrl) }
+            : {}),
+          audioSource: normalizeMediaUrl(audio.baseUrl),
+          ...(audio.backupUrls.length
+            ? { audioFallbackSources: audio.backupUrls.map(normalizeMediaUrl) }
+            : {})
         }
       }
     } catch (error) {
@@ -112,17 +133,19 @@ async function resolveVideo(
 
   if (!item) {
     const progressive = await fetchProgressive(view.bvid, cid, signal)
-    const urls = progressive.urls.map(normalizeMediaUrl)
+    const primary = progressive.segments[0]
     item = {
       index: 0,
       kind: 'video',
-      label:
-        dimensionLabel(page?.dimension) ??
-        dimensionLabel(view.dimension) ??
-        `清晰度 ${progressive.quality}`,
+      label: qualityLabel(progressive.quality),
       fileNameBase: baseName,
-      source: urls[0],
-      ...(urls.length > 1 ? { segmentSources: urls } : {})
+      source: normalizeMediaUrl(primary.url),
+      ...(primary.backups.length
+        ? { fallbackSources: primary.backups.map(normalizeMediaUrl) }
+        : {}),
+      ...(progressive.segments.length > 1
+        ? { segmentSources: progressive.segments.map((segment) => normalizeMediaUrl(segment.url)) }
+        : {})
     }
   }
 

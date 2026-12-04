@@ -45,6 +45,8 @@ test('提取 B 站链接', () => {
 test('媒体域名白名单', () => {
   assert.equal(isBilibiliVideoHost('cn-gdgz-gd-bcache-10.bilivideo.com'), true)
   assert.equal(isBilibiliVideoHost('upos-sz-mirrorakam.akamaized.net'), true)
+  assert.equal(isBilibiliVideoHost('bf488.v.smtcdns.com'), true)
+  assert.equal(isBilibiliVideoHost('b-baaa.edge.mountaintoys.cn'), true)
   assert.equal(isBilibiliImageHost('i0.hdslb.com'), true)
   assert.equal(isBilibiliImageHost('evil.example.com'), false)
 })

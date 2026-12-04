@@ -94,6 +94,28 @@ test('渐进式视频原样下载', async () => {
   }
 })
 
+test('主地址失败时改用官方备用地址', async () => {
+  const server = await serveFiles({ '/backup.mp4': { path: videoFixture, type: 'video/mp4' } })
+  const dir = await mkdtemp(join(root, 'fallback-'))
+  try {
+    const port = portOf(server)
+    const item: MediaSource = {
+      index: 0,
+      kind: 'video',
+      label: '320×240',
+      fileNameBase: '备用_320×240',
+      source: `http://127.0.0.1:${port}/missing.mp4`,
+      fallbackSources: [`http://127.0.0.1:${port}/backup.mp4`],
+      allowedHost: '127.0.0.1'
+    }
+    const result = await downloadBilibiliVideo(item, dir, () => {}, AbortSignal.timeout(20_000))
+    assert.equal(result.fileName, '备用_320×240.mp4')
+    assert.deepEqual(await readFile(join(dir, result.fileName)), await readFile(videoFixture))
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()))
+  }
+})
+
 test('DASH 视频和音频无损合流', async () => {
   const server = await serveFiles({
     '/video.m4s': { path: videoFixture, type: 'video/mp4' },

@@ -20,6 +20,9 @@
 - 1080p 需要登录 Cookie（`SESSDATA`）
 - 实测 `ratio` / `qn` 匿名请求 1080p 拿不到，只能取平台实际下发的档位
 - 视频 CDN 必须带 `Referer: https://www.bilibili.com/`，否则 403
+- `playurl` 会在这几类域名间轮换：`*.bilivideo.com`、`*.akamaized.net`、`*.edge.mountaintoys.cn:4483`；`durl[].backup_url` / `dash.*.backup_url` 是同内容的备用 CDN
+- `*.bilivideo.com` 的地址可能 302 到 `*.v.smtcdns.com`（B 站 CDN 边缘节点），逐跳白名单校验必须放行该域名，否则会误报「媒体域名不在白名单」
+- 本机网络到 `*.edge.mountaintoys.cn:4483` 常超时，主地址失败时改用官方 `backup_url` 可正常下载
 - 封面 `pic` 在 `i0/i1/i2.hdslb.com`，不强制 Referer
 
 ## 动态

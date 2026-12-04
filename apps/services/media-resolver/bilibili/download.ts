@@ -123,6 +123,27 @@ async function downloadTo(
   return streamToFile(response, filePath, onProgress, signal)
 }
 
+/** B 站主地址可能指向不可达的边缘节点，失败时依次尝试官方下发的备用地址 */
+async function downloadFirstAvailable(
+  sources: string[],
+  filePath: string,
+  onProgress: ProgressFn,
+  signal: AbortSignal,
+  allowedHost?: string
+) {
+  let lastError: unknown
+  for (const source of sources) {
+    try {
+      return await downloadTo(source, filePath, onProgress, signal, allowedHost)
+    } catch (error) {
+      if (signal.aborted) throw error
+      lastError = error
+      await rm(filePath, { force: true }).catch(() => undefined)
+    }
+  }
+  throw lastError ?? new AppError('DOWNLOAD_FAILED', '没有可用的媒体地址')
+}
+
 async function muxDash(
   videoName: string,
   audioName: string,
@@ -189,8 +210,20 @@ export async function downloadBilibiliVideo(
     const videoName = 'dash-video.m4s'
     const audioName = 'dash-audio.m4s'
     try {
-      await downloadTo(item.source, join(dir, videoName), onProgress, signal, item.allowedHost)
-      await downloadTo(item.audioSource, join(dir, audioName), onProgress, signal, item.allowedHost)
+      await downloadFirstAvailable(
+        [item.source, ...(item.fallbackSources ?? [])],
+        join(dir, videoName),
+        onProgress,
+        signal,
+        item.allowedHost
+      )
+      await downloadFirstAvailable(
+        [item.audioSource, ...(item.audioFallbackSources ?? [])],
+        join(dir, audioName),
+        onProgress,
+        signal,
+        item.allowedHost
+      )
       await muxDash(videoName, audioName, fileName, dir, signal)
     } finally {
       await rm(join(dir, videoName), { force: true }).catch(() => undefined)
@@ -199,8 +232,8 @@ export async function downloadBilibiliVideo(
     return { fileName, size: (await stat(join(dir, fileName))).size }
   }
 
-  const size = await downloadTo(
-    item.source,
+  const size = await downloadFirstAvailable(
+    [item.source, ...(item.fallbackSources ?? [])],
     join(dir, fileName),
     onProgress,
     signal,

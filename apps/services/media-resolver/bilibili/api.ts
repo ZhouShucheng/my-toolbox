@@ -93,9 +93,14 @@ export async function fetchView(
   return getJson<BilibiliView>(`/x/web-interface/view?${query}`, signal)
 }
 
+export interface ProgressiveSegment {
+  url: string
+  backups: string[]
+}
+
 export interface ProgressiveResult {
   quality: number
-  urls: string[]
+  segments: ProgressiveSegment[]
 }
 
 interface PlayUrlDurl {
@@ -112,13 +117,18 @@ export async function fetchProgressive(
     `/x/player/playurl?bvid=${encodeURIComponent(bvid)}&cid=${cid}&qn=64&fnval=1&fourk=1`,
     signal
   )
-  const urls = (data.durl ?? [])
-    .map((entry) => entry.url)
-    .filter((url): url is string => Boolean(url))
-  if (urls.length === 0) {
+  const segments: ProgressiveSegment[] = []
+  for (const entry of data.durl ?? []) {
+    if (!entry.url) continue
+    segments.push({
+      url: entry.url,
+      backups: (entry.backup_url ?? []).filter((url) => typeof url === 'string' && Boolean(url))
+    })
+  }
+  if (segments.length === 0) {
     throw new AppError('NO_MEDIA', '没有找到可下载的视频流', 422)
   }
-  return { quality: data.quality ?? 0, urls }
+  return { quality: data.quality ?? 0, segments }
 }
 
 interface RawDashStream {
@@ -153,7 +163,7 @@ function toDashStream(stream: RawDashStream): DashStream | null {
   return {
     id: stream.id ?? 0,
     baseUrl,
-    backupUrls: stream.backup_url ?? [],
+    backupUrls: (stream.backup_url ?? []).filter((url) => typeof url === 'string' && Boolean(url)),
     bandwidth: stream.bandwidth ?? 0,
     width: stream.width ?? 0,
     height: stream.height ?? 0,

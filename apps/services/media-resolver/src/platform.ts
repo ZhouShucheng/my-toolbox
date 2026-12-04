@@ -17,7 +17,10 @@ export interface MediaSource {
   fileNameBase: string
   source: string
   allowedHost?: string
+  /** 主地址失败时依次尝试的备用地址 */
+  fallbackSources?: string[]
   audioSource?: string
+  audioFallbackSources?: string[]
   segmentSources?: string[]
 }
 
