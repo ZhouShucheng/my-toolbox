@@ -45,7 +45,6 @@ const healthVersion = ref('')
 const settingsDialog = ref<HTMLDialogElement | null>(null)
 const cookieDialog = ref<HTMLDialogElement | null>(null)
 const thirdPartyDialog = ref<HTMLDialogElement | null>(null)
-const helpPanel = ref<'cookie' | 'third-party' | null>(null)
 const draftBaseUrl = ref(resolver.baseUrl)
 const draftToken = ref(resolver.token)
 const settingsError = ref('')
@@ -247,10 +246,6 @@ function closeThirdPartyDialog() {
   thirdPartyDialog.value?.close()
 }
 
-function toggleHelp(panel: 'cookie' | 'third-party') {
-  helpPanel.value = helpPanel.value === panel ? null : panel
-}
-
 function openSettings() {
   draftBaseUrl.value = resolver.baseUrl
   draftToken.value = resolver.token
@@ -263,7 +258,6 @@ function openSettings() {
   draftThirdPartyAck.value = thirdPartyInfo.value?.ack ?? false
   settingsError.value = ''
   credentialStatus.value = ''
-  helpPanel.value = null
   showDialog(settingsDialog.value)
   if (resolver.configured) {
     void loadCredentials()
@@ -489,12 +483,7 @@ onBeforeUnmount(() => {
       在终端运行：<code>{{ START_COMMAND }}</code>
     </p>
 
-    <dialog
-      ref="settingsDialog"
-      class="media-dialog"
-      aria-labelledby="resolver-form-title"
-      @close="helpPanel = null"
-    >
+    <dialog ref="settingsDialog" class="media-dialog" aria-labelledby="resolver-form-title">
       <form class="media-dialog-form" @submit.prevent="saveSettings">
         <div class="dialog-head">
           <h2 id="resolver-form-title">
@@ -553,13 +542,7 @@ onBeforeUnmount(() => {
                 <KeyRound :size="15" aria-hidden="true" />
                 Cookie 配置
               </button>
-              <button
-                class="media-help-btn"
-                type="button"
-                aria-controls="cookie-help"
-                :aria-expanded="helpPanel === 'cookie'"
-                @click="toggleHelp('cookie')"
-              >
+              <button class="media-help-btn" type="button" popovertarget="cookie-help">
                 <span aria-hidden="true">?</span>
                 <span class="visually-hidden">Cookie 配置说明</span>
               </button>
@@ -569,20 +552,14 @@ onBeforeUnmount(() => {
                 <Plug :size="15" aria-hidden="true" />
                 第三方 API
               </button>
-              <button
-                class="media-help-btn"
-                type="button"
-                aria-controls="third-party-help"
-                :aria-expanded="helpPanel === 'third-party'"
-                @click="toggleHelp('third-party')"
-              >
+              <button class="media-help-btn" type="button" popovertarget="third-party-help">
                 <span aria-hidden="true">?</span>
                 <span class="visually-hidden">第三方 API 说明</span>
               </button>
             </div>
           </div>
 
-          <div v-if="helpPanel === 'cookie'" id="cookie-help" class="media-help-panel" role="note">
+          <div id="cookie-help" popover class="media-help-popover" role="note">
             <p>
               平台凭据（可选）：抖音 / 快手用于实况动图，B 站用于
               1080p；只保存在本机服务，不会回传页面。
@@ -599,12 +576,7 @@ onBeforeUnmount(() => {
             </p>
           </div>
 
-          <div
-            v-if="helpPanel === 'third-party'"
-            id="third-party-help"
-            class="media-help-panel"
-            role="note"
-          >
+          <div id="third-party-help" popover class="media-help-popover" role="note">
             <p>
               第三方 API
               兜底（可选，默认关闭）：仅本地拿不到动轨时使用，会把分享链接发给你填写的服务。
@@ -617,8 +589,8 @@ onBeforeUnmount(() => {
         </div>
 
         <div class="dialog-foot">
+          <button class="btn" type="button" @click="closeSettings">取消</button>
           <button class="btn btn-primary" type="submit">保存设置</button>
-          <button class="btn btn-ghost" type="button" @click="closeSettings">取消</button>
         </div>
       </form>
     </dialog>

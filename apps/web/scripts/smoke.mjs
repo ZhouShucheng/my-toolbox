@@ -2320,10 +2320,12 @@ try {
   // 两个「?」按钮分别展开 Cookie / 第三方说明
   await settingsDialog.getByRole('button', { name: 'Cookie 配置说明' }).click()
   await settingsDialog.getByText('平台凭据（可选）').waitFor()
-  await settingsDialog.getByRole('button', { name: 'Cookie 配置说明' }).click()
+  await page.keyboard.press('Escape')
+  await settingsDialog.getByText('平台凭据（可选）').waitFor({ state: 'hidden' })
   await settingsDialog.getByRole('button', { name: '第三方 API 说明' }).click()
   await settingsDialog.getByText('第三方 API 兜底（可选，默认关闭）').waitFor()
-  await settingsDialog.getByRole('button', { name: '第三方 API 说明' }).click()
+  await page.keyboard.press('Escape')
+  await settingsDialog.getByText('第三方 API 兜底（可选，默认关闭）').waitFor({ state: 'hidden' })
 
   await settingsDialog.getByRole('button', { name: 'Cookie 配置', exact: true }).click()
   const cookieDialog = page.getByRole('dialog', { name: 'Cookie 配置' })
