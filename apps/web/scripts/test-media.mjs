@@ -7,6 +7,7 @@ import {
   templateError
 } from '../src/utils/filename.ts'
 import { historyEntryId, isHistoryDays, pruneHistory, upsertHistory } from '../src/utils/history.ts'
+import { parseJobStreamLine } from '../src/utils/job-stream.ts'
 import {
   describeJob,
   detectPlatform,
@@ -16,7 +17,8 @@ import {
   formatMetaLine,
   isBusy,
   joinUrl,
-  normalizeBaseUrl
+  normalizeBaseUrl,
+  normalizeError
 } from '../src/utils/media.ts'
 
 assert.equal(normalizeBaseUrl('127.0.0.1:8787'), 'http://127.0.0.1:8787')
@@ -207,5 +209,27 @@ const zip = await buildImagesZip(
 )
 const entries = unzipSync(new Uint8Array(await zip.arrayBuffer()))
 assert.deepEqual(Array.from(entries['a.jpg']), [1, 2, 3])
+
+assert.equal(parseJobStreamLine(''), null)
+assert.equal(parseJobStreamLine('   '), null)
+assert.equal(parseJobStreamLine('not-json'), null)
+assert.deepEqual(parseJobStreamLine('{"removed":true}'), { removed: true })
+const streamedJob = parseJobStreamLine(
+  '{"job":{"id":"job_1","status":"downloading","progress":42}}'
+)
+assert.equal(streamedJob?.job?.progress, 42)
+assert.equal(streamedJob?.job?.status, 'downloading')
+
+assert.equal(normalizeError({ code: 'UNAUTHORIZED', message: 'x' }).action, 'open-settings')
+assert.equal(
+  normalizeError({ code: 'QUALITY_NOT_AVAILABLE', message: 'x' }).action,
+  'open-quality-settings'
+)
+assert.equal(normalizeError({ code: 'DOWNLOAD_FAILED', message: 'x' }).retryable, true)
+assert.equal(normalizeError({ code: 'UNKNOWN', message: 'x' }).action, 'none')
+assert.equal(
+  normalizeError({ code: 'CUSTOM', message: 'x', action: 'retry', retryable: false }).action,
+  'retry'
+)
 
 console.log('视频解析工具测试全部通过。')

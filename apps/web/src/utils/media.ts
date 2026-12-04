@@ -52,13 +52,30 @@ export interface JobResult {
   coverDownload?: CoverDownload | null
 }
 
+export type ErrorAction =
+  | 'open-settings'
+  | 'open-cookie-settings'
+  | 'open-quality-settings'
+  | 'open-template-settings'
+  | 'retry'
+  | 'start-service'
+  | 'none'
+
+export interface JobError {
+  code: string
+  message: string
+  action?: ErrorAction
+  retryable?: boolean
+  hint?: string
+}
+
 export interface ResolveJob {
   id: string
   status: JobStatus
   progress: number
   createdAt: number
   updatedAt: number
-  error: { code: string; message: string } | null
+  error: JobError | null
   result: JobResult | null
 }
 
@@ -152,6 +169,10 @@ const ERROR_HINTS: Record<string, string> = {
   NO_MEDIA: '解析成功，但没有可下载的视频或图片',
   TTWID_FAILED: '平台访问标识获取失败，请稍后重试',
   DOWNLOAD_FAILED: '媒体下载失败，链接可能已过期，请重新解析',
+  URL_EXPIRED: '下载链接已过期，请重新解析',
+  RATE_LIMITED: '平台暂时限流，请稍后重试',
+  FFMPEG_FAILED: '音视频处理失败，请检查磁盘空间后重试',
+  DISK_FULL: '磁盘空间不足，请清理后重试',
   QUALITY_NOT_AVAILABLE: '没有这个低档位的画质，请选择更高档画质或默认',
   INVALID_TEMPLATE: '文件名模板里有不支持的字段，请在设置里检查',
   TOO_LARGE: '文件超过大小上限，已停止下载',
@@ -165,9 +186,62 @@ const ERROR_HINTS: Record<string, string> = {
   INTERNAL: '解析服务内部错误，请查看服务端日志'
 }
 
+const ERROR_ACTIONS: Record<string, ErrorAction> = {
+  UNAUTHORIZED: 'open-settings',
+  INVALID_TEMPLATE: 'open-template-settings',
+  QUALITY_NOT_AVAILABLE: 'open-quality-settings',
+  DOWNLOAD_FAILED: 'retry',
+  URL_EXPIRED: 'retry',
+  RATE_LIMITED: 'retry',
+  FFMPEG_FAILED: 'retry',
+  SHORTLINK_FAILED: 'retry',
+  RESOLVE_FAILED: 'retry',
+  TTWID_FAILED: 'retry',
+  TIMEOUT: 'retry',
+  BUSY: 'retry',
+  NOT_FOUND: 'retry',
+  INTERNAL: 'retry'
+}
+
+const RETRYABLE_CODES = new Set([
+  'DOWNLOAD_FAILED',
+  'URL_EXPIRED',
+  'RATE_LIMITED',
+  'FFMPEG_FAILED',
+  'SHORTLINK_FAILED',
+  'RESOLVE_FAILED',
+  'TTWID_FAILED',
+  'TIMEOUT',
+  'BUSY',
+  'NOT_FOUND',
+  'NOT_READY',
+  'INTERNAL'
+])
+
 export function errorHint(code?: string): string {
   if (!code) return '解析失败，请稍后重试'
   return ERROR_HINTS[code] ?? '解析失败，请稍后重试'
+}
+
+export interface ErrorNotice {
+  code: string
+  message: string
+  action: ErrorAction
+  retryable: boolean
+  hint?: string
+}
+
+/** 统一服务端 error 与本地网络错误，补上默认 action / retryable。 */
+export function normalizeError(error?: JobError | null, fallback = '解析失败，请稍后重试') {
+  const code = error?.code ?? 'INTERNAL'
+  const action: ErrorAction = error?.action ?? ERROR_ACTIONS[code] ?? 'none'
+  return {
+    code,
+    message: error?.message || errorHint(code) || fallback,
+    action,
+    retryable: error?.retryable ?? RETRYABLE_CODES.has(code),
+    ...(error?.hint ? { hint: error.hint } : {})
+  } satisfies ErrorNotice
 }
 
 export function liveHint(live?: LiveInfo): string {

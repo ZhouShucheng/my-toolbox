@@ -53,7 +53,6 @@ import {
   DEFAULT_BASE_URL,
   describeJob,
   detectPlatform,
-  errorHint,
   formatBytes,
   formatDuration,
   formatMetaLine,
@@ -61,17 +60,21 @@ import {
   joinUrl,
   liveHint,
   normalizeBaseUrl,
+  normalizeError,
   thirdPartyHint,
+  type ErrorNotice,
+  type JobError,
   type JobResult,
   type MediaItem,
   type ResolveJob
 } from '../utils/media'
+import { watchJob, type WatchHandle } from '../utils/job-stream'
 
 const resolver = useResolverStore()
 
 const input = ref('')
 const job = ref<ResolveJob | null>(null)
-const error = ref('')
+const error = ref<ErrorNotice | null>(null)
 const health = ref<'unknown' | 'checking' | 'online' | 'offline'>('unknown')
 const healthVersion = ref('')
 const settingsDialog = ref<HTMLDialogElement | null>(null)
@@ -142,6 +145,7 @@ interface ThirdPartyInfo {
 }
 
 let pollTimer: number | undefined
+let watchHandle: WatchHandle | null = null
 
 const START_COMMAND = 'cd /root/projects/my-toolbox && pnpm start:api'
 
@@ -166,6 +170,22 @@ const qualityNoticeText = computed(() => {
   return `没有 ${label} 档位的画质，已返回默认最高画质资源。`
 })
 const durationText = computed(() => formatDuration(result.value?.durationMs))
+const errorActionLabel = computed(() => {
+  switch (error.value?.action) {
+    case 'open-settings':
+      return '去设置'
+    case 'open-cookie-settings':
+      return '配置 Cookie'
+    case 'open-quality-settings':
+      return '改画质'
+    case 'open-template-settings':
+      return '改文件名模板'
+    case 'retry':
+      return '重新解析'
+    default:
+      return ''
+  }
+})
 const coverSourceLabel = computed(() => {
   const cover = result.value?.coverDownload
   if (cover?.state === 'failed') return '封面（失败）'
@@ -560,10 +580,33 @@ async function refreshJobFileNames() {
   }
 }
 
-function stopPolling() {
+function stopWatching() {
+  watchHandle?.close()
+  watchHandle = null
   if (pollTimer !== undefined) {
     window.clearInterval(pollTimer)
     pollTimer = undefined
+  }
+}
+
+function handleErrorAction() {
+  const current = error.value
+  if (!current) return
+  if (current.action === 'open-settings' || current.action === 'open-quality-settings') {
+    openSettings()
+    return
+  }
+  if (current.action === 'open-cookie-settings') {
+    openCookieSettings()
+    return
+  }
+  if (current.action === 'open-template-settings') {
+    openSettings()
+    openFileNameDialog()
+    return
+  }
+  if (current.action === 'retry') {
+    void resolve()
   }
 }
 
@@ -572,10 +615,10 @@ function forgetRemote(id: string) {
 }
 
 function resetJob(removeRemote = true) {
-  stopPolling()
+  stopWatching()
   if (job.value && removeRemote) forgetRemote(job.value.id)
   job.value = null
-  error.value = ''
+  error.value = null
 }
 
 function askReset() {
@@ -787,7 +830,7 @@ async function pasteInput() {
       return
     }
     input.value = text.trim()
-    error.value = ''
+    error.value = null
     pasteNotice.value = ''
   } catch {
     showPasteNotice('读取剪贴板失败，请长按输入框粘贴')
@@ -838,38 +881,94 @@ async function handleDownload() {
   if (targets.length > 1) showDownloadNotice(`已开始下载 ${targets.length} 个文件`)
 }
 
-function startPolling(id: string) {
-  stopPolling()
+function applyJobUpdate(data: ResolveJob) {
+  job.value = data
+  if (data.status === 'failed') {
+    error.value = normalizeError(data.error)
+    stopWatching()
+    return
+  }
+  if (['ready', 'canceled'].includes(data.status)) {
+    if (data.status === 'canceled') error.value = normalizeError(data.error)
+    stopWatching()
+  }
+}
+
+function startFallbackPolling(id: string) {
+  watchHandle?.close()
+  watchHandle = null
+  if (pollTimer !== undefined) return
 
   const tick = async () => {
     try {
       const response = await apiFetch(`/api/jobs/${id}`)
       if (response.status === 401) {
-        stopPolling()
-        error.value = errorHint('UNAUTHORIZED')
+        stopWatching()
+        error.value = normalizeError({
+          code: 'UNAUTHORIZED',
+          message: 'Token 不正确，请在设置里重新填写'
+        })
         openSettings()
         return
       }
       if (response.status === 404) {
-        stopPolling()
+        stopWatching()
         job.value = null
-        error.value = errorHint('NOT_FOUND')
+        error.value = normalizeError({ code: 'NOT_FOUND', message: '任务或文件已过期，请重新解析' })
         return
       }
       const data = (await response.json()) as { job: ResolveJob }
-      job.value = data.job
-
-      if (['ready', 'failed', 'canceled'].includes(data.job.status)) {
-        stopPolling()
-        if (data.job.status === 'failed') error.value = errorHint(data.job.error?.code)
-      }
+      applyJobUpdate(data.job)
     } catch {
       // 单次轮询失败不立刻终止，下一次继续
     }
   }
 
   void tick()
-  pollTimer = window.setInterval(tick, 1000)
+  pollTimer = window.setInterval(tick, 2000)
+}
+
+function startWatching(id: string) {
+  stopWatching()
+  let fallbackStarted = false
+  const fallback = () => {
+    if (fallbackStarted) return
+    fallbackStarted = true
+    startFallbackPolling(id)
+  }
+
+  watchHandle = watchJob(resolver.baseUrl, resolver.token, id, {
+    onJob: applyJobUpdate,
+    onRemoved: () => {
+      job.value = null
+      error.value = normalizeError({ code: 'NOT_FOUND', message: '任务已过期或被清理，请重新解析' })
+      stopWatching()
+    },
+    onError: (streamError) => {
+      watchHandle = null
+      if (streamError.status === 401) {
+        stopWatching()
+        error.value = normalizeError({
+          code: 'UNAUTHORIZED',
+          message: 'Token 不正确，请在设置里重新填写'
+        })
+        openSettings()
+        return
+      }
+      if (streamError.status === 404) {
+        stopWatching()
+        job.value = null
+        error.value = normalizeError({ code: 'NOT_FOUND', message: '任务或文件已过期，请重新解析' })
+        return
+      }
+      fallback()
+    },
+    onEnd: () => {
+      watchHandle = null
+      if (job.value && ['ready', 'failed', 'canceled'].includes(job.value.status)) return
+      fallback()
+    }
+  })
 }
 
 async function resolve() {
@@ -882,7 +981,7 @@ async function resolve() {
   submittedInput.value = text
 
   if (job.value) resetJob()
-  error.value = ''
+  error.value = null
   health.value = 'online'
 
   try {
@@ -897,24 +996,33 @@ async function resolve() {
     })
     const data = (await response.json().catch(() => null)) as {
       job?: ResolveJob
-      error?: { code?: string }
+      error?: JobError
     } | null
 
     if (response.status === 401) {
-      error.value = errorHint('UNAUTHORIZED')
+      error.value = normalizeError({
+        code: 'UNAUTHORIZED',
+        message: 'Token 不正确，请在设置里重新填写'
+      })
       openSettings()
       return
     }
     if (!response.ok || !data?.job) {
-      error.value = errorHint(data?.error?.code)
+      error.value = normalizeError(data?.error ?? null)
       return
     }
 
     job.value = data.job
-    startPolling(data.job.id)
+    startWatching(data.job.id)
   } catch {
     health.value = 'offline'
-    error.value = '连接不上解析服务，请先启动它'
+    error.value = {
+      code: 'INTERNAL',
+      message: '连接不上解析服务，请先启动它',
+      action: 'start-service',
+      retryable: true,
+      hint: '按下方状态条里的命令启动服务后再试。'
+    }
   }
 }
 
@@ -949,7 +1057,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
-  stopPolling()
+  stopWatching()
   titleObserver?.disconnect()
   if (noticeTimer !== undefined) window.clearTimeout(noticeTimer)
   if (pasteTimer !== undefined) window.clearTimeout(pasteTimer)
@@ -1684,10 +1792,26 @@ onBeforeUnmount(() => {
       ></progress>
     </div>
 
-    <p v-if="error" class="media-error" role="alert">
+    <div v-if="error" class="media-error" role="alert">
       <AlertCircle :size="16" aria-hidden="true" />
-      {{ error }}
-    </p>
+      <div class="media-error-body">
+        <p class="media-error-message">{{ error.message }}</p>
+        <p v-if="error.hint" class="media-error-hint">{{ error.hint }}</p>
+        <code v-if="error.action === 'start-service'" class="media-error-command">
+          {{ START_COMMAND }}
+        </code>
+        <div v-if="errorActionLabel" class="media-error-actions">
+          <button
+            class="btn btn-sm"
+            type="button"
+            :disabled="error.action === 'retry' && busy"
+            @click="handleErrorAction"
+          >
+            {{ errorActionLabel }}
+          </button>
+        </div>
+      </div>
+    </div>
 
     <article v-if="result" class="panel media-result">
       <div class="media-summary">
@@ -1750,10 +1874,18 @@ onBeforeUnmount(() => {
         {{ downloadNotice }}
       </p>
 
-      <p v-if="liveNotice" class="media-hint media-live-notice" role="status">
+      <div v-if="liveNotice" class="media-hint media-live-notice" role="status">
         <Sparkles :size="14" aria-hidden="true" />
-        {{ liveNotice }}
-      </p>
+        <span>{{ liveNotice }}</span>
+        <button
+          v-if="result?.live?.reason && result.live.reason !== 'MOTION_NOT_FOUND'"
+          class="btn btn-sm"
+          type="button"
+          @click="openCookieSettings"
+        >
+          去配置 Cookie
+        </button>
+      </div>
       <p v-if="thirdPartyNotice" class="media-hint media-live-notice" role="status">
         <Sparkles :size="14" aria-hidden="true" />
         {{ thirdPartyNotice }}

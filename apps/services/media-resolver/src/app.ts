@@ -1,5 +1,6 @@
 import { timingSafeEqual } from 'node:crypto'
 import { join } from 'node:path'
+import { PassThrough } from 'node:stream'
 import Fastify from 'fastify'
 import type { FastifyError, FastifyInstance } from 'fastify'
 import { allowedOrigins, config } from './config.ts'
@@ -20,6 +21,7 @@ import {
   getJob,
   queueLength,
   removeJob,
+  subscribeJob,
   toPublicJob,
   updateJobFileNameTemplate
 } from './jobs.ts'
@@ -73,11 +75,28 @@ export function buildServer(options: ServerOptions): FastifyInstance {
 
   app.setErrorHandler((error: FastifyError, _request, reply) => {
     if (error.validation) {
-      return reply.code(400).send({ error: { code: 'BAD_REQUEST', message: '请求参数不合法' } })
+      const info = toPublicError(new AppError('BAD_REQUEST', '请求参数不合法', 400))
+      return reply.code(400).send({
+        error: {
+          code: info.code,
+          message: info.message,
+          action: info.action,
+          retryable: info.retryable,
+          ...(info.hint ? { hint: info.hint } : {})
+        }
+      })
     }
     const info = toPublicError(error)
     if (info.code === 'INTERNAL') log.error(error)
-    return reply.code(info.status).send({ error: { code: info.code, message: info.message } })
+    return reply.code(info.status).send({
+      error: {
+        code: info.code,
+        message: info.message,
+        action: info.action,
+        retryable: info.retryable,
+        ...(info.hint ? { hint: info.hint } : {})
+      }
+    })
   })
 
   app.get('/health', async () => ({
@@ -280,6 +299,58 @@ export function buildServer(options: ServerOptions): FastifyInstance {
       return { job: toPublicJob(job) }
     }
   )
+
+  app.get<{ Params: { id: string } }>('/api/jobs/:id/events', async (request, reply) => {
+    const job = getJob(request.params.id)
+    if (!job) throw new AppError('NOT_FOUND', '任务不存在或已过期', 404)
+
+    const stream = new PassThrough()
+    let finished = false
+    let heartbeat: ReturnType<typeof setInterval> | null = null
+    let unsubscribe: (() => void) | null = null
+
+    const cleanup = () => {
+      finished = true
+      if (heartbeat) {
+        clearInterval(heartbeat)
+        heartbeat = null
+      }
+      unsubscribe?.()
+      unsubscribe = null
+    }
+    const finish = () => {
+      if (finished) return
+      finished = true
+      cleanup()
+      stream.end()
+    }
+    const write = (event: unknown) => {
+      if (finished) return
+      stream.write(`${JSON.stringify(event)}\n`)
+    }
+
+    unsubscribe = subscribeJob(job.id, (event) => {
+      write(event)
+      if ('removed' in event) finish()
+      if ('job' in event && ['ready', 'failed', 'canceled'].includes(event.job.status)) finish()
+    })
+
+    if (!finished) {
+      heartbeat = setInterval(() => {
+        if (finished) return
+        stream.write('\n')
+      }, 15_000)
+      heartbeat.unref()
+    }
+
+    request.raw.on('close', cleanup)
+    stream.on('close', cleanup)
+
+    reply.header('content-type', 'application/x-ndjson; charset=utf-8')
+    reply.header('cache-control', 'no-cache, no-transform')
+    reply.header('x-accel-buffering', 'no')
+    return reply.send(stream)
+  })
 
   app.delete<{ Params: { id: string } }>('/api/jobs/:id', async (request, reply) => {
     const job = getJob(request.params.id)

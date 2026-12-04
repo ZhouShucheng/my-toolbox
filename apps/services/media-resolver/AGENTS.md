@@ -6,7 +6,7 @@
 
 ```text
 server.ts            启动入口：建目录、读 Token、起队列、监听 8787
-src/                 与平台无关的核心：配置、凭据、错误、任务队列、HTTP 路由
+src/                 与平台无关的核心：配置、凭据、错误、任务队列、HTTP 路由、分块下载、解析缓存
 douyin/              抖音适配器（短链、分享页、播放地址、实况动图、下载）
 kuaishou/            快手适配器（短链、INIT_STATE、图集、实况动图、下载）
 bilibili/            B 站适配器（短链、视频、动态图文、DASH 合流、下载）
@@ -17,6 +17,16 @@ test/                单元测试（固定样本，不访问真实平台）
 新增平台时在 `apps/services/media-resolver/<platform>/` 下写适配器，并在 `src/adapters.ts` 注册；不改 `src/` 里的队列和路由。
 
 下载只做字节流复制：不转码、不二次有损压缩；文件扩展名只按内容类型命名，不改变内容。平台源本身可能是压缩/转码版本。
+
+`src/http-download.ts` 负责所有平台共用的下载：先 `Range: bytes=0-0` 探测，支持 Range 且文件大于 `DOWNLOAD_CHUNK_MIN_MB` 时按 4 路（可配）分块并发写 `.part`，检查点落 `.part.json`；分段失败从已写 offset 继续，429 / 5xx 退避重试；不支持 Range 或小文件自动回退单流。取消任务会清理 `.part`，服务启动时清理临时目录，因此不保证跨服务重启续传。各平台只提供带域名白名单的 `request` 回调和内容类型校验。
+
+同分辨率选档优先级：AVC > HEVC > AV1 > VP9 > VP8（`src/codec.ts`）。快手 manifest 和 B 站 DASH 生效；抖音播放接口不暴露可选编码。
+
+`src/resolve-cache.ts` 提供内存短时缓存（默认 5 分钟、最多 50 条），键包含平台、规范化链接、`maxHeight`、平台凭据版本和第三方配置版本。命中返回深拷贝；下载失败（`DOWNLOAD_FAILED` / `URL_EXPIRED` / `RATE_LIMITED` / `FFMPEG_FAILED`）时主动删除对应缓存。缓存不落盘，不记录完整链接。
+
+任务事件：`GET /api/jobs/:id/events` 返回 NDJSON，连接后立即推当前 `job`，进度变化时继续推，终态推最后一条并关闭；每 15 秒心跳。`GET /api/jobs/:id` 保留，作为前端事件流断开后的低频轮询兜底。
+
+错误统一带 `action` / `retryable` / `hint`（`src/errors.ts`）；前端据此显示「去设置 / 配置 Cookie / 改画质 / 改文件名模板 / 重新解析」等按钮。新增细分错误码：`URL_EXPIRED`、`RATE_LIMITED`、`FFMPEG_FAILED`、`DISK_FULL`。
 
 音频作为额外 `kind: 'audio'` 条目提供，文件名 `<标题>_音频.m4a`。平台直给的标签为 `音频（AAC）`，无损抽轨的标签为 `音频（AAC_抽轨）`；直链下载失败降级到抽轨时标签也跟着改为抽轨。平台直给的音频流（快手 `soundTrack.audioUrls`、B 站 DASH `dash.audio`）按字节复制；抖音和 B 站渐进式没有独立音频地址，用 `ffmpeg -vn -c:a copy` 从同任务已下载的视频无损抽轨，不重新编码。没有本地视频时才临时下载一次源视频，用完删除。无音轨或抽轨失败只影响音频行，不影响已下载的视频。
 
@@ -87,21 +97,26 @@ test/                单元测试（固定样本，不访问真实平台）
 
 ## 环境变量
 
-| 变量                  | 默认                   | 说明                           |
-| --------------------- | ---------------------- | ------------------------------ |
-| `HOST`                | `127.0.0.1`            | 不要改成 `0.0.0.0`             |
-| `PORT`                | `8787`                 |                                |
-| `DATA_DIR`            | `apps/services/data/`  | 临时文件、Token、会话状态      |
-| `MAX_FILE_MB`         | `512`                  | 单个文件上限                   |
-| `JOB_TTL_MINUTES`     | `60`                   | 完成后保留时长                 |
-| `MAX_QUEUE`           | `20`                   | 排队上限，超过返回 `BUSY`      |
-| `ALLOWED_ORIGINS`     | 4173 / 5173 的本地地址 | CORS 白名单                    |
-| `DOUYIN_COOKIE`       | 空                     | 抖音实况动图凭据，覆盖文件     |
-| `KUAISHOU_COOKIE`     | 空                     | 快手实况动图凭据，覆盖文件     |
-| `BILIBILI_COOKIE`     | 空                     | B 站 1080p 凭据，覆盖文件      |
-| `THIRD_PARTY_API_URL` | 空                     | 第三方兜底地址，启用时覆盖文件 |
-| `THIRD_PARTY_API_KEY` | 空                     | 第三方兜底密钥，覆盖文件       |
-| `THIRD_PARTY_ENABLED` | 空                     | `1` / `true` 启用第三方兜底    |
+| 变量                        | 默认                   | 说明                           |
+| --------------------------- | ---------------------- | ------------------------------ |
+| `HOST`                      | `127.0.0.1`            | 不要改成 `0.0.0.0`             |
+| `PORT`                      | `8787`                 |                                |
+| `DATA_DIR`                  | `apps/services/data/`  | 临时文件、Token、会话状态      |
+| `MAX_FILE_MB`               | `512`                  | 单个文件上限                   |
+| `JOB_TTL_MINUTES`           | `60`                   | 完成后保留时长                 |
+| `MAX_QUEUE`                 | `20`                   | 排队上限，超过返回 `BUSY`      |
+| `DOWNLOAD_CONNECTIONS`      | `4`                    | 分块下载并发数，`1` 关闭分块   |
+| `DOWNLOAD_CHUNK_MIN_MB`     | `4`                    | 小于该大小直接单流             |
+| `DOWNLOAD_RETRIES`          | `2`                    | 单段重试次数                   |
+| `RESOLVE_CACHE_TTL_SECONDS` | `300`                  | 解析缓存 TTL，`0` 关闭         |
+| `RESOLVE_CACHE_MAX`         | `50`                   | 解析缓存最大条目数             |
+| `ALLOWED_ORIGINS`           | 4173 / 5173 的本地地址 | CORS 白名单                    |
+| `DOUYIN_COOKIE`             | 空                     | 抖音实况动图凭据，覆盖文件     |
+| `KUAISHOU_COOKIE`           | 空                     | 快手实况动图凭据，覆盖文件     |
+| `BILIBILI_COOKIE`           | 空                     | B 站 1080p 凭据，覆盖文件      |
+| `THIRD_PARTY_API_URL`       | 空                     | 第三方兜底地址，启用时覆盖文件 |
+| `THIRD_PARTY_API_KEY`       | 空                     | 第三方兜底密钥，覆盖文件       |
+| `THIRD_PARTY_ENABLED`       | 空                     | `1` / `true` 启用第三方兜底    |
 
 ## 运行
 

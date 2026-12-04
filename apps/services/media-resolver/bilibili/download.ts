@@ -1,11 +1,14 @@
 import { execFile } from 'node:child_process'
-import { createWriteStream } from 'node:fs'
 import { rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { finished } from 'node:stream/promises'
 import { promisify } from 'node:util'
 import { config } from '../src/config.ts'
 import { AppError } from '../src/errors.ts'
+import {
+  checkMediaResponse,
+  downloadHttp,
+  streamToFile as copyResponseToFile
+} from '../src/http-download.ts'
 import type { MediaSource, ProgressFn } from '../src/platform.ts'
 import { isBilibiliImageHost, isBilibiliVideoHost } from './url.ts'
 
@@ -16,6 +19,7 @@ const UA =
 
 const HEADERS = {
   'user-agent': UA,
+  'accept-encoding': 'identity',
   referer: 'https://www.bilibili.com/',
   accept: '*/*'
 }
@@ -29,7 +33,8 @@ async function fetchAllowed(
   source: string,
   signal: AbortSignal,
   isAllowed: (hostname: string) => boolean,
-  allowedHost?: string
+  allowedHost?: string,
+  range?: string
 ): Promise<Response> {
   let current: URL
   try {
@@ -45,7 +50,11 @@ async function fetchAllowed(
 
     let response: Response
     try {
-      response = await fetch(current, { headers: HEADERS, redirect: 'manual', signal })
+      response = await fetch(current, {
+        headers: range ? { ...HEADERS, range } : HEADERS,
+        redirect: 'manual',
+        signal
+      })
     } catch (error) {
       if (signal.aborted) throw error
       throw new AppError('DOWNLOAD_FAILED', '媒体下载失败')
@@ -69,47 +78,11 @@ async function fetchAllowed(
   throw new AppError('DOWNLOAD_FAILED', '媒体跳转次数过多')
 }
 
-async function streamToFile(
-  response: Response,
-  filePath: string,
-  onProgress: ProgressFn,
-  signal: AbortSignal
-) {
-  if (!response.body) throw new AppError('DOWNLOAD_FAILED', '响应没有内容')
-  const type = response.headers.get('content-type') ?? ''
-  if (!response.ok || type.startsWith('text/')) {
-    await response.body.cancel().catch(() => undefined)
-    throw new AppError('DOWNLOAD_FAILED', '媒体下载失败或链接已过期')
-  }
-
-  const total = Number(response.headers.get('content-length') ?? 0) || undefined
-  if (total && total > config.maxFileBytes) {
-    await response.body.cancel().catch(() => undefined)
-    throw new AppError('TOO_LARGE', '文件超过大小上限', 413)
-  }
-
-  const output = createWriteStream(filePath)
-  let loaded = 0
-  try {
-    for await (const chunk of response.body) {
-      if (signal.aborted) throw new DOMException('aborted', 'AbortError')
-      loaded += chunk.length
-      if (loaded > config.maxFileBytes) {
-        throw new AppError('TOO_LARGE', '文件超过大小上限', 413)
-      }
-      onProgress(loaded, total)
-      if (!output.write(chunk)) {
-        await new Promise<void>((resolve) => output.once('drain', resolve))
-      }
-    }
-    output.end()
-    await finished(output)
-    return loaded
-  } catch (error) {
-    output.destroy()
-    await rm(filePath, { force: true }).catch(() => undefined)
-    throw error
-  }
+function requestBilibili(allowedHost?: string) {
+  return (
+    url: string,
+    init: { headers: Record<string, string>; signal: AbortSignal; range?: string }
+  ) => fetchAllowed(url, init.signal, isBilibiliVideoHost, allowedHost, init.range)
 }
 
 async function downloadTo(
@@ -119,8 +92,17 @@ async function downloadTo(
   signal: AbortSignal,
   allowedHost?: string
 ) {
-  const response = await fetchAllowed(source, signal, isBilibiliVideoHost, allowedHost)
-  return streamToFile(response, filePath, onProgress, signal)
+  const result = await downloadHttp({
+    url: source,
+    filePath,
+    headers: HEADERS,
+    onProgress,
+    signal,
+    request: requestBilibili(allowedHost),
+    expected: 'media',
+    label: '视频'
+  })
+  return result.size
 }
 
 /** B 站主地址可能指向不可达的边缘节点，失败时依次尝试官方下发的备用地址 */
@@ -139,6 +121,8 @@ async function downloadFirstAvailable(
       if (signal.aborted) throw error
       lastError = error
       await rm(filePath, { force: true }).catch(() => undefined)
+      await rm(`${filePath}.part`, { force: true }).catch(() => undefined)
+      await rm(`${filePath}.part.json`, { force: true }).catch(() => undefined)
     }
   }
   throw lastError ?? new AppError('DOWNLOAD_FAILED', '没有可用的媒体地址')
@@ -155,11 +139,11 @@ async function muxDash(
     await execFileAsync(
       'ffmpeg',
       ['-y', '-i', videoName, '-i', audioName, '-c', 'copy', '-movflags', '+faststart', outputName],
-      { cwd: dir, timeout: 10 * 60_000, signal }
+      { cwd: dir, timeout: config.downloadTimeoutMs, signal }
     )
   } catch (error) {
     if (signal.aborted) throw error
-    throw new AppError('DOWNLOAD_FAILED', '音视频合流失败')
+    throw new AppError('FFMPEG_FAILED', '音视频合流失败')
   }
 }
 
@@ -175,11 +159,11 @@ async function concatParts(
     await execFileAsync(
       'ffmpeg',
       ['-y', '-f', 'concat', '-safe', '0', '-i', listName, '-c', 'copy', outputName],
-      { cwd: dir, timeout: 10 * 60_000, signal }
+      { cwd: dir, timeout: config.downloadTimeoutMs, signal }
     )
   } catch (error) {
     if (signal.aborted) throw error
-    throw new AppError('DOWNLOAD_FAILED', '视频分段拼接失败')
+    throw new AppError('FFMPEG_FAILED', '视频分段拼接失败')
   }
 }
 
@@ -255,13 +239,23 @@ export async function downloadBilibiliAudio(
 
   for (const source of [item.source, ...(item.fallbackSources ?? [])]) {
     try {
-      const response = await fetchAllowed(source, signal, isBilibiliVideoHost, item.allowedHost)
-      const size = await streamToFile(response, outputPath, onProgress, signal)
-      return { fileName, size }
+      const result = await downloadHttp({
+        url: source,
+        filePath: outputPath,
+        headers: HEADERS,
+        onProgress,
+        signal,
+        request: requestBilibili(item.allowedHost),
+        expected: 'media',
+        label: '音频'
+      })
+      return { fileName, size: result.size }
     } catch (error) {
       if (signal.aborted) throw error
       lastError = error
       await rm(outputPath, { force: true }).catch(() => undefined)
+      await rm(`${outputPath}.part`, { force: true }).catch(() => undefined)
+      await rm(`${outputPath}.part.json`, { force: true }).catch(() => undefined)
     }
   }
   throw lastError ?? new AppError('DOWNLOAD_FAILED', '音频下载失败')
@@ -276,6 +270,7 @@ export async function downloadBilibiliImage(
   allowedHost?: string
 ): Promise<DownloadOutcome> {
   const response = await fetchAllowed(source, signal, isBilibiliImageHost, allowedHost)
+  checkMediaResponse(response, 'image', '图片')
   const type = response.headers.get('content-type') ?? ''
   const rawExtension = (() => {
     if (type.includes('png')) return 'png'
@@ -284,8 +279,8 @@ export async function downloadBilibiliImage(
     return 'jpg'
   })()
   const fileName = `${fileNameBase}.${rawExtension}`
-  const size = await streamToFile(response, join(dir, fileName), onProgress, signal)
+  const size = await copyResponseToFile(response, join(dir, fileName), onProgress, signal)
   return { fileName, size }
 }
 
-export { fetchAllowed, streamToFile }
+export { fetchAllowed }

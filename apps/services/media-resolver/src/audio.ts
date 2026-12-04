@@ -98,7 +98,7 @@ export async function extractAudioFromVideo(
     if (signal.aborted) throw error
     await rm(outputPath, { force: true }).catch(() => undefined)
     if (error instanceof AppError) throw error
-    throw new AppError('DOWNLOAD_FAILED', '音频抽取失败')
+    throw new AppError('FFMPEG_FAILED', '音频抽取失败')
   }
 }
 

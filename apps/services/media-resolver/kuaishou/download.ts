@@ -1,9 +1,8 @@
-import { createWriteStream } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import { finished } from 'node:stream/promises'
 import { config } from '../src/config.ts'
 import { AppError } from '../src/errors.ts'
+import { checkMediaResponse, downloadHttp, streamToFile } from '../src/http-download.ts'
 import type { ProgressFn } from '../src/platform.ts'
 import { imageUrlCandidates, isKuaishouMediaHost } from './url.ts'
 
@@ -15,51 +14,16 @@ export interface DownloadOutcome {
 
 const BASE_HEADERS = {
   'user-agent': config.userAgent,
+  'accept-encoding': 'identity',
   referer: 'https://www.kuaishou.com/',
   accept: '*/*'
-}
-
-async function streamToFile(
-  response: Response,
-  filePath: string,
-  onProgress: ProgressFn,
-  signal: AbortSignal
-) {
-  if (!response.body) throw new AppError('DOWNLOAD_FAILED', '响应没有内容')
-  const total = Number(response.headers.get('content-length') ?? 0) || undefined
-  if (total && total > config.maxFileBytes) {
-    await response.body.cancel().catch(() => undefined)
-    throw new AppError('TOO_LARGE', '文件超过大小上限', 413)
-  }
-
-  const output = createWriteStream(filePath)
-  let loaded = 0
-  try {
-    for await (const chunk of response.body) {
-      if (signal.aborted) throw new DOMException('aborted', 'AbortError')
-      loaded += chunk.byteLength
-      if (loaded > config.maxFileBytes) {
-        throw new AppError('TOO_LARGE', '文件超过大小上限', 413)
-      }
-      if (!output.write(chunk)) {
-        await new Promise<void>((resolve) => output.once('drain', () => resolve()))
-      }
-      onProgress(loaded, total)
-    }
-    output.end()
-    await finished(output)
-    return loaded
-  } catch (error) {
-    output.destroy()
-    await rm(filePath, { force: true }).catch(() => undefined)
-    throw error
-  }
 }
 
 async function fetchMedia(
   source: string,
   signal: AbortSignal,
-  allowedHost?: string
+  allowedHost?: string,
+  range?: string
 ): Promise<Response> {
   let current: URL
   try {
@@ -74,7 +38,7 @@ async function fetchMedia(
     }
 
     const response = await fetch(current, {
-      headers: BASE_HEADERS,
+      headers: range ? { ...BASE_HEADERS, range } : BASE_HEADERS,
       redirect: 'manual',
       signal
     })
@@ -98,6 +62,13 @@ async function fetchMedia(
   throw new AppError('DOWNLOAD_FAILED', '媒体跳转次数过多')
 }
 
+function requestKuaishou(allowedHost?: string) {
+  return (
+    url: string,
+    init: { headers: Record<string, string>; signal: AbortSignal; range?: string }
+  ) => fetchMedia(url, init.signal, allowedHost, init.range)
+}
+
 function imageExtension(contentType: string, source: string) {
   if (contentType.includes('png')) return 'png'
   if (contentType.includes('webp')) return 'webp'
@@ -116,24 +87,24 @@ export async function downloadKuaishouVideo(
   signal: AbortSignal,
   allowedHost?: string
 ): Promise<DownloadOutcome> {
-  let response: Response
+  const fileName = `${fileNameBase}.mp4`
   try {
-    response = await fetchMedia(source, signal, allowedHost)
+    const result = await downloadHttp({
+      url: source,
+      filePath: join(dir, fileName),
+      headers: BASE_HEADERS,
+      onProgress,
+      signal,
+      request: requestKuaishou(allowedHost),
+      expected: 'video',
+      label: '视频'
+    })
+    return { fileName, size: result.size }
   } catch (error) {
     if (signal.aborted) throw error
     if (error instanceof AppError) throw error
     throw new AppError('DOWNLOAD_FAILED', '视频下载失败，链接可能已过期')
   }
-
-  const type = response.headers.get('content-type') ?? ''
-  if (!response.ok || !type.startsWith('video/')) {
-    await response.body?.cancel().catch(() => undefined)
-    throw new AppError('DOWNLOAD_FAILED', '视频下载失败，链接可能已过期')
-  }
-
-  const fileName = `${fileNameBase}.mp4`
-  const size = await streamToFile(response, join(dir, fileName), onProgress, signal)
-  return { fileName, size }
 }
 
 export async function downloadKuaishouAudio(
@@ -144,19 +115,21 @@ export async function downloadKuaishouAudio(
   signal: AbortSignal
 ): Promise<DownloadOutcome> {
   let lastMessage = '音频下载失败'
+  const fileName = `${fileNameBase}.m4a`
 
   for (const source of sources) {
     try {
-      const response = await fetchMedia(source, signal)
-      const type = response.headers.get('content-type') ?? ''
-      if (!response.ok || !type.startsWith('audio/')) {
-        await response.body?.cancel().catch(() => undefined)
-        lastMessage = '音频下载失败或链接已过期'
-        continue
-      }
-      const fileName = `${fileNameBase}.m4a`
-      const size = await streamToFile(response, join(dir, fileName), onProgress, signal)
-      return { fileName, size }
+      const result = await downloadHttp({
+        url: source,
+        filePath: join(dir, fileName),
+        headers: BASE_HEADERS,
+        onProgress,
+        signal,
+        request: requestKuaishou(),
+        expected: 'audio',
+        label: '音频'
+      })
+      return { fileName, size: result.size }
     } catch (error) {
       if (signal.aborted) throw error
       if (error instanceof AppError && error.code === 'TOO_LARGE') throw error
@@ -182,20 +155,17 @@ export async function downloadKuaishouImage(
   let lastMessage = '图片下载失败'
 
   for (const candidate of candidates) {
+    let fileName = ''
     try {
       const response = await fetchMedia(candidate, signal)
+      checkMediaResponse(response, 'image', '图片')
       const type = response.headers.get('content-type') ?? ''
-      if (!response.ok || !type.startsWith('image/')) {
-        await response.body?.cancel().catch(() => undefined)
-        lastMessage = '图片下载失败或链接已过期'
-        continue
-      }
-
-      const fileName = `${fileNameBase}.${imageExtension(type, candidate)}`
+      fileName = `${fileNameBase}.${imageExtension(type, candidate)}`
       const size = await streamToFile(response, join(dir, fileName), onProgress, signal)
       return { fileName, size }
     } catch (error) {
       if (signal.aborted) throw error
+      if (fileName) await rm(join(dir, fileName), { force: true }).catch(() => undefined)
       if (error instanceof AppError && error.code === 'TOO_LARGE') throw error
       lastMessage = error instanceof Error ? error.message : lastMessage
     }

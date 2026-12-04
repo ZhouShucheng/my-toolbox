@@ -1,9 +1,10 @@
 import { execFile } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { mkdir, readdir, rename, rm, stat } from 'node:fs/promises'
+import { mkdirSync } from 'node:fs'
+import { readdir, rename, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
-import { AppError } from './errors.ts'
+import { AppError, type ErrorAction } from './errors.ts'
 import { config, paths } from './config.ts'
 import {
   dateTimeParts,
@@ -16,6 +17,7 @@ import {
   type FileNameTemplates
 } from './filename.ts'
 import { log } from './logger.ts'
+import { resolveCache, resolveCacheKey } from './resolve-cache.ts'
 import type {
   CoverSourceKind,
   LiveInfo,
@@ -52,6 +54,14 @@ export interface QualityNotice {
   maxHeight: number
 }
 
+export interface JobError {
+  code: string
+  message: string
+  action: ErrorAction
+  retryable: boolean
+  hint?: string
+}
+
 export interface JobRecord {
   id: string
   input: string
@@ -64,7 +74,7 @@ export interface JobRecord {
   progress: number
   createdAt: number
   updatedAt: number
-  error: { code: string; message: string } | null
+  error: JobError | null
   resolved: ResolvedMedia | null
   media: JobMedia[]
   cover: JobCover | null
@@ -79,7 +89,7 @@ export interface PublicJob {
   progress: number
   createdAt: number
   updatedAt: number
-  error: { code: string; message: string } | null
+  error: JobError | null
   result: null | {
     platform: string
     kind: 'video' | 'images' | 'live'
@@ -115,8 +125,56 @@ export interface PublicJob {
 
 const jobs = new Map<string, JobRecord>()
 const queue: string[] = []
+const listeners = new Map<string, Set<(event: JobEvent) => void>>()
 let running = false
 let sweeper: ReturnType<typeof setInterval> | null = null
+
+export type JobEvent = { job: PublicJob } | { removed: true }
+
+export function subscribeJob(id: string, listener: (event: JobEvent) => void): () => void {
+  let set = listeners.get(id)
+  if (!set) {
+    set = new Set()
+    listeners.set(id, set)
+  }
+  set.add(listener)
+
+  const job = jobs.get(id)
+  if (job) listener({ job: toPublicJob(job) })
+
+  return () => {
+    const current = listeners.get(id)
+    if (!current) return
+    current.delete(listener)
+    if (current.size === 0) listeners.delete(id)
+  }
+}
+
+function emitJob(job: JobRecord) {
+  const set = listeners.get(job.id)
+  if (!set || set.size === 0) return
+  const event: JobEvent = { job: toPublicJob(job) }
+  for (const listener of set) {
+    try {
+      listener(event)
+    } catch {
+      // 单个订阅者写失败不能影响任务
+    }
+  }
+}
+
+function emitRemoved(id: string) {
+  const set = listeners.get(id)
+  if (!set) return
+  for (const listener of set) {
+    try {
+      listener({ removed: true })
+    } catch {
+      // 忽略
+    }
+  }
+  listeners.delete(id)
+}
 
 export function createJob(
   input: string,
@@ -147,7 +205,7 @@ export function createJob(
     controller: new AbortController()
   }
   jobs.set(id, job)
-  void mkdir(job.dir, { recursive: true })
+  mkdirSync(job.dir, { recursive: true })
   return job
 }
 
@@ -161,6 +219,7 @@ export function queueLength() {
 
 export function enqueue(job: JobRecord) {
   queue.push(job.id)
+  emitJob(job)
   void pump()
 }
 
@@ -171,6 +230,7 @@ export function cancelJob(id: string) {
   if (job.status === 'queued') {
     job.status = 'canceled'
     job.updatedAt = Date.now()
+    emitJob(job)
   }
   return true
 }
@@ -179,6 +239,7 @@ export async function removeJob(id: string) {
   const job = jobs.get(id)
   if (!job) return
   cancelJob(id)
+  emitRemoved(id)
   jobs.delete(id)
   await rm(job.dir, { recursive: true, force: true }).catch(() => undefined)
 }
@@ -461,17 +522,27 @@ export async function updateJobFileNameTemplate(
   await applyFileNameTemplates(job)
   await applyCoverFileName(job)
   job.updatedAt = Date.now()
+  emitJob(job)
 }
 
 async function runJob(job: JobRecord) {
   const signal = job.controller.signal
+  let cacheKey: string | null = null
   try {
     job.status = 'resolving'
     job.updatedAt = Date.now()
+    emitJob(job)
 
-    const resolved = await job.adapter.resolve(job.input, signal, {
-      maxHeight: job.maxHeight
-    })
+    cacheKey = resolveCacheKey(job.adapter.id, job.input, job.maxHeight)
+    let resolved = resolveCache.get(cacheKey)
+    if (resolved) {
+      log.info(`任务 ${job.id} 命中解析缓存（${job.adapter.id}）`)
+    } else {
+      resolved = await job.adapter.resolve(job.input, signal, {
+        maxHeight: job.maxHeight
+      })
+      if (resolved.items.length > 0) resolveCache.set(cacheKey, resolved)
+    }
     if (resolved.items.length === 0) throw new AppError('NO_MEDIA', '没有找到可下载的内容', 422)
 
     job.resolved = resolved
@@ -489,6 +560,7 @@ async function runJob(job: JobRecord) {
     job.status = 'downloading'
     job.progress = 0
     job.updatedAt = Date.now()
+    emitJob(job)
 
     const totalItems = resolved.items.length
     let finished = 0
@@ -498,6 +570,7 @@ async function runJob(job: JobRecord) {
       const media = job.media.find((entry) => entry.index === item.index)
       if (!media) continue
       media.state = 'downloading'
+      emitJob(job)
 
       const result = await job.adapter.download(
         item,
@@ -509,6 +582,7 @@ async function runJob(job: JobRecord) {
             job.progress = Math.min(99, Math.round(((finished + current) / totalItems) * 100))
           }
           job.updatedAt = Date.now()
+          emitJob(job)
         },
         signal
       )
@@ -543,9 +617,11 @@ async function runJob(job: JobRecord) {
       finished += 1
       job.progress = Math.min(99, Math.round((finished / totalItems) * 100))
       job.updatedAt = Date.now()
+      emitJob(job)
     }
 
     await applyFileNameTemplates(job)
+    emitJob(job)
 
     const candidates = resolved.coverCandidates ?? []
     for (const candidate of candidates) {
@@ -611,11 +687,17 @@ async function runJob(job: JobRecord) {
     job.status = 'ready'
     job.progress = 100
     job.updatedAt = Date.now()
+    emitJob(job)
     log.info(`任务 ${job.id} 完成：${job.resolved.title.slice(0, 40)}`)
   } catch (error) {
     if (signal.aborted) {
       job.status = 'canceled'
-      job.error = { code: 'CANCELED', message: '任务已取消' }
+      job.error = {
+        code: 'CANCELED',
+        message: '任务已取消',
+        action: 'none',
+        retryable: false
+      }
     } else {
       const appError =
         error instanceof AppError
@@ -624,10 +706,23 @@ async function runJob(job: JobRecord) {
             ? new AppError('TIMEOUT', '平台响应超时', 504)
             : new AppError('INTERNAL', '解析失败，请稍后重试')
       job.status = 'failed'
-      job.error = { code: appError.code, message: appError.message }
+      if (
+        cacheKey &&
+        ['DOWNLOAD_FAILED', 'URL_EXPIRED', 'RATE_LIMITED', 'FFMPEG_FAILED'].includes(appError.code)
+      ) {
+        resolveCache.delete(cacheKey)
+      }
+      job.error = {
+        code: appError.code,
+        message: appError.message,
+        action: appError.action,
+        retryable: appError.retryable,
+        ...(appError.hint ? { hint: appError.hint } : {})
+      }
       log.warn(`任务 ${job.id} 失败：${appError.code} ${appError.message}`)
     }
     job.updatedAt = Date.now()
+    emitJob(job)
   }
 }
 

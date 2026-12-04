@@ -1,7 +1,8 @@
 import { DIRECT_AUDIO_LABEL, EXTRACTED_AUDIO_LABEL } from '../src/audio.ts'
+import { codecRank } from '../src/codec.ts'
 import { AppError } from '../src/errors.ts'
 import type { MediaSource, ResolvedMedia } from '../src/platform.ts'
-import { filterByMaxHeight, qualityRange } from '../src/quality.ts'
+import { filterByMaxHeight, qualityRange, shortSide } from '../src/quality.ts'
 import { isKuaishouMediaHost, preferredImageUrl, safeBaseName } from './url.ts'
 
 export interface KuaishouCdn {
@@ -219,10 +220,10 @@ export function pickVideo(photo: KuaishouPhotoNode, maxHeight?: number): VideoCh
   const pool = filterByMaxHeight(representations, maxHeight)
 
   pool.sort((left, right) => {
-    const byHeight = (right.height ?? 0) - (left.height ?? 0)
-    if (byHeight !== 0) return byHeight
+    const bySide = shortSide(right) - shortSide(left)
+    if (bySide !== 0) return bySide
 
-    const byCodec = Number(right.videoCodec === 'avc') - Number(left.videoCodec === 'avc')
+    const byCodec = codecRank(left.videoCodec) - codecRank(right.videoCodec)
     if (byCodec !== 0) return byCodec
 
     return (right.fileSize ?? 0) - (left.fileSize ?? 0)

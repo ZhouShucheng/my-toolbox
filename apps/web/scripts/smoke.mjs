@@ -85,6 +85,8 @@ const mediaMock = {
   maxHeight: null,
   qualityFallback: false,
   fileNameTemplate: null,
+  eventsBroken: false,
+  eventConnections: 0,
   credentials: { douyin: false, kuaishou: false, bilibili: false }
 }
 const LONG_TITLE =
@@ -298,7 +300,8 @@ async function startMediaMock() {
       sendJson(200, {
         deletes: mediaMock.deletes,
         maxHeight: mediaMock.maxHeight,
-        fileNameTemplate: mediaMock.fileNameTemplate
+        fileNameTemplate: mediaMock.fileNameTemplate,
+        eventConnections: mediaMock.eventConnections
       })
       return
     }
@@ -395,17 +398,28 @@ async function startMediaMock() {
       mediaMock.maxHeight = typeof body.maxHeight === 'number' ? body.maxHeight : null
       mediaMock.fileNameTemplate = body.fileNameTemplate ?? null
       mediaMock.qualityFallback = text.includes('画质兜底')
+      mediaMock.eventsBroken = text.includes('事件降级')
       if (text.includes('低画质')) {
         sendJson(422, {
           error: {
             code: 'QUALITY_NOT_AVAILABLE',
-            message: '没有这个低档位的画质，请选择更高档画质或默认'
+            message: '没有这个低档位的画质，请选择更高档画质或默认',
+            action: 'open-quality-settings',
+            retryable: false,
+            hint: '把画质上限调到更高档，或选择「最高」。'
           }
         })
         return
       }
       if (text.includes('bad')) {
-        sendJson(400, { error: { code: 'UNSUPPORTED_PLATFORM', message: 'mock 不支持' } })
+        sendJson(400, {
+          error: {
+            code: 'UNSUPPORTED_PLATFORM',
+            message: '暂不支持这个平台或链接格式，请确认是抖音 / 快手分享链接',
+            action: 'none',
+            retryable: false
+          }
+        })
         return
       }
       mediaMock.mode = text.includes('第三方实况')
@@ -424,6 +438,38 @@ async function startMediaMock() {
       mediaMock.slow = text.includes('慢解析')
       mediaMock.readyAt = Date.now() + (mediaMock.slow ? 20_000 : 1600)
       sendJson(202, { job: mockMediaJob() })
+      return
+    }
+    if (url.pathname === '/api/jobs/job_mock/events') {
+      if (mediaMock.eventsBroken) {
+        sendJson(500, { error: { code: 'INTERNAL', message: 'mock 事件流不可用' } })
+        return
+      }
+      mediaMock.eventConnections += 1
+      response.writeHead(200, {
+        'content-type': 'application/x-ndjson; charset=utf-8',
+        'cache-control': 'no-cache, no-transform',
+        connection: 'keep-alive',
+        ...cors
+      })
+      let closed = false
+      let timer = null
+      const send = () => {
+        if (closed) return
+        const job = mockMediaJob()
+        response.write(JSON.stringify({ job }) + '\n')
+        if (['ready', 'failed', 'canceled'].includes(job.status)) {
+          closed = true
+          if (timer) clearInterval(timer)
+          response.end()
+        }
+      }
+      send()
+      timer = setInterval(send, 200)
+      request.on('close', () => {
+        closed = true
+        if (timer) clearInterval(timer)
+      })
       return
     }
     if (url.pathname === '/api/jobs/job_mock' && request.method === 'GET') {
@@ -530,7 +576,7 @@ page.on('console', (message) => {
   const text = message.text()
   if (
     ignoreExpectedHttpErrors &&
-    /Failed to load resource: the server responded with a status of (400|422|503)/.test(text)
+    /Failed to load resource: the server responded with a status of (400|422|500|503)/.test(text)
   ) {
     return
   }
@@ -2509,6 +2555,7 @@ try {
   )
   await page.locator('.media-progress').waitFor({ state: 'detached' })
   const qualityState = await (await page.request.get(`${MEDIA_MOCK_URL}/__state`)).json()
+  assert(qualityState.eventConnections > 0, '任务进度应通过事件流推送，而不是只靠轮询')
   assert(qualityState.maxHeight === 720, `画质上限应随解析请求发送：${qualityState.maxHeight}`)
   assert(
     qualityState.fileNameTemplate?.video === DEFAULT_FILE_NAME_TEMPLATES.video,
@@ -2607,10 +2654,21 @@ try {
   console.log('✓ 画质兜底：上限高于平台最高档时提示并返回最高档')
 
   ignoreExpectedHttpErrors = true
+  await shareInput.fill('事件降级作品 https://v.douyin.com/mock-events-down/')
+  await page.getByRole('button', { name: '解析', exact: true }).click()
+  await page.getByRole('heading', { level: 2, name: '冒烟测试视频' }).waitFor()
+  await page.locator('.media-progress').waitFor({ state: 'detached' })
+  console.log('✓ 事件流失败时自动降级为轮询')
+
   await shareInput.fill('低画质 https://v.douyin.com/mock-low/')
   await page.getByRole('button', { name: '解析', exact: true }).click()
   await page.getByText('没有这个低档位的画质，请选择更高档画质或默认').waitFor()
-  console.log('✓ 画质不可用：所有档位高于上限时报错')
+  await page.getByRole('button', { name: '改画质' }).click()
+  const qualitySettings = page.getByRole('dialog', { name: '解析服务' })
+  await qualitySettings.waitFor()
+  await qualitySettings.getByRole('button', { name: '取消' }).click()
+  await qualitySettings.waitFor({ state: 'hidden' })
+  console.log('✓ 画质不可用：报错并提供「改画质」入口')
   ignoreExpectedHttpErrors = false
 
   await shareInput.fill('音频作品 https://v.douyin.com/mock-audio/')

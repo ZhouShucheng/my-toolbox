@@ -1,9 +1,8 @@
-import { createWriteStream } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import { finished } from 'node:stream/promises'
 import { config } from '../src/config.ts'
 import { AppError } from '../src/errors.ts'
+import { downloadHttp, checkMediaResponse, streamToFile } from '../src/http-download.ts'
 import type { ProgressFn } from '../src/platform.ts'
 import { isDouyinMediaHost } from './url.ts'
 
@@ -65,45 +64,19 @@ export interface DownloadOutcome {
 
 const BASE_HEADERS = {
   'user-agent': config.userAgent,
+  'accept-encoding': 'identity',
   referer: 'https://www.douyin.com/',
   accept: '*/*'
 }
 
-async function streamToFile(
-  response: Response,
-  filePath: string,
-  onProgress: ProgressFn,
-  signal: AbortSignal
+async function requestDouyin(
+  url: string,
+  init: { headers: Record<string, string>; signal: AbortSignal; range?: string }
 ) {
-  if (!response.body) throw new AppError('DOWNLOAD_FAILED', '响应没有内容')
-  const total = Number(response.headers.get('content-length') ?? 0) || undefined
-  if (total && total > config.maxFileBytes) {
-    await response.body.cancel().catch(() => undefined)
-    throw new AppError('TOO_LARGE', '文件超过大小上限', 413)
-  }
-
-  const output = createWriteStream(filePath)
-  let loaded = 0
-  try {
-    for await (const chunk of response.body) {
-      if (signal.aborted) throw new DOMException('aborted', 'AbortError')
-      loaded += chunk.byteLength
-      if (loaded > config.maxFileBytes) {
-        throw new AppError('TOO_LARGE', '文件超过大小上限', 413)
-      }
-      if (!output.write(chunk)) {
-        await new Promise<void>((resolve) => output.once('drain', () => resolve()))
-      }
-      onProgress(loaded, total)
-    }
-    output.end()
-    await finished(output)
-    return loaded
-  } catch (error) {
-    output.destroy()
-    await rm(filePath, { force: true }).catch(() => undefined)
-    throw error
-  }
+  return fetch(url, {
+    headers: init.range ? { ...init.headers, range: init.range } : init.headers,
+    signal: init.signal
+  })
 }
 
 export async function downloadDouyinVideo(
@@ -121,15 +94,18 @@ export async function downloadDouyinVideo(
       if (!isDouyinMediaHost(parsed.hostname) && parsed.hostname !== allowedHost) {
         throw new AppError('DOWNLOAD_FAILED', '媒体域名不在白名单')
       }
-      const response = await fetch(parsed, { headers: BASE_HEADERS, signal })
-      const type = response.headers.get('content-type') ?? ''
-      if (!response.ok || !type.startsWith('video/')) {
-        await response.body?.cancel().catch(() => undefined)
-        throw new AppError('DOWNLOAD_FAILED', '实况动图下载失败，链接可能已过期')
-      }
       const fileName = `${fileNameBase}.mp4`
-      const size = await streamToFile(response, join(dir, fileName), onProgress, signal)
-      return { fileName, size, label: '实况动图' }
+      const result = await downloadHttp({
+        url: parsed.toString(),
+        filePath: join(dir, fileName),
+        headers: BASE_HEADERS,
+        onProgress,
+        signal,
+        request: requestDouyin,
+        expected: 'video',
+        label: '实况动图'
+      })
+      return { fileName, size: result.size, label: '实况动图' }
     } catch (error) {
       if (signal.aborted) throw error
       if (error instanceof AppError) throw error
@@ -162,19 +138,24 @@ export async function downloadDouyinVideo(
 
   for (const ratio of ratios) {
     const url = ratioUrl(uri, ratio)
+    const fileName = `${fileNameBase}_${ratio}.mp4`
     try {
-      const response = await fetch(url, { headers: BASE_HEADERS, signal })
-      const type = response.headers.get('content-type') ?? ''
-      if (!response.ok || !type.startsWith('video/')) {
-        await response.body?.cancel().catch(() => undefined)
-        lastMessage = `${ratio} 清晰度不可用`
-        continue
-      }
-      const fileName = `${fileNameBase}_${ratio}.mp4`
-      const size = await streamToFile(response, join(dir, fileName), onProgress, signal)
-      return { fileName, size, label: ratio, availableMaxHeight }
+      const result = await downloadHttp({
+        url,
+        filePath: join(dir, fileName),
+        headers: BASE_HEADERS,
+        onProgress,
+        signal,
+        request: requestDouyin,
+        expected: 'video',
+        label: '视频'
+      })
+      return { fileName, size: result.size, label: ratio, availableMaxHeight }
     } catch (error) {
       if (signal.aborted) throw error
+      await rm(join(dir, `${fileName}.part`), { force: true }).catch(() => undefined)
+      await rm(join(dir, `${fileName}.part.json`), { force: true }).catch(() => undefined)
+      if (error instanceof AppError && error.code === 'TOO_LARGE') throw error
       lastMessage = error instanceof Error ? error.message : lastMessage
     }
   }
@@ -207,12 +188,8 @@ export async function downloadDouyinImage(
     let fileName = ''
     try {
       const response = await fetch(url, { headers: BASE_HEADERS, signal })
+      checkMediaResponse(response, 'image', '图片')
       const type = response.headers.get('content-type') ?? ''
-      if (!response.ok || !type.startsWith('image/')) {
-        await response.body?.cancel().catch(() => undefined)
-        throw new AppError('DOWNLOAD_FAILED', '图片下载失败或链接已过期')
-      }
-
       const extension = type.includes('png')
         ? 'png'
         : type.includes('webp')
@@ -228,6 +205,7 @@ export async function downloadDouyinImage(
       lastError = error
       if (fileName) await rm(join(dir, fileName), { force: true }).catch(() => undefined)
       if (error instanceof AppError && error.code === 'TOO_LARGE') throw error
+      if (error instanceof AppError && error.code === 'URL_EXPIRED') throw error
     }
   }
 

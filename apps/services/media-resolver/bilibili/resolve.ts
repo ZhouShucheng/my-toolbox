@@ -1,9 +1,10 @@
 import { DIRECT_AUDIO_LABEL, EXTRACTED_AUDIO_LABEL } from '../src/audio.ts'
+import { bilibiliCodecRank } from '../src/codec.ts'
 import { buildCoverCandidates } from '../src/cover.ts'
 import { getCredential } from '../src/credentials.ts'
 import { AppError } from '../src/errors.ts'
 import type { MediaSource, ResolvedMedia, ResolveOptions } from '../src/platform.ts'
-import { filterByMaxHeight, qualityRange } from '../src/quality.ts'
+import { filterByMaxHeight, qualityRange, shortSide } from '../src/quality.ts'
 import {
   fetchDash,
   fetchDynamic,
@@ -64,15 +65,20 @@ export function pickDashVideo(streams: DashStream[], maxHeight?: number): DashSt
 
   const pool = filterByMaxHeight(usable, maxHeight)
 
-  const maxArea = Math.max(...pool.map((stream) => stream.width * stream.height))
   return (
-    pool
-      .filter((stream) => stream.width * stream.height === maxArea)
-      .sort(
-        (left, right) =>
-          (left.codecid === 7 ? 0 : 1) - (right.codecid === 7 ? 0 : 1) ||
-          right.bandwidth - left.bandwidth
-      )[0] ?? null
+    [...pool].sort((left, right) => {
+      const bySide = shortSide(right) - shortSide(left)
+      if (bySide !== 0) return bySide
+
+      // 清晰度档位（qn）不同时优先更高档，例如 1080p60 高于 1080p30
+      const byQuality = right.id - left.id
+      if (byQuality !== 0) return byQuality
+
+      const byCodec = bilibiliCodecRank(left.codecid) - bilibiliCodecRank(right.codecid)
+      if (byCodec !== 0) return byCodec
+
+      return right.bandwidth - left.bandwidth
+    })[0] ?? null
   )
 }
 

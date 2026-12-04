@@ -12,6 +12,7 @@ import type { CoverCandidate, PlatformAdapter } from '../src/platform.ts'
 const execFileAsync = promisify(execFile)
 const dataDir = await mkdtemp(join(tmpdir(), 'media-cover-job-'))
 process.env.DATA_DIR = dataDir
+process.env.RESOLVE_CACHE_TTL_SECONDS = '0'
 const { buildServer } = await import('../src/app.ts')
 
 const videoFixture = join(dataDir, 'fixture.mp4')

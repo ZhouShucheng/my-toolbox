@@ -128,6 +128,8 @@ Cookie 写入 `data/state/credentials.json`（权限 600），也可用 `DOUYIN_
   ```
 
 - 只影响主视频；封面、图片和实况动图不降档。改画质后需要重新解析
+- 同分辨率下优先选兼容性最好的编码：AVC > HEVC > AV1；快手 manifest 和 B 站 DASH 生效，抖音播放接口不暴露可选编码
+- 解析结果在内存里短时缓存（默认 5 分钟、最多 50 条），同一链接、同一画质上限、同一凭据和第三方配置下会复用；下载失败会主动清除缓存，重新解析即可拿到新签名直链。缓存不落盘、不记录完整链接
 
 可选 `fileNameTemplate` 自定义最终文件名，三个键分别对应视频、图片、实况：
 
@@ -164,9 +166,27 @@ Cookie 写入 `data/state/credentials.json`（权限 600），也可用 `DOUYIN_
 
 队列满返回 `429 BUSY`；平台不支持返回 `400 UNSUPPORTED_PLATFORM`。
 
+## GET /api/jobs/:id/events
+
+任务事件流。需要 `Authorization: Bearer <token>`，返回 `application/x-ndjson`，一行一个 JSON：
+
+```text
+{"job":{...}}
+{"job":{...}}
+```
+
+- 连接建立后立即推送当前 `job` 快照。
+- 状态、进度、媒体项变化时继续推送。
+- 每 15 秒发一个空行作为心跳。
+- 进入 `ready` / `failed` / `canceled` 后推送最后一条并关闭。
+- 任务被删除时推送 `{"removed":true}` 并关闭。
+- 任务不存在返回 `404`；Token 错误返回 `401`。
+
+前端用 `fetch` + `ReadableStream` 读取即可；流断开时可重连一次，仍失败再降级到 `GET /api/jobs/:id` 低频轮询。
+
 ## GET /api/jobs/:id
 
-轮询用，建议 1 秒一次。`status`：
+低频轮询 / 事件流断开后的兜底。`status`：
 
 | 状态          | 含义                   |
 | ------------- | ---------------------- |
@@ -267,6 +287,14 @@ Cookie 写入 `data/state/credentials.json`（权限 600），也可用 `DOUYIN_
 
 成功返回 `200 { job }`，格式同 `GET /api/jobs/:id`。
 
+## 下载策略
+
+- 先发 `Range: bytes=0-0` 探测；支持 Range 且文件不小于 `DOWNLOAD_CHUNK_MIN_MB` 时按 4 路（可配）分块并发下载，边下边写 `.part` 和 `.part.json` 检查点。
+- 服务器不支持 Range、文件较小或 `DOWNLOAD_CONNECTIONS=1` 时回退单流。
+- 分段遇到 429 / 5xx 会按 `Retry-After` 和退避重试；单段从已写入位置继续，不会重下整段。
+- 取消任务会清理 `.part` 和检查点；服务启动时仍会清理上次遗留的临时目录，因此不保证跨服务重启续传。
+- 下载只做字节复制，不转码、不做二次有损压缩。
+
 ## GET /api/jobs/:id/file
 
 参数：`index`（默认 0）、`token`（任务级下载 Token，见 `media[].url`），也接受主 Token 的 Bearer 头。
@@ -292,28 +320,49 @@ Cookie 写入 `data/state/credentials.json`（权限 600），也可用 `DOUYIN_
 
 ## 错误码
 
-| code                   | HTTP | 含义                                       |
-| ---------------------- | ---- | ------------------------------------------ |
-| `BAD_REQUEST`          | 400  | 参数不合法（空文本、超长、Range 非法）     |
-| `UNSUPPORTED_PLATFORM` | 400  | 链接里没有支持的平台地址，或暂不支持该平台 |
-| `INVALID_URL`          | 400  | 有平台域名但提取不到作品 ID                |
-| `UNAUTHORIZED`         | 401  | Token 缺失或错误                           |
-| `NOT_FOUND`            | 404  | 任务 / 文件不存在或已过期                  |
-| `NOT_READY`            | 409  | 文件还没下载完                             |
-| `TOO_LARGE`            | 413  | 超过单文件上限                             |
-| `RESOLVE_FAILED`       | 422  | 作品不存在 / 已删除 / 平台暂时不可用       |
-| `NO_MEDIA`             | 422  | 解析成功但没有可下载媒体                   |
-| `BUSY`                 | 429  | 队列满                                     |
-| `SHORTLINK_FAILED`     | 502  | 短链没有跳转或跳到非平台域名               |
-| `DOWNLOAD_FAILED`      | 502  | 媒体下载失败（链接过期、CDN 拒绝）         |
-| `TTWID_FAILED`         | 502  | 获取匿名访问标识失败                       |
-| `TIMEOUT`              | 504  | 平台响应超时                               |
-| `CANCELED`             | —    | 任务被取消（轮询状态里出现）               |
-| `INTERNAL`             | 500  | 服务内部错误                               |
+错误响应同时带 `action`、`retryable`，部分错误带 `hint`，前端据此显示「下一步做什么」按钮：
+
+```json
+{
+  "error": {
+    "code": "URL_EXPIRED",
+    "message": "下载链接已过期，请重新解析",
+    "action": "retry",
+    "retryable": true,
+    "hint": "平台媒体链接已过期，重新解析即可获取新链接。"
+  }
+}
+```
+
+`action` 取值：`open-settings` / `open-cookie-settings` / `open-quality-settings` / `open-template-settings` / `retry` / `none`。`job.error` 使用同一结构。
+
+| code                    | HTTP | 含义                                       |
+| ----------------------- | ---- | ------------------------------------------ |
+| `BAD_REQUEST`           | 400  | 参数不合法（空文本、超长、Range 非法）     |
+| `UNSUPPORTED_PLATFORM`  | 400  | 链接里没有支持的平台地址，或暂不支持该平台 |
+| `INVALID_URL`           | 400  | 有平台域名但提取不到作品 ID                |
+| `UNAUTHORIZED`          | 401  | Token 缺失或错误                           |
+| `NOT_FOUND`             | 404  | 任务 / 文件不存在或已过期                  |
+| `NOT_READY`             | 409  | 文件还没下载完                             |
+| `TOO_LARGE`             | 413  | 超过单文件上限                             |
+| `RESOLVE_FAILED`        | 422  | 作品不存在 / 已删除 / 平台暂时不可用       |
+| `NO_MEDIA`              | 422  | 解析成功但没有可下载媒体                   |
+| `QUALITY_NOT_AVAILABLE` | 422  | 所有档位都高于所选画质上限                 |
+| `BUSY`                  | 429  | 队列满                                     |
+| `SHORTLINK_FAILED`      | 502  | 短链没有跳转或跳到非平台域名               |
+| `DOWNLOAD_FAILED`       | 502  | 媒体下载失败（网络、CDN 或返回内容异常）   |
+| `URL_EXPIRED`           | 422  | 媒体地址已过期或被 CDN 拒绝，需要重新解析  |
+| `RATE_LIMITED`          | 429  | 平台限流                                   |
+| `FFMPEG_FAILED`         | 502  | 合流 / 拼接 / 抽轨失败                     |
+| `DISK_FULL`             | 507  | 写入时磁盘空间不足                         |
+| `TTWID_FAILED`          | 502  | 获取匿名访问标识失败                       |
+| `TIMEOUT`               | 504  | 平台响应超时                               |
+| `CANCELED`              | —    | 任务被取消（事件流 / 轮询状态里出现）      |
+| `INTERNAL`              | 500  | 服务内部错误                               |
 
 ## 客户端建议
 
-- 解析用 `POST /api/resolve` 拿到 `job.id`，之后 1 秒轮询 `GET /api/jobs/:id`。
+- 解析用 `POST /api/resolve` 拿到 `job.id`，优先订阅 `GET /api/jobs/:id/events`；流断开时降级到低频轮询 `GET /api/jobs/:id`。
 - 下载不要先转 Blob：直接把 `media[].url` 放进 `<a download>` 或 `<video>`，让浏览器流式保存，避免手机内存被大文件撑爆。
 - 页面关闭或切换链接时调用 `DELETE`，临时文件不会长期占用。
 - 服务未启动时先请求 `/health`，失败就显示「请先启动解析服务」和启动命令。

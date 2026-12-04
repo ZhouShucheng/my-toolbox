@@ -78,3 +78,21 @@ test('动态图片过滤非 B 站域名并去重', () => {
     ['http://i0.hdslb.com/a.png', 'https://i1.hdslb.com/c.jpg']
   )
 })
+
+test('同档位按 AVC > HEVC > AV1 选编码', () => {
+  const best = pickDashVideo([
+    stream({ id: 80, width: 1920, height: 1080, bandwidth: 3000, codecid: 13 }),
+    stream({ id: 80, width: 1920, height: 1080, bandwidth: 2000, codecid: 12 }),
+    stream({ id: 80, width: 1920, height: 1080, bandwidth: 1000, codecid: 7 })
+  ])
+  assert.equal(best?.codecid, 7)
+})
+
+test('更高清晰度档位优先于低档位 AVC', () => {
+  const best = pickDashVideo([
+    stream({ id: 116, width: 1920, height: 1080, bandwidth: 900, codecid: 12 }),
+    stream({ id: 80, width: 1920, height: 1080, bandwidth: 800, codecid: 7 })
+  ])
+  assert.equal(best?.id, 116)
+  assert.equal(best?.codecid, 12)
+})

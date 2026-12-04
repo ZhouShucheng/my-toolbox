@@ -293,3 +293,80 @@ test('空 INIT_STATE 或坏 JSON 不抛错', () => {
   assert.equal(extractInitState('<script>window.INIT_STATE = {bad};</script>'), null)
   assert.equal(readPhoto('<script>window.INIT_STATE = {};</script>'), null)
 })
+
+test('同分辨率按 AVC > HEVC > AV1 选编码', () => {
+  const photo = readPhoto(
+    shareHtml({
+      photo: {
+        photoId: '3xcodec0000000',
+        photoType: 'VIDEO',
+        caption: '编码优先级',
+        manifest: {
+          adaptationSet: [
+            {
+              representation: [
+                {
+                  width: 1080,
+                  height: 1920,
+                  videoCodec: 'av1',
+                  fileSize: 300,
+                  url: 'https://v23-3.kwaicdn.com/av1-1080.mp4'
+                },
+                {
+                  width: 1080,
+                  height: 1920,
+                  videoCodec: 'hevc',
+                  fileSize: 200,
+                  url: 'https://v23-3.kwaicdn.com/hevc-1080.mp4'
+                },
+                {
+                  width: 1080,
+                  height: 1920,
+                  videoCodec: 'avc',
+                  fileSize: 100,
+                  url: 'https://v23-3.kwaicdn.com/avc-1080.mp4'
+                }
+              ]
+            }
+          ]
+        }
+      }
+    })
+  )
+  assert.ok(photo)
+  assert.equal(pickVideo(photo)?.url, 'https://v23-3.kwaicdn.com/avc-1080.mp4')
+})
+
+test('分辨率优先于编码：低分辨率 AVC 不压过高分辨率 HEVC', () => {
+  const photo = readPhoto(
+    shareHtml({
+      photo: {
+        photoId: '3xcodec0000001',
+        photoType: 'VIDEO',
+        caption: '分辨率优先',
+        manifest: {
+          adaptationSet: [
+            {
+              representation: [
+                {
+                  width: 1920,
+                  height: 1080,
+                  videoCodec: 'hevc',
+                  url: 'https://v23-3.kwaicdn.com/hevc-1080.mp4'
+                },
+                {
+                  width: 1280,
+                  height: 720,
+                  videoCodec: 'avc',
+                  url: 'https://v23-3.kwaicdn.com/avc-720.mp4'
+                }
+              ]
+            }
+          ]
+        }
+      }
+    })
+  )
+  assert.ok(photo)
+  assert.equal(pickVideo(photo)?.url, 'https://v23-3.kwaicdn.com/hevc-1080.mp4')
+})

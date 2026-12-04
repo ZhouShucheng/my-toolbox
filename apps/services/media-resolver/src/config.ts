@@ -4,6 +4,11 @@ import { join, resolve } from 'node:path'
 
 const appDir = resolve(import.meta.dirname, '..')
 
+function clamp(value: number, min: number, max: number) {
+  if (!Number.isFinite(value)) return min
+  return Math.min(max, Math.max(min, Math.trunc(value)))
+}
+
 export const config = {
   host: process.env.HOST ?? '127.0.0.1',
   port: Number(process.env.PORT ?? 8787),
@@ -11,6 +16,12 @@ export const config = {
   maxFileBytes: Number(process.env.MAX_FILE_MB ?? 512) * 1024 * 1024,
   jobTtlMs: Number(process.env.JOB_TTL_MINUTES ?? 60) * 60_000,
   maxQueue: Number(process.env.MAX_QUEUE ?? 20),
+  downloadConnections: clamp(Number(process.env.DOWNLOAD_CONNECTIONS ?? 4), 1, 8),
+  downloadChunkMinBytes:
+    clamp(Number(process.env.DOWNLOAD_CHUNK_MIN_MB ?? 4), 0, 1024) * 1024 * 1024,
+  downloadRetries: clamp(Number(process.env.DOWNLOAD_RETRIES ?? 2), 0, 5),
+  resolveCacheTtlMs: clamp(Number(process.env.RESOLVE_CACHE_TTL_SECONDS ?? 300), 0, 3600) * 1000,
+  resolveCacheMax: clamp(Number(process.env.RESOLVE_CACHE_MAX ?? 50), 0, 200),
   resolveTimeoutMs: Number(process.env.RESOLVE_TIMEOUT_MS ?? 25_000),
   downloadTimeoutMs: Number(process.env.DOWNLOAD_TIMEOUT_MS ?? 10 * 60_000),
   version: '0.1.0',
