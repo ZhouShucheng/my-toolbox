@@ -2213,7 +2213,8 @@ textarea.code-area {
 }
 
 .media-command code,
-.media-hint code {
+.media-hint code,
+.media-help-panel code {
   padding: 2px 6px;
   border-radius: 6px;
   background: var(--surface-2);
@@ -2309,6 +2310,118 @@ textarea.code-area {
   display: flex;
   gap: 8px;
   padding: 0 14px 14px;
+}
+
+/* ---------- 视频解析设置弹窗 ---------- */
+
+.media-dialog {
+  width: min(100%, 520px);
+  max-height: min(85vh, 720px);
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.3);
+}
+
+.media-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.media-dialog:modal {
+  overscroll-behavior: contain;
+}
+
+.media-dialog::backdrop {
+  background: rgba(15, 23, 42, 0.45);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+.media-dialog-form {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.media-dialog .dialog-head,
+.media-dialog .dialog-foot {
+  flex: none;
+}
+
+.media-dialog .dialog-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.media-dialog .media-form {
+  padding: 14px 14px 4px;
+}
+
+.media-dialog .media-form-actions {
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.media-subsettings {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  padding: 0 14px 12px;
+}
+
+.media-subsettings-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.media-help-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--surface-2);
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.media-help-btn:hover,
+.media-help-btn[aria-expanded='true'] {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.media-help-panel {
+  margin: 0 14px 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.media-help-panel p {
+  margin: 0 0 6px;
+}
+
+.media-help-panel p:last-child {
+  margin-bottom: 0;
 }
 
 .media-input {

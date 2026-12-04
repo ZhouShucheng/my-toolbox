@@ -18,8 +18,15 @@
 
    启动时会打印 Token，并写入 `apps/services/data/token.txt`。
 
-2. 打开「视频解析」，点状态条右侧的「设置」，填服务地址和 Token，保存。
+2. 打开「视频解析」，点状态条右侧的「设置」按钮，在弹窗里填服务地址和 Token，保存。
 3. 状态条显示「解析服务已连接」即就绪。服务没启动时页面会给出上面的启动命令。
+
+设置弹窗里还有两个子窗口：
+
+- 「Cookie 配置」：抖音 / 快手 / B 站 Cookie 和清除凭据。
+- 「第三方 API」：第三方兜底地址、密钥、启用开关和隐私确认。
+
+每个按钮右侧的「?」展开对应说明；Cookie 的「?」包含平台凭据用途和获取 Cookie 的步骤。子窗口里改完点「完成」回到设置弹窗，再点「保存设置」生效。
 
 Token 只保存在本机浏览器 localStorage（键 `toolbox:resolver`），不会上传。
 
@@ -42,7 +49,7 @@ Token 只保存在本机浏览器 localStorage（键 `toolbox:resolver`），不
 ## 实况动图与凭据
 
 - 抖音 / 快手的「实况 / live 动图」作品，匿名只能拿到静态原图；真实动轨只有官方详情接口提供，且需要你自己的平台 Cookie。
-- 在「设置」里可选填抖音 / 快手 / B 站 Cookie，保存到本机 `media-resolver` 服务（`data/state/credentials.json`，权限 600），不会回传页面，也不会写服务日志。
+- 在「设置 → Cookie 配置」里可选填抖音 / 快手 / B 站 Cookie，保存到本机 `media-resolver` 服务（`data/state/credentials.json`，权限 600），不会回传页面，也不会写服务日志。
 - B 站视频匿名最高 720p（单文件带音轨）；保存含 `SESSDATA` 的 B 站 Cookie 后，服务会取 1080p DASH 并用 `ffmpeg -c copy` 无损合流。B 站图文动态不需要 Cookie。
 - 拿到动轨时结果 `kind` 为 `live`，同时有静态图缩略图和「实况动图」视频下载行。
 - 拿不到时结果仍是 `images`，静态图照常保留，并显示原因：`NO_CREDENTIAL` / `CREDENTIAL_INVALID` / `CAPTCHA_REQUIRED` / `MOTION_NOT_FOUND`。快手若提示需验证，请先在浏览器打开该作品完成验证，再更新 Cookie。
@@ -72,7 +79,7 @@ Firefox 步骤类似：F12 → 网络 → 主文档请求 → 标头 → 复制 
 ## 第三方 API 兜底（可选）
 
 - 默认关闭。开启后只在本机 Cookie 也拿不到动轨时才调用，并且会把**原始分享链接**发送给你填写的第三方服务。
-- 设置里需要同时勾选「启用第三方兜底」和「我已知晓链接会发送给我配置的第三方服务」。
+- 在「设置 → 第三方 API」里填写地址和密钥，并同时勾选「启用第三方兜底」和「我已知晓链接会发送给我配置的第三方服务」。
 - 请求格式：`POST <API 地址>`，`Authorization: Bearer <API 密钥>`，body `{ "url": 原分享链接, "platform": "douyin" | "kuaishou" }`。
 - 响应里常见的 `video` / `video_url` / `url` / `download_url` / `media[].url` 会被递归扫描，只取视频地址；返回的媒体域名仍要做白名单校验。
 - 第三方失败不会让任务失败，会保留静态图并显示原来的降级原因。
@@ -134,5 +141,5 @@ Firefox 步骤类似：F12 → 网络 → 主文档请求 → 标头 → 复制 
 ## 测试
 
 - `node scripts/test-media.mjs`：URL 归一化、字节 / 时长格式化、错误码文案、任务状态判断。
-- `pnpm smoke` 里用本地 mock 服务覆盖：设置保存、健康检查、解析进度、标题 / 作者、下载链接、清空调用 DELETE、图文缩略图、错误映射、服务离线提示。smoke 不访问真实平台。
+- `pnpm smoke` 里用本地 mock 服务覆盖：设置弹窗、Cookie / 第三方子窗口、两个「?」说明、设置保存、健康检查、解析进度、标题 / 作者、下载链接、清空调用 DELETE、图文缩略图、错误映射、服务离线提示。smoke 不访问真实平台。
 - 真实链接验证手动做，不作为常规测试。

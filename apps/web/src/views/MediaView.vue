@@ -6,9 +6,12 @@ import {
   ArrowLeft,
   Clapperboard,
   Download,
+  KeyRound,
   Link2,
   Loader2,
   Music2,
+  Plug,
+  RefreshCw,
   Settings2,
   Sparkles,
   Trash2,
@@ -39,7 +42,10 @@ const job = ref<ResolveJob | null>(null)
 const error = ref('')
 const health = ref<'unknown' | 'checking' | 'online' | 'offline'>('unknown')
 const healthVersion = ref('')
-const showSettings = ref(!resolver.configured)
+const settingsDialog = ref<HTMLDialogElement | null>(null)
+const cookieDialog = ref<HTMLDialogElement | null>(null)
+const thirdPartyDialog = ref<HTMLDialogElement | null>(null)
+const helpPanel = ref<'cookie' | 'third-party' | null>(null)
 const draftBaseUrl = ref(resolver.baseUrl)
 const draftToken = ref(resolver.token)
 const settingsError = ref('')
@@ -225,6 +231,26 @@ async function deleteThirdParty() {
   }
 }
 
+function showDialog(dialog: HTMLDialogElement | null) {
+  if (dialog && !dialog.open) dialog.showModal()
+}
+
+function closeSettings() {
+  settingsDialog.value?.close()
+}
+
+function closeCookieDialog() {
+  cookieDialog.value?.close()
+}
+
+function closeThirdPartyDialog() {
+  thirdPartyDialog.value?.close()
+}
+
+function toggleHelp(panel: 'cookie' | 'third-party') {
+  helpPanel.value = helpPanel.value === panel ? null : panel
+}
+
 function openSettings() {
   draftBaseUrl.value = resolver.baseUrl
   draftToken.value = resolver.token
@@ -237,9 +263,12 @@ function openSettings() {
   draftThirdPartyAck.value = thirdPartyInfo.value?.ack ?? false
   settingsError.value = ''
   credentialStatus.value = ''
-  showSettings.value = true
-  void loadCredentials()
-  void loadThirdParty()
+  helpPanel.value = null
+  showDialog(settingsDialog.value)
+  if (resolver.configured) {
+    void loadCredentials()
+    void loadThirdParty()
+  }
 }
 
 async function saveSettings() {
@@ -296,7 +325,7 @@ async function saveSettings() {
   draftBilibiliCookie.value = ''
   draftThirdPartyUrl.value = ''
   draftThirdPartyKey.value = ''
-  showSettings.value = false
+  closeSettings()
   void loadCredentials()
   void loadThirdParty()
   void checkHealth()
@@ -407,10 +436,8 @@ function coverSource(url: string | undefined) {
 onMounted(() => {
   if (resolver.configured) {
     void checkHealth()
-    if (showSettings.value) {
-      void loadCredentials()
-      void loadThirdParty()
-    }
+  } else {
+    openSettings()
   }
 })
 
@@ -447,11 +474,14 @@ onBeforeUnmount(() => {
       <span v-else-if="health === 'offline'">解析服务未启动</span>
       <span v-else>解析服务状态未知</span>
       <div class="media-service-actions">
-        <button class="btn btn-ghost btn-sm" type="button" @click="openSettings">
-          <Settings2 :size="15" />
+        <button class="btn btn-sm" type="button" @click="openSettings">
+          <Settings2 :size="15" aria-hidden="true" />
           设置
         </button>
-        <button class="btn btn-ghost btn-sm" type="button" @click="checkHealth">检查</button>
+        <button class="btn btn-sm" type="button" @click="checkHealth">
+          <RefreshCw :size="15" aria-hidden="true" :class="{ spin: health === 'checking' }" />
+          检查
+        </button>
       </div>
     </div>
 
@@ -459,222 +489,305 @@ onBeforeUnmount(() => {
       在终端运行：<code>{{ START_COMMAND }}</code>
     </p>
 
-    <form
-      v-if="showSettings"
-      class="panel media-settings"
+    <dialog
+      ref="settingsDialog"
+      class="media-dialog"
       aria-labelledby="resolver-form-title"
-      @submit.prevent="saveSettings"
+      @close="helpPanel = null"
     >
-      <div class="panel-head">
-        <span id="resolver-form-title" class="panel-title">
-          <Settings2 :size="16" />
-          解析服务
-        </span>
-      </div>
+      <form class="media-dialog-form" @submit.prevent="saveSettings">
+        <div class="dialog-head">
+          <h2 id="resolver-form-title">
+            <Settings2 :size="16" aria-hidden="true" />
+            解析服务
+          </h2>
+          <button class="dialog-close" type="button" aria-label="关闭设置" @click="closeSettings">
+            <X :size="18" aria-hidden="true" />
+          </button>
+        </div>
 
-      <div class="media-form">
-        <label class="media-field" for="resolver-base">
-          <span>服务地址</span>
-          <input
-            id="resolver-base"
-            v-model="draftBaseUrl"
-            name="baseUrl"
-            type="text"
-            inputmode="url"
-            autocomplete="off"
-            autocapitalize="off"
-            spellcheck="false"
-            required
-            :aria-invalid="Boolean(settingsError)"
-            :aria-describedby="settingsDescribedBy"
-            :placeholder="DEFAULT_BASE_URL"
-          />
-        </label>
-        <label class="media-field" for="resolver-token">
-          <span>访问 Token</span>
-          <input
-            id="resolver-token"
-            v-model="draftToken"
-            name="token"
-            type="text"
-            autocomplete="off"
-            autocapitalize="off"
-            spellcheck="false"
-            required
-            :aria-invalid="Boolean(settingsError)"
-            :aria-describedby="settingsDescribedBy"
-            placeholder="apps/services/data/token.txt 里的内容"
-          />
-        </label>
-      </div>
+        <div class="dialog-body">
+          <div class="media-form">
+            <label class="media-field" for="resolver-base">
+              <span>服务地址</span>
+              <input
+                id="resolver-base"
+                v-model="draftBaseUrl"
+                name="baseUrl"
+                type="text"
+                inputmode="url"
+                autocomplete="off"
+                autocapitalize="off"
+                spellcheck="false"
+                required
+                :aria-invalid="Boolean(settingsError)"
+                :aria-describedby="settingsDescribedBy"
+                :placeholder="DEFAULT_BASE_URL"
+              />
+            </label>
+            <label class="media-field" for="resolver-token">
+              <span>访问 Token</span>
+              <input
+                id="resolver-token"
+                v-model="draftToken"
+                name="token"
+                type="text"
+                autocomplete="off"
+                autocapitalize="off"
+                spellcheck="false"
+                required
+                :aria-invalid="Boolean(settingsError)"
+                :aria-describedby="settingsDescribedBy"
+                placeholder="apps/services/data/token.txt 里的内容"
+              />
+            </label>
+          </div>
 
-      <p id="resolver-help" class="media-hint">
-        Token 在 <code>apps/services/data/token.txt</code>，只保存在本机浏览器，不会上传。
-      </p>
+          <p id="resolver-help" class="media-hint">
+            Token 在 <code>apps/services/data/token.txt</code>，只保存在本机浏览器，不会上传。
+          </p>
 
-      <p class="media-hint">
-        平台凭据（可选）：抖音 / 快手用于实况动图，B 站用于 1080p；只保存在本机服务，不会回传页面。
-      </p>
-      <div class="media-form">
-        <label class="media-field" for="douyin-cookie">
-          <span>抖音 Cookie <em v-if="isCredentialConfigured('douyin')">（已配置）</em></span>
-          <input
-            id="douyin-cookie"
-            v-model="draftDouyinCookie"
-            name="douyinCookie"
-            type="password"
-            autocomplete="off"
-            spellcheck="false"
-            aria-label="抖音 Cookie"
-            placeholder="已配置则留空；粘贴浏览器里的完整 Cookie"
-          />
-        </label>
-        <label class="media-field" for="kuaishou-cookie">
-          <span>快手 Cookie <em v-if="isCredentialConfigured('kuaishou')">（已配置）</em></span>
-          <input
-            id="kuaishou-cookie"
-            v-model="draftKuaishouCookie"
-            name="kuaishouCookie"
-            type="password"
-            autocomplete="off"
-            spellcheck="false"
-            aria-label="快手 Cookie"
-            placeholder="已配置则留空；粘贴浏览器里的完整 Cookie"
-          />
-        </label>
-        <label class="media-field" for="bilibili-cookie">
-          <span>B 站 Cookie <em v-if="isCredentialConfigured('bilibili')">（已配置）</em></span>
-          <input
-            id="bilibili-cookie"
-            v-model="draftBilibiliCookie"
-            name="bilibiliCookie"
-            type="password"
-            autocomplete="off"
-            spellcheck="false"
-            aria-label="B 站 Cookie"
-            placeholder="可选；配置后可用 1080p，需包含 SESSDATA"
-          />
-        </label>
-      </div>
-      <p v-if="credentialStatus" class="media-hint" role="status">{{ credentialStatus }}</p>
-      <div class="media-form-actions">
+          <div class="media-subsettings">
+            <div class="media-subsettings-group">
+              <button class="btn btn-sm" type="button" @click="showDialog(cookieDialog)">
+                <KeyRound :size="15" aria-hidden="true" />
+                Cookie 配置
+              </button>
+              <button
+                class="media-help-btn"
+                type="button"
+                aria-controls="cookie-help"
+                :aria-expanded="helpPanel === 'cookie'"
+                @click="toggleHelp('cookie')"
+              >
+                <span aria-hidden="true">?</span>
+                <span class="visually-hidden">Cookie 配置说明</span>
+              </button>
+            </div>
+            <div class="media-subsettings-group">
+              <button class="btn btn-sm" type="button" @click="showDialog(thirdPartyDialog)">
+                <Plug :size="15" aria-hidden="true" />
+                第三方 API
+              </button>
+              <button
+                class="media-help-btn"
+                type="button"
+                aria-controls="third-party-help"
+                :aria-expanded="helpPanel === 'third-party'"
+                @click="toggleHelp('third-party')"
+              >
+                <span aria-hidden="true">?</span>
+                <span class="visually-hidden">第三方 API 说明</span>
+              </button>
+            </div>
+          </div>
+
+          <div v-if="helpPanel === 'cookie'" id="cookie-help" class="media-help-panel" role="note">
+            <p>
+              平台凭据（可选）：抖音 / 快手用于实况动图，B 站用于
+              1080p；只保存在本机服务，不会回传页面。
+            </p>
+            <p>
+              电脑：登录抖音 / 快手网页 → 按 F12 → Network → 刷新后点第一个请求 → Headers 里复制
+              <code>Cookie</code> 请求头的值。
+            </p>
+            <p>
+              手机：用 Kiwi Browser 登录并装 Cookie-Editor 扩展，导出「Header
+              String」；快手需先在浏览器手动通过验证。 抖音 Cookie 必须包含 <code>UIFID</code>；B 站
+              Cookie 需包含 <code>SESSDATA</code>，没有也能解析，但视频最高 720p。Cookie
+              不要发给别人或第三方网站。
+            </p>
+          </div>
+
+          <div
+            v-if="helpPanel === 'third-party'"
+            id="third-party-help"
+            class="media-help-panel"
+            role="note"
+          >
+            <p>
+              第三方 API
+              兜底（可选，默认关闭）：仅本地拿不到动轨时使用，会把分享链接发给你填写的服务。
+            </p>
+          </div>
+
+          <p v-if="settingsError" id="resolver-error" class="media-form-error" role="alert">
+            {{ settingsError }}
+          </p>
+        </div>
+
+        <div class="dialog-foot">
+          <button class="btn btn-primary" type="submit">保存设置</button>
+          <button class="btn btn-ghost" type="button" @click="closeSettings">取消</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog ref="cookieDialog" class="media-dialog" aria-labelledby="cookie-dialog-title">
+      <div class="dialog-head">
+        <h2 id="cookie-dialog-title">Cookie 配置</h2>
         <button
-          v-if="isCredentialConfigured('douyin')"
-          class="btn btn-ghost btn-sm"
+          class="dialog-close"
           type="button"
-          @click="deleteCredential('douyin')"
+          aria-label="关闭 Cookie 配置"
+          @click="closeCookieDialog"
         >
-          清除抖音凭据
-        </button>
-        <button
-          v-if="isCredentialConfigured('kuaishou')"
-          class="btn btn-ghost btn-sm"
-          type="button"
-          @click="deleteCredential('kuaishou')"
-        >
-          清除快手凭据
-        </button>
-        <button
-          v-if="isCredentialConfigured('bilibili')"
-          class="btn btn-ghost btn-sm"
-          type="button"
-          @click="deleteCredential('bilibili')"
-        >
-          清除 B 站凭据
-        </button>
-      </div>
-
-      <details class="media-guide">
-        <summary>如何获取平台 Cookie</summary>
-        <p>
-          电脑：登录抖音 / 快手网页 → 按 F12 → Network → 刷新后点第一个请求 → Headers 里复制
-          <code>Cookie</code> 请求头的值。
-        </p>
-        <p>
-          手机：用 Kiwi Browser 登录并装 Cookie-Editor 扩展，导出「Header
-          String」；快手需先在浏览器手动通过验证。 抖音 Cookie 必须包含 <code>UIFID</code>；B 站
-          Cookie 需包含 <code>SESSDATA</code>，没有也能解析，但视频最高 720p。Cookie
-          不要发给别人或第三方网站。
-        </p>
-      </details>
-
-      <p class="media-hint">
-        第三方 API 兜底（可选，默认关闭）：仅本地拿不到动轨时使用，会把分享链接发给你填写的服务。
-      </p>
-      <div class="media-form">
-        <label class="media-field" for="third-party-url">
-          <span>API 地址 <em v-if="thirdPartyInfo?.configured">（已配置）</em></span>
-          <input
-            id="third-party-url"
-            v-model="draftThirdPartyUrl"
-            name="thirdPartyUrl"
-            type="text"
-            inputmode="url"
-            autocomplete="off"
-            spellcheck="false"
-            aria-label="第三方 API 地址"
-            placeholder="留空则保持当前地址，例如 https://api.example.com/parse"
-          />
-        </label>
-        <label class="media-field" for="third-party-key">
-          <span>API 密钥</span>
-          <input
-            id="third-party-key"
-            v-model="draftThirdPartyKey"
-            name="thirdPartyKey"
-            type="password"
-            autocomplete="off"
-            spellcheck="false"
-            aria-label="第三方 API 密钥"
-            placeholder="留空则保持当前密钥"
-          />
-        </label>
-      </div>
-      <div class="media-form-actions">
-        <label class="media-check" for="third-party-enabled">
-          <input
-            id="third-party-enabled"
-            v-model="draftThirdPartyEnabled"
-            type="checkbox"
-            aria-label="启用第三方兜底"
-          />
-          启用第三方兜底
-        </label>
-        <label class="media-check" for="third-party-ack">
-          <input
-            id="third-party-ack"
-            v-model="draftThirdPartyAck"
-            type="checkbox"
-            aria-label="已知晓隐私风险"
-          />
-          我已知晓链接会发送给我配置的第三方服务
-        </label>
-        <button
-          v-if="thirdPartyInfo?.configured"
-          class="btn btn-ghost btn-sm"
-          type="button"
-          @click="deleteThirdParty"
-        >
-          清除第三方配置
+          <X :size="18" aria-hidden="true" />
         </button>
       </div>
+      <div class="dialog-body">
+        <div class="media-form">
+          <label class="media-field" for="douyin-cookie">
+            <span>抖音 Cookie <em v-if="isCredentialConfigured('douyin')">（已配置）</em></span>
+            <input
+              id="douyin-cookie"
+              v-model="draftDouyinCookie"
+              name="douyinCookie"
+              type="password"
+              autocomplete="off"
+              spellcheck="false"
+              aria-label="抖音 Cookie"
+              placeholder="已配置则留空；粘贴浏览器里的完整 Cookie"
+            />
+          </label>
+          <label class="media-field" for="kuaishou-cookie">
+            <span>快手 Cookie <em v-if="isCredentialConfigured('kuaishou')">（已配置）</em></span>
+            <input
+              id="kuaishou-cookie"
+              v-model="draftKuaishouCookie"
+              name="kuaishouCookie"
+              type="password"
+              autocomplete="off"
+              spellcheck="false"
+              aria-label="快手 Cookie"
+              placeholder="已配置则留空；粘贴浏览器里的完整 Cookie"
+            />
+          </label>
+          <label class="media-field" for="bilibili-cookie">
+            <span>B 站 Cookie <em v-if="isCredentialConfigured('bilibili')">（已配置）</em></span>
+            <input
+              id="bilibili-cookie"
+              v-model="draftBilibiliCookie"
+              name="bilibiliCookie"
+              type="password"
+              autocomplete="off"
+              spellcheck="false"
+              aria-label="B 站 Cookie"
+              placeholder="可选；配置后可用 1080p，需包含 SESSDATA"
+            />
+          </label>
+        </div>
+        <p v-if="credentialStatus" class="media-hint" role="status">{{ credentialStatus }}</p>
+        <div class="media-form-actions">
+          <button
+            v-if="isCredentialConfigured('douyin')"
+            class="btn btn-ghost btn-sm"
+            type="button"
+            @click="deleteCredential('douyin')"
+          >
+            清除抖音凭据
+          </button>
+          <button
+            v-if="isCredentialConfigured('kuaishou')"
+            class="btn btn-ghost btn-sm"
+            type="button"
+            @click="deleteCredential('kuaishou')"
+          >
+            清除快手凭据
+          </button>
+          <button
+            v-if="isCredentialConfigured('bilibili')"
+            class="btn btn-ghost btn-sm"
+            type="button"
+            @click="deleteCredential('bilibili')"
+          >
+            清除 B 站凭据
+          </button>
+        </div>
+        <p class="media-hint">修改后回到上一层点「保存设置」生效。</p>
+      </div>
+      <div class="dialog-foot">
+        <button class="btn btn-primary" type="button" @click="closeCookieDialog">完成</button>
+      </div>
+    </dialog>
 
-      <p v-if="settingsError" id="resolver-error" class="media-form-error" role="alert">
-        {{ settingsError }}
-      </p>
-
-      <div class="media-form-actions">
-        <button class="btn btn-primary" type="submit">保存设置</button>
+    <dialog ref="thirdPartyDialog" class="media-dialog" aria-labelledby="third-party-dialog-title">
+      <div class="dialog-head">
+        <h2 id="third-party-dialog-title">第三方 API</h2>
         <button
-          v-if="resolver.configured"
-          class="btn btn-ghost"
+          class="dialog-close"
           type="button"
-          @click="showSettings = false"
+          aria-label="关闭第三方 API 配置"
+          @click="closeThirdPartyDialog"
         >
-          取消
+          <X :size="18" aria-hidden="true" />
         </button>
       </div>
-    </form>
+      <div class="dialog-body">
+        <div class="media-form">
+          <label class="media-field" for="third-party-url">
+            <span>API 地址 <em v-if="thirdPartyInfo?.configured">（已配置）</em></span>
+            <input
+              id="third-party-url"
+              v-model="draftThirdPartyUrl"
+              name="thirdPartyUrl"
+              type="text"
+              inputmode="url"
+              autocomplete="off"
+              spellcheck="false"
+              aria-label="第三方 API 地址"
+              placeholder="留空则保持当前地址，例如 https://api.example.com/parse"
+            />
+          </label>
+          <label class="media-field" for="third-party-key">
+            <span>API 密钥</span>
+            <input
+              id="third-party-key"
+              v-model="draftThirdPartyKey"
+              name="thirdPartyKey"
+              type="password"
+              autocomplete="off"
+              spellcheck="false"
+              aria-label="第三方 API 密钥"
+              placeholder="留空则保持当前密钥"
+            />
+          </label>
+        </div>
+        <div class="media-form-actions">
+          <label class="media-check" for="third-party-enabled">
+            <input
+              id="third-party-enabled"
+              v-model="draftThirdPartyEnabled"
+              type="checkbox"
+              aria-label="启用第三方兜底"
+            />
+            启用第三方兜底
+          </label>
+          <label class="media-check" for="third-party-ack">
+            <input
+              id="third-party-ack"
+              v-model="draftThirdPartyAck"
+              type="checkbox"
+              aria-label="已知晓隐私风险"
+            />
+            我已知晓链接会发送给我配置的第三方服务
+          </label>
+          <button
+            v-if="thirdPartyInfo?.configured"
+            class="btn btn-ghost btn-sm"
+            type="button"
+            @click="deleteThirdParty"
+          >
+            清除第三方配置
+          </button>
+        </div>
+        <p v-if="credentialStatus" class="media-hint" role="status">{{ credentialStatus }}</p>
+        <p class="media-hint">修改后回到上一层点「保存设置」生效。</p>
+      </div>
+      <div class="dialog-foot">
+        <button class="btn btn-primary" type="button" @click="closeThirdPartyDialog">完成</button>
+      </div>
+    </dialog>
 
     <form class="media-parse" aria-labelledby="media-parse-title" @submit.prevent="resolve">
       <div class="panel">

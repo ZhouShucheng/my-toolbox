@@ -2314,15 +2314,45 @@ try {
   console.log('✓ 视频解析：设置服务地址与 Token 后连接成功')
 
   await page.getByRole('button', { name: '设置', exact: true }).click()
-  await page.getByLabel('抖音 Cookie').fill('ttwid=smoke; UIFID=smoke-uifid')
-  await page.getByLabel('B 站 Cookie').fill('SESSDATA=smoke; bili_jct=smoke')
-  await page.getByRole('button', { name: '保存设置' }).click()
-  await page.getByRole('button', { name: '保存设置' }).waitFor({ state: 'detached' })
+  const settingsDialog = page.getByRole('dialog', { name: '解析服务' })
+  await settingsDialog.waitFor()
+
+  // 两个「?」按钮分别展开 Cookie / 第三方说明
+  await settingsDialog.getByRole('button', { name: 'Cookie 配置说明' }).click()
+  await settingsDialog.getByText('平台凭据（可选）').waitFor()
+  await settingsDialog.getByRole('button', { name: 'Cookie 配置说明' }).click()
+  await settingsDialog.getByRole('button', { name: '第三方 API 说明' }).click()
+  await settingsDialog.getByText('第三方 API 兜底（可选，默认关闭）').waitFor()
+  await settingsDialog.getByRole('button', { name: '第三方 API 说明' }).click()
+
+  await settingsDialog.getByRole('button', { name: 'Cookie 配置', exact: true }).click()
+  const cookieDialog = page.getByRole('dialog', { name: 'Cookie 配置' })
+  await cookieDialog.waitFor()
+  await cookieDialog.getByLabel('抖音 Cookie').fill('ttwid=smoke; UIFID=smoke-uifid')
+  await cookieDialog.getByLabel('B 站 Cookie').fill('SESSDATA=smoke; bili_jct=smoke')
+  await cookieDialog.getByRole('button', { name: '完成' }).click()
+
+  await settingsDialog.getByRole('button', { name: '第三方 API', exact: true }).click()
+  const thirdPartyDialog = page.getByRole('dialog', { name: '第三方 API' })
+  await thirdPartyDialog.waitFor()
+  await thirdPartyDialog.getByRole('button', { name: '完成' }).click()
+
+  await settingsDialog.getByRole('button', { name: '保存设置' }).click()
+  await settingsDialog.waitFor({ state: 'hidden' })
   await page.getByRole('button', { name: '设置', exact: true }).click()
-  await page.getByText('（已配置）').first().waitFor()
-  await page.locator('label[for="bilibili-cookie"]').getByText('（已配置）').waitFor()
-  await page.getByRole('button', { name: '取消' }).click()
-  console.log('✓ 视频解析：保存平台 Cookie 成功并显示已配置')
+  await page
+    .getByRole('dialog', { name: '解析服务' })
+    .getByRole('button', { name: 'Cookie 配置', exact: true })
+    .click()
+  const reopenedCookieDialog = page.getByRole('dialog', { name: 'Cookie 配置' })
+  await reopenedCookieDialog.getByText('（已配置）').first().waitFor()
+  await reopenedCookieDialog
+    .locator('label[for="bilibili-cookie"]')
+    .getByText('（已配置）')
+    .waitFor()
+  await reopenedCookieDialog.getByRole('button', { name: '完成' }).click()
+  await page.getByRole('dialog', { name: '解析服务' }).getByRole('button', { name: '取消' }).click()
+  console.log('✓ 视频解析：弹窗、子窗口、帮助说明与 Cookie 保存')
 
   const shareInput = page.getByRole('textbox', { name: '分享文案' })
   await shareInput.fill('3.14 复制打开抖音，看看【冒烟】 https://v.douyin.com/mock/ 复制此链接')
