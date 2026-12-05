@@ -29,6 +29,8 @@ public class NodeService extends Service {
     public static final int PORT = 18787;
 
     private static final String TAG = "MyToolboxNode";
+    private static final String PREFS = "toolbox";
+    private static final String KEY_ERROR = "lastError";
     private static final String SERVER_ASSET = "server/server.mjs";
     private static final String WEB_ASSET = "web";
 
@@ -119,10 +121,29 @@ public class NodeService extends Service {
             String[] args = {"node", serverFile.getAbsolutePath()};
             int exitCode = NodeRunner.startNodeWithArguments(args, appDir.getAbsolutePath(), true);
             Log.i(TAG, "Node exited with " + exitCode);
+            if (exitCode != 0) recordError("Node exited with " + exitCode);
         } catch (Throwable error) {
             Log.e(TAG, "failed to start Node", error);
+            recordError(error);
             stopSelf();
         }
+    }
+
+    private void recordError(Throwable error) {
+        recordError(Log.getStackTraceString(error));
+    }
+
+    private void recordError(String message) {
+        getSharedPreferences(PREFS, MODE_PRIVATE)
+                .edit()
+                .putString(KEY_ERROR, message)
+                .apply();
+    }
+
+    public static String readLastError(android.content.Context context) {
+        String message = context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
+                .getString(KEY_ERROR, "");
+        return message == null ? "" : message;
     }
 
     private String ensureToken() {

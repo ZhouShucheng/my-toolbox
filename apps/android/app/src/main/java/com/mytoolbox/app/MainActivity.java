@@ -200,7 +200,12 @@ public class MainActivity extends android.app.Activity {
     }
 
     private void showStartupError() {
-        loading.setText("解析服务启动失败\n请退出后重新打开 App");
+        String detail = NodeService.readLastError(this);
+        if (detail.length() > 900) detail = detail.substring(0, 900);
+        loading.setText(
+                "解析服务启动失败\n" +
+                        (detail.isEmpty() ? "请退出后重新打开 App" : detail)
+        );
         loading.setVisibility(View.VISIBLE);
     }
 
