@@ -41,6 +41,8 @@ test/                单元测试（固定样本，不访问真实平台）
 
 `src/resolve-cache.ts` 提供内存短时缓存（默认 5 分钟、最多 50 条），键包含平台、规范化链接、`maxHeight`、平台凭据版本和第三方配置版本。命中返回深拷贝；下载失败（`DOWNLOAD_FAILED` / `URL_EXPIRED` / `RATE_LIMITED` / `FFMPEG_FAILED`）时主动删除对应缓存。缓存不落盘，不记录完整链接。
 
+`src/static.ts` 在 App 内置模式下托管 PWA 静态文件与 `/bootstrap` 启动页；App 通过 `APP_MODE=1`、`WEB_DIR` 和内置 Node 服务运行。
+
 任务事件：`GET /api/jobs/:id/events` 返回 NDJSON，连接后立即推当前 `job`，进度变化时继续推，终态推最后一条并关闭；每 15 秒心跳。`GET /api/jobs/:id` 保留，作为前端事件流断开后的低频轮询兜底。
 
 错误统一带 `action` / `retryable` / `hint`（`src/errors.ts`）；前端据此显示「去设置 / 配置 Cookie / 改画质 / 改文件名模板 / 重新解析」等按钮。新增细分错误码：`URL_EXPIRED`、`RATE_LIMITED`、`FFMPEG_FAILED`、`DISK_FULL`。

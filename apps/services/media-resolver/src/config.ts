@@ -27,6 +27,11 @@ export const config = {
   directProbeOrigin: process.env.DIRECT_PROBE_ORIGIN ?? 'http://127.0.0.1:5173',
   allowServerDownload:
     process.env.ALLOW_SERVER_DOWNLOAD !== '0' && process.env.ALLOW_SERVER_DOWNLOAD !== 'false',
+  appMode: process.env.APP_MODE === '1' || process.env.APP_MODE === 'true',
+  appDownloadUrl: process.env.APP_DOWNLOAD_URL ?? '',
+  webDir: process.env.WEB_DIR ?? '',
+  ffmpegPath: process.env.FFMPEG_PATH ?? 'ffmpeg',
+  ffprobePath: process.env.FFPROBE_PATH ?? 'ffprobe',
   downloadTimeoutMs: Number(process.env.DOWNLOAD_TIMEOUT_MS ?? 10 * 60_000),
   version: '0.1.0',
   userAgent:

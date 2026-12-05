@@ -137,7 +137,7 @@ async function muxDash(
 ) {
   try {
     await execFileAsync(
-      'ffmpeg',
+      config.ffmpegPath,
       ['-y', '-i', videoName, '-i', audioName, '-c', 'copy', '-movflags', '+faststart', outputName],
       { cwd: dir, timeout: config.downloadTimeoutMs, signal }
     )
@@ -157,7 +157,7 @@ async function concatParts(
   await writeFile(join(dir, listName), `${partNames.map((name) => `file '${name}'`).join('\n')}\n`)
   try {
     await execFileAsync(
-      'ffmpeg',
+      config.ffmpegPath,
       ['-y', '-f', 'concat', '-safe', '0', '-i', listName, '-c', 'copy', outputName],
       { cwd: dir, timeout: config.downloadTimeoutMs, signal }
     )

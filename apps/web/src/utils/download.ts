@@ -59,3 +59,36 @@ export async function buildImagesZip(
 
   return new Blob([zipSync(entries, { level: 0 })], { type: 'application/zip' })
 }
+
+interface NativeBridge {
+  saveBase64?: (fileName: string, mimeType: string, data: string) => void
+}
+
+declare global {
+  interface Window {
+    ToolboxNative?: NativeBridge
+  }
+}
+
+/** App 的 WebView 不能用 DownloadManager 处理 blob:，这里交给原生保存。 */
+export function saveBlobNative(blob: Blob, fileName: string): Promise<boolean> {
+  const bridge = window.ToolboxNative
+  if (!bridge?.saveBase64) return Promise.resolve(false)
+  return new Promise((resolve) => {
+    const reader = new FileReader()
+    reader.onload = () => {
+      try {
+        bridge.saveBase64!(
+          fileName,
+          blob.type || 'application/octet-stream',
+          String(reader.result ?? '')
+        )
+        resolve(true)
+      } catch {
+        resolve(false)
+      }
+    }
+    reader.onerror = () => resolve(false)
+    reader.readAsDataURL(blob)
+  })
+}

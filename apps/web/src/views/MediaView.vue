@@ -29,7 +29,12 @@ import {
   X
 } from 'lucide-vue-next'
 import { useResolverStore } from '../stores/resolver'
-import { buildImagesZip, pickDefaultDownloadItems, zipFileName } from '../utils/download'
+import {
+  buildImagesZip,
+  pickDefaultDownloadItems,
+  saveBlobNative,
+  zipFileName
+} from '../utils/download'
 import {
   DEFAULT_FILE_NAME_TEMPLATES,
   FILE_NAME_FIELD_OPTIONS,
@@ -80,6 +85,8 @@ const job = ref<ResolveJob | null>(null)
 const directResult = ref<DirectResult | null>(null)
 const directBusy = ref(false)
 const serverDownload = ref(true)
+const appMode = ref(false)
+const appDownloadUrl = ref('')
 const error = ref<ErrorNotice | null>(null)
 const health = ref<'unknown' | 'checking' | 'online' | 'offline'>('unknown')
 const healthVersion = ref('')
@@ -166,6 +173,7 @@ const TEMPLATE_LABELS = { video: '视频', images: '图片', live: '实况' } as
 
 const busy = computed(() => isBusy(job.value))
 const busyAny = computed(() => busy.value || directBusy.value)
+const webDirectOnly = computed(() => !appMode.value && !serverDownload.value)
 const result = computed(() => job.value?.result ?? null)
 const imageMedia = computed(() => result.value?.media.filter((item) => item.kind === 'image') ?? [])
 const liveNotice = computed(() => liveHint(result.value?.live))
@@ -320,7 +328,13 @@ async function checkHealth() {
       if (configResponse.ok) {
         const configData = (await configResponse.json()) as ServerConfig
         serverDownload.value = configData.serverDownload !== false
-        if (!serverDownload.value && resolver.mode === 'full') resolver.setMode('direct')
+        appMode.value = configData.appMode === true
+        appDownloadUrl.value = configData.appDownloadUrl ?? ''
+        if (configData.appMode) {
+          resolver.setMode('full')
+        } else if (!serverDownload.value && resolver.mode === 'full') {
+          resolver.setMode('direct')
+        }
       }
     } catch {
       /* 旧版服务没有 serverDownload 字段时按本机完整模式处理 */
@@ -877,18 +891,23 @@ async function handleDownload() {
     zipBusy.value = true
     try {
       const blob = await buildImagesZip(targets, (item) => downloadHref(item))
-      const href = URL.createObjectURL(blob)
-      const link = document.createElement('a')
-      link.href = href
-      link.download = zipFileName(
+      const fileName = zipFileName(
         result.value?.archiveBase || result.value?.title || '',
         selecting.value
       )
-      document.body.appendChild(link)
-      link.click()
-      link.remove()
-      window.setTimeout(() => URL.revokeObjectURL(href), 10_000)
-      showDownloadNotice(`已打包 ${targets.length} 张图片`)
+      if (await saveBlobNative(blob, fileName)) {
+        showDownloadNotice(`已保存 ${fileName}`)
+      } else {
+        const href = URL.createObjectURL(blob)
+        const link = document.createElement('a')
+        link.href = href
+        link.download = fileName
+        document.body.appendChild(link)
+        link.click()
+        link.remove()
+        window.setTimeout(() => URL.revokeObjectURL(href), 10_000)
+        showDownloadNotice(`已打包 ${targets.length} 张图片`)
+      }
     } catch {
       showDownloadNotice('图片打包失败，请重试')
     } finally {
@@ -1171,7 +1190,7 @@ onBeforeUnmount(() => {
         <div class="tool-heading">
           <h1>视频解析</h1>
           <div class="tool-heading-actions">
-            <button class="btn btn-sm" type="button" @click="openHistory">
+            <button v-if="!webDirectOnly" class="btn btn-sm" type="button" @click="openHistory">
               <HistoryIcon :size="14" aria-hidden="true" />
               历史
             </button>
@@ -1219,8 +1238,9 @@ onBeforeUnmount(() => {
       在终端运行：<code>{{ START_COMMAND }}</code>
     </p>
 
-    <div class="media-mode" role="group" aria-label="下载模式">
+    <div v-if="!webDirectOnly" class="media-mode" role="group" aria-label="下载模式">
       <button
+        v-if="!appMode"
         class="media-mode-btn"
         :class="{ 'is-active': resolver.mode === 'direct' }"
         type="button"
@@ -1243,13 +1263,23 @@ onBeforeUnmount(() => {
       </button>
     </div>
     <p class="media-mode-hint">
-      <template v-if="resolver.mode === 'direct'">
-        浏览器直接连接平台 CDN，解析服务只给地址，不代理文件。B 站最高 720P。
+      <template v-if="webDirectOnly">
+        当前为直链下载模式：浏览器直接连接平台 CDN，解析服务只给地址，不代理文件。
+      </template>
+      <template v-else-if="appMode">
+        完整功能：文件经本机服务下载，支持 1080P 合流、实况动图、抽音频和文件名模板。
       </template>
       <template v-else>
-        文件经本机服务下载，支持 1080P 合流、实况动图、抽音频和文件名模板。
+        可切换直链下载与完整下载；完整下载经本机服务，支持 1080P 合流、抽音频。
       </template>
     </p>
+    <div v-if="webDirectOnly" class="media-app-cta" role="status">
+      <span>需要 1080P 合流、实况动图或抽音频？</span>
+      <a v-if="appDownloadUrl" :href="appDownloadUrl" target="_blank" rel="noopener noreferrer">
+        下载安卓完整版
+      </a>
+      <span v-else>完整版 App 即将提供</span>
+    </div>
 
     <dialog ref="settingsDialog" class="media-dialog" aria-labelledby="resolver-form-title">
       <form class="media-dialog-form" @submit.prevent="saveSettings">
@@ -1311,7 +1341,7 @@ onBeforeUnmount(() => {
                 </option>
               </select>
             </label>
-            <label class="media-field" for="history-days">
+            <label v-if="!webDirectOnly" class="media-field" for="history-days">
               <span>下载历史保留</span>
               <select
                 id="history-days"
@@ -1336,7 +1366,7 @@ onBeforeUnmount(() => {
             档。
           </p>
 
-          <div class="media-subsettings">
+          <div v-if="!webDirectOnly" class="media-subsettings">
             <div class="media-subsettings-group">
               <button class="btn btn-sm" type="button" @click="showDialog(cookieDialog)">
                 <KeyRound :size="15" aria-hidden="true" />

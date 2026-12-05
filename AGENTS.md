@@ -6,6 +6,7 @@
 
 ```text
 apps/web/                        PWA 工具箱（Vue 3 + Vite，纯前端，端口 5173）
+apps/android/                   安卓 App 壳（WebView + 内置 Node 解析服务）
 apps/services/media-resolver/    抖音 / 快手 / B 站视频与图文解析、直链、下载服务（127.0.0.1:8787）
 apps/services/data/              Token、临时文件、会话状态、平台凭据（不进 git）
 apps/services/.tools/            yt-dlp 等二进制（不进 git）

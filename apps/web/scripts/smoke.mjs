@@ -2962,7 +2962,7 @@ try {
 
   // 直链模式：只调用 /api/direct，保存文件由浏览器完成
   await page.getByRole('button', { name: '直链下载', exact: true }).click()
-  await page.locator('.media-mode-hint').getByText('浏览器直接连接平台 CDN').waitFor()
+  await page.locator('.media-mode-hint').getByText('可切换直链下载与完整下载').waitFor()
   const beforeDirect = await (await page.request.get(`${MEDIA_MOCK_URL}/__state`)).json()
   await shareInput.fill('直链视频 https://v.douyin.com/mock-direct/')
   await page.getByRole('button', { name: '获取直链', exact: true }).click()
@@ -3007,7 +3007,7 @@ try {
   console.log('✓ 直链图文：逐张按钮与一键 ZIP 由浏览器完成')
 
   await page.getByRole('button', { name: '完整下载', exact: true }).click()
-  await page.locator('.media-mode-hint').getByText('文件经本机服务下载').waitFor()
+  await page.locator('.media-mode-hint').getByText('可切换直链下载与完整下载').waitFor()
 
   mediaMock.offline = true
   await page.getByRole('button', { name: '检查' }).click()

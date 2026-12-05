@@ -298,7 +298,7 @@ async function pump() {
 
 async function extractFrame(videoPath: string, outputPath: string, signal: AbortSignal) {
   await execFileAsync(
-    'ffmpeg',
+    config.ffmpegPath,
     ['-y', '-ss', '0.5', '-i', videoPath, '-frames:v', '1', '-q:v', '2', outputPath],
     { timeout: 30_000, signal }
   )
@@ -307,7 +307,7 @@ async function extractFrame(videoPath: string, outputPath: string, signal: Abort
 async function readMediaSize(filePath: string): Promise<{ width: number; height: number } | null> {
   try {
     const { stdout } = await execFileAsync(
-      'ffprobe',
+      config.ffprobePath,
       [
         '-v',
         'error',

@@ -1,0 +1,271 @@
+package com.mytoolbox.app;
+
+import android.Manifest;
+import android.app.DownloadManager;
+import android.content.ContentResolver;
+import android.content.ContentValues;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Environment;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.MediaStore;
+import android.util.Base64;
+import android.util.Log;
+import android.view.View;
+import android.view.ViewGroup;
+import android.webkit.DownloadListener;
+import android.webkit.JavascriptInterface;
+import android.webkit.URLUtil;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
+import android.widget.TextView;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+
+public class MainActivity extends android.app.Activity {
+    private static final String TAG = "MyToolboxApp";
+    private static final int NOTIFICATION_REQUEST = 1;
+    private static final String LOCAL_ORIGIN = "http://127.0.0.1:" + NodeService.PORT;
+
+    private WebView webView;
+    private TextView loading;
+    private volatile boolean pageLoaded = false;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+
+        FrameLayout root = new FrameLayout(this);
+        webView = new WebView(this);
+        loading = new TextView(this);
+        loading.setText("正在启动内置解析服务…");
+        loading.setTextSize(15);
+        loading.setGravity(android.view.Gravity.CENTER);
+        root.addView(webView, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+        ));
+        root.addView(loading, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+        ));
+        setContentView(root);
+
+        configureWebView();
+        requestNotificationPermission();
+
+        Intent service = new Intent(this, NodeService.class);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            startForegroundService(service);
+        } else {
+            startService(service);
+        }
+
+        waitForServer();
+    }
+
+    private void configureWebView() {
+        WebSettings settings = webView.getSettings();
+        settings.setJavaScriptEnabled(true);
+        settings.setDomStorageEnabled(true);
+        settings.setDatabaseEnabled(true);
+        settings.setAllowFileAccess(false);
+        settings.setAllowContentAccess(true);
+        settings.setMediaPlaybackRequiresUserGesture(false);
+        settings.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
+        settings.setCacheMode(WebSettings.LOAD_DEFAULT);
+        settings.setSupportZoom(false);
+        settings.setBuiltInZoomControls(false);
+        settings.setDisplayZoomControls(false);
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT) {
+            WebView.setWebContentsDebuggingEnabled(true);
+        }
+
+        webView.setWebChromeClient(new WebChromeClient());
+        webView.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                Uri uri = request.getUrl();
+                String host = uri.getHost();
+                if ("127.0.0.1".equals(host) || "localhost".equals(host)) return false;
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW, uri));
+                } catch (Exception error) {
+                    Log.w(TAG, "cannot open external url", error);
+                }
+                return true;
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                pageLoaded = true;
+                loading.setVisibility(View.GONE);
+            }
+        });
+
+        webView.setDownloadListener(new DownloadListener() {
+            @Override
+            public void onDownloadStart(String url, String userAgent, String contentDisposition,
+                                        String mimeType, long contentLength) {
+                enqueueDownload(url, userAgent, contentDisposition, mimeType);
+            }
+        });
+
+        webView.addJavascriptInterface(new NativeBridge(), "ToolboxNative");
+    }
+
+    private void enqueueDownload(String url, String userAgent, String contentDisposition, String mimeType) {
+        if (url == null || url.startsWith("blob:") || url.startsWith("data:")) {
+            Log.w(TAG, "unsupported download url: " + url);
+            return;
+        }
+        try {
+            String fileName = URLUtil.guessFileName(url, contentDisposition, mimeType);
+            DownloadManager.Request request = new DownloadManager.Request(Uri.parse(url));
+            request.setMimeType(mimeType);
+            request.setTitle(fileName);
+            request.setDescription("工具箱下载");
+            request.setNotificationVisibility(
+                    DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED
+            );
+            request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName);
+            request.setAllowedOverMetered(true);
+            request.setAllowedOverRoaming(true);
+            if (userAgent != null) request.addRequestHeader("User-Agent", userAgent);
+            DownloadManager manager = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
+            if (manager != null) manager.enqueue(request);
+        } catch (Exception error) {
+            Log.e(TAG, "download failed", error);
+        }
+    }
+
+    private void waitForServer() {
+        new Thread(() -> {
+            String token = "";
+            for (int attempt = 0; attempt < 90; attempt++) {
+                if (isHealthy()) {
+                    token = NodeService.readToken(this);
+                    if (!token.isEmpty()) break;
+                }
+                try {
+                    Thread.sleep(500);
+                } catch (InterruptedException error) {
+                    return;
+                }
+            }
+            final String finalToken = token;
+            new Handler(Looper.getMainLooper()).post(() -> {
+                if (finalToken.isEmpty()) {
+                    showStartupError();
+                    return;
+                }
+                try {
+                    String encoded = URLEncoder.encode(finalToken, StandardCharsets.UTF_8.name());
+                    webView.loadUrl(LOCAL_ORIGIN + "/bootstrap?token=" + encoded);
+                } catch (Exception error) {
+                    showStartupError();
+                }
+            });
+        }, "toolbox-health").start();
+    }
+
+    private boolean isHealthy() {
+        HttpURLConnection connection = null;
+        try {
+            connection = (HttpURLConnection) new URL(LOCAL_ORIGIN + "/health").openConnection();
+            connection.setConnectTimeout(1200);
+            connection.setReadTimeout(1200);
+            return connection.getResponseCode() == 200;
+        } catch (Exception error) {
+            return false;
+        } finally {
+            if (connection != null) connection.disconnect();
+        }
+    }
+
+    private void showStartupError() {
+        loading.setText("解析服务启动失败\n请退出后重新打开 App");
+        loading.setVisibility(View.VISIBLE);
+    }
+
+    private void requestNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= 33 &&
+                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, NOTIFICATION_REQUEST);
+        }
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (webView != null && webView.canGoBack()) {
+            webView.goBack();
+            return;
+        }
+        super.onBackPressed();
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (webView != null) {
+            webView.destroy();
+            webView = null;
+        }
+        super.onDestroy();
+    }
+
+    /** Blob downloads cannot go through DownloadManager; the ZIP path uses this. */
+    private final class NativeBridge {
+        @JavascriptInterface
+        public void saveBase64(String fileName, String mimeType, String data) {
+            try {
+                int comma = data.indexOf(',');
+                String payload = comma >= 0 ? data.substring(comma + 1) : data;
+                byte[] bytes = Base64.decode(payload, Base64.DEFAULT);
+                saveBytes(fileName, mimeType, bytes);
+            } catch (Exception error) {
+                Log.e(TAG, "saveBase64 failed", error);
+            }
+        }
+    }
+
+    private void saveBytes(String fileName, String mimeType, byte[] bytes) {
+        if (Build.VERSION.SDK_INT >= 29) {
+            ContentValues values = new ContentValues();
+            values.put(MediaStore.MediaColumns.DISPLAY_NAME, fileName);
+            values.put(MediaStore.MediaColumns.MIME_TYPE, mimeType);
+            values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+            ContentResolver resolver = getContentResolver();
+            Uri uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+            if (uri == null) return;
+            try (OutputStream out = resolver.openOutputStream(uri)) {
+                if (out != null) out.write(bytes);
+            } catch (Exception error) {
+                Log.e(TAG, "write media store failed", error);
+            }
+            return;
+        }
+        File dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+        if (!dir.isDirectory()) dir.mkdirs();
+        try (OutputStream out = new FileOutputStream(new File(dir, fileName))) {
+            out.write(bytes);
+        } catch (Exception error) {
+            Log.e(TAG, "write downloads failed", error);
+        }
+    }
+}

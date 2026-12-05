@@ -72,7 +72,7 @@ export async function extractAudioFromVideo(
 ): Promise<number> {
   try {
     const probe = await execFileAsync(
-      'ffprobe',
+      config.ffprobePath,
       [
         '-v',
         'error',
@@ -89,7 +89,7 @@ export async function extractAudioFromVideo(
     if (!probe.stdout.trim()) throw new AppError('NO_MEDIA', '视频没有音轨', 422)
 
     await execFileAsync(
-      'ffmpeg',
+      config.ffmpegPath,
       ['-y', '-i', videoPath, '-vn', '-c:a', 'copy', '-movflags', '+faststart', outputPath],
       { timeout: config.downloadTimeoutMs, signal }
     )

@@ -27,6 +27,7 @@ import {
   updateJobFileNameTemplate
 } from './jobs.ts'
 import { log } from './logger.ts'
+import { registerStatic } from './static.ts'
 import type { PlatformAdapter } from './platform.ts'
 
 interface ServerOptions {
@@ -122,6 +123,8 @@ export function buildServer(options: ServerOptions): FastifyInstance {
     maxFileMb: Math.round(config.maxFileBytes / 1024 / 1024),
     jobTtlMinutes: Math.round(config.jobTtlMs / 60_000),
     serverDownload: config.allowServerDownload,
+    appMode: config.appMode,
+    appDownloadUrl: config.appDownloadUrl,
     version: config.version
   }))
 
@@ -464,6 +467,8 @@ export function buildServer(options: ServerOptions): FastifyInstance {
       )
     }
   )
+
+  registerStatic(app)
 
   return app
 }

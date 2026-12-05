@@ -51,9 +51,9 @@ Token 只保存在本机浏览器 localStorage（键 `toolbox:resolver`），不
 ## 交互流程
 
 - 页面顶部有「直链下载 / 完整下载」切换：
-  - 直链模式：`POST /api/direct`，服务端只解析，不建任务、不写临时文件；结果面板展示浏览器可用的直链。
-  - 完整模式：`POST /api/resolve` 建任务，以下载、合流和抽音频为主。
-  - 服务端 `/api/config` 返回 `serverDownload: false` 时只显示直链模式，云上部署不会代理媒体文件。
+  - Web 部署：`/api/config` 返回 `appMode: false, serverDownload: false` 时，只显示直链下载，完整功能入口变成「下载安卓完整版 App」。
+  - 本地开发：`serverDownload: true, appMode: false` 时两种模式都显示。
+  - Android App：`appMode: true` 时只显示完整模式，直链切换隐藏。
 - 直链模式的结果：
   - 视频 / 音频行显示「保存文件」或「打开」。有 `fetchUrl` 且不超过 64 MB 时，浏览器用 `referrerPolicy: 'no-referrer'` 读取成 Blob 后保存；更大的文件改为新标签打开，由浏览器自己处理。
   - 抖音 CDN 拒绝任何 Referer，打开直链时也必须 `noreferrer`。

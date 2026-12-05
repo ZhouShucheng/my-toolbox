@@ -103,6 +103,8 @@ export interface ServerConfig {
   maxFileMb: number
   jobTtlMinutes: number
   serverDownload: boolean
+  appMode: boolean
+  appDownloadUrl: string
   version: string
 }
 

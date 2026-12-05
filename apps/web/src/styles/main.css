@@ -2302,6 +2302,26 @@ textarea.code-area {
   font-size: 12.5px;
 }
 
+.media-app-cta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.media-app-cta a {
+  color: var(--primary);
+  font-weight: 600;
+  text-decoration: none;
+}
+
 :root[data-theme='dark'] .media-dialog .dialog-foot .btn:not(.btn-primary) {
   border-color: color-mix(in srgb, var(--text) 26%, var(--border));
   background: var(--surface-2);
