@@ -1,0 +1,73 @@
+import { config } from '../src/config.ts'
+import { mapLimit, probeDirectUrl, type DirectProbe } from '../src/direct.ts'
+import type { MediaSource, ResolvedMedia } from '../src/platform.ts'
+import { isKuaishouMediaHost } from './url.ts'
+
+const CORS_IMAGE_HOSTS = ['p3.a.yximgs.com', 'p2.a.yximgs.com', 'p1.a.yximgs.com']
+
+function corsImageCandidates(source: string): string[] {
+  let url: URL
+  try {
+    url = new URL(source)
+  } catch {
+    return [source]
+  }
+  if (!/^p\d+\.a\.yximgs\.com$/i.test(url.hostname)) return [source]
+  return [
+    source,
+    ...CORS_IMAGE_HOSTS.map((host) => {
+      const next = new URL(url.toString())
+      next.hostname = host
+      return next.toString()
+    })
+  ]
+}
+
+async function probeImage(item: MediaSource, signal: AbortSignal): Promise<DirectProbe | null> {
+  for (const candidate of corsImageCandidates(item.source)) {
+    const probe = await probeDirectUrl(candidate, {
+      signal,
+      headers: { 'user-agent': config.userAgent },
+      allowHost: isKuaishouMediaHost
+    })
+    if (probe.ok && probe.fetchable) return { ...probe, finalUrl: candidate }
+  }
+  const fallback = await probeDirectUrl(item.source, {
+    signal,
+    headers: { 'user-agent': config.userAgent },
+    allowHost: isKuaishouMediaHost
+  })
+  return fallback.ok ? { ...fallback, finalUrl: item.source } : null
+}
+
+export async function enrichKuaishouDirect(
+  resolved: ResolvedMedia,
+  signal: AbortSignal
+): Promise<void> {
+  for (const item of resolved.items) {
+    if (item.kind !== 'video' && item.kind !== 'audio') continue
+    const probe = await probeDirectUrl(item.source, {
+      signal,
+      headers: { 'user-agent': config.userAgent },
+      allowHost: isKuaishouMediaHost
+    })
+    if (!probe.ok) continue
+    item.direct = {
+      openUrl: item.source,
+      ...(probe.fetchable ? { fetchUrl: probe.finalUrl } : {}),
+      ...(probe.size ? { size: probe.size } : {})
+    }
+  }
+
+  const images = resolved.items.filter((item) => item.kind === 'image')
+  const probes = await mapLimit(images, 3, (item) => probeImage(item, signal))
+  images.forEach((item, index) => {
+    const probe = probes[index]
+    if (!probe) return
+    item.direct = {
+      openUrl: item.source,
+      ...(probe.fetchable ? { fetchUrl: probe.finalUrl } : {}),
+      ...(probe.size ? { size: probe.size } : {})
+    }
+  })
+}

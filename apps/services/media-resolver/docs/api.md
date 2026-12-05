@@ -30,9 +30,12 @@ Token 首次启动生成到 `apps/services/data/token.txt`，权限 `600`。
   "platforms": ["douyin", "kuaishou", "bilibili"],
   "maxFileMb": 512,
   "jobTtlMinutes": 60,
+  "serverDownload": true,
   "version": "0.1.0"
 }
 ```
+
+`serverDownload` 为 `false` 时，`/api/resolve` 和 `/api/jobs/*` 全部返回 `403 SERVER_DOWNLOAD_DISABLED`，部署只提供直链解析；由 `ALLOW_SERVER_DOWNLOAD=0` 控制。
 
 ## GET /api/credentials
 
@@ -94,6 +97,75 @@ Cookie 写入 `data/state/credentials.json`（权限 600），也可用 `DOUYIN_
 ## DELETE /api/third-party
 
 删除第三方兜底配置，成功返回 `204`。
+
+## POST /api/direct
+
+只解析、不建任务、不落盘，用于「浏览器直连平台 CDN」的 Web 模式。请求体与 `/api/resolve` 相同：`text` 必填，可选 `maxHeight` 和 `fileNameTemplate`。
+
+直链模式强制匿名：忽略服务端 Cookie、第三方兜底和实况动图探测，不写临时文件，也不进入队列。
+
+响应 `200`：
+
+```json
+{
+  "result": {
+    "platform": "douyin",
+    "kind": "video",
+    "title": "示例视频",
+    "author": "示例作者",
+    "cover": "https://...",
+    "durationMs": 12000,
+    "publishedAt": 1796242781624,
+    "qualityFallback": false,
+    "archiveBase": null,
+    "notices": [],
+    "items": [
+      {
+        "index": 0,
+        "kind": "video",
+        "label": "1080p",
+        "fileName": "抖音_示例作者_示例视频_20261204.mp4",
+        "size": 3518401,
+        "url": "https://aweme.snssdk.com/aweme/v1/play/?...",
+        "fetchUrl": "https://v9-cold1.douyinvod.com/...mp4"
+      },
+      {
+        "index": 1,
+        "kind": "audio",
+        "label": "音频（AAC_抽轨）",
+        "fileName": "抖音_示例作者_示例视频_20261204_音频.m4a",
+        "reason": "AUDIO_REQUIRES_FFMPEG"
+      }
+    ]
+  }
+}
+```
+
+条目字段：
+
+- `url`：新标签打开 / 浏览器播放器地址；不保证触发保存。
+- `fetchUrl`：响应带 `Access-Control-Allow-Origin: *` 的地址，前端可 `fetch` 成 Blob 再用 `a[download]` 保存；跨域直链的 `download` 属性本身无效。
+- `size`：服务端用 Range 探测到的总字节数。
+- `reason`：没有地址时的原因：`NO_CORS`、`REFERER_REQUIRED`、`MERGE_REQUIRED`、`LOGIN_REQUIRED`、`AUDIO_REQUIRES_FFMPEG`、`MOTION_REQUIRES_COOKIE`。
+- `notices`：给前端的整条提示，例如 B 站 1080P 需要完整版软件。
+
+平台差异：
+
+- **抖音**：`source` 只是视频 URI，服务端把 `play` 接口的 302 跟到最终 CDN，只有最终地址带 CORS。这个 CDN 拒绝任何 Referer，前端 fetch 必须用 `referrerPolicy: 'no-referrer'`；新标签打开 `url` 时也要带 `rel="noreferrer"`。
+- **快手**：manifest 里选出的 CDN 地址可直接打开，也能跨域 fetch；音频是独立的 `.m4a`。
+- **B 站**：直链模式固定匿名 720P，调用 `playurl` 时带 `fnval=1&platform=html5&high_quality=1`，返回的地址不校验 Referer。CDN 节点会轮换，只有部分节点带 CORS，服务端会重试几次；拿不到 CORS 时只给 `url`。1080P 及以上是 DASH，`/api/direct` 不返回，结果里用 `notices` 提示完整版软件。
+- **图片**：所有平台都返回原图 `url`；`fetchUrl` 仅在该节点允许跨域时出现。快手图片会自动尝试 `p3 / p2 / p1` 等带 CORS 的节点。
+
+直链通常几十分钟内过期，过期后重新调用即可。前端不要对超过 64 MB 的文件走 Blob 保存，改为新标签打开，避免手机内存被撑爆。
+
+部署开关：
+
+```bash
+# 云上 Web：只解析，不代理媒体
+ALLOW_SERVER_DOWNLOAD=0
+```
+
+关闭后 `/api/resolve`、`/api/jobs/*`（包括文件下载）返回 `403 SERVER_DOWNLOAD_DISABLED`，`/api/config` 的 `serverDownload` 为 `false`。
 
 ## POST /api/resolve
 
@@ -336,33 +408,37 @@ Cookie 写入 `data/state/credentials.json`（权限 600），也可用 `DOUYIN_
 
 `action` 取值：`open-settings` / `open-cookie-settings` / `open-quality-settings` / `open-template-settings` / `retry` / `none`。`job.error` 使用同一结构。
 
-| code                    | HTTP | 含义                                       |
-| ----------------------- | ---- | ------------------------------------------ |
-| `BAD_REQUEST`           | 400  | 参数不合法（空文本、超长、Range 非法）     |
-| `UNSUPPORTED_PLATFORM`  | 400  | 链接里没有支持的平台地址，或暂不支持该平台 |
-| `INVALID_URL`           | 400  | 有平台域名但提取不到作品 ID                |
-| `UNAUTHORIZED`          | 401  | Token 缺失或错误                           |
-| `NOT_FOUND`             | 404  | 任务 / 文件不存在或已过期                  |
-| `NOT_READY`             | 409  | 文件还没下载完                             |
-| `TOO_LARGE`             | 413  | 超过单文件上限                             |
-| `RESOLVE_FAILED`        | 422  | 作品不存在 / 已删除 / 平台暂时不可用       |
-| `NO_MEDIA`              | 422  | 解析成功但没有可下载媒体                   |
-| `QUALITY_NOT_AVAILABLE` | 422  | 所有档位都高于所选画质上限                 |
-| `BUSY`                  | 429  | 队列满                                     |
-| `SHORTLINK_FAILED`      | 502  | 短链没有跳转或跳到非平台域名               |
-| `DOWNLOAD_FAILED`       | 502  | 媒体下载失败（网络、CDN 或返回内容异常）   |
-| `URL_EXPIRED`           | 422  | 媒体地址已过期或被 CDN 拒绝，需要重新解析  |
-| `RATE_LIMITED`          | 429  | 平台限流                                   |
-| `FFMPEG_FAILED`         | 502  | 合流 / 拼接 / 抽轨失败                     |
-| `DISK_FULL`             | 507  | 写入时磁盘空间不足                         |
-| `TTWID_FAILED`          | 502  | 获取匿名访问标识失败                       |
-| `TIMEOUT`               | 504  | 平台响应超时                               |
-| `CANCELED`              | —    | 任务被取消（事件流 / 轮询状态里出现）      |
-| `INTERNAL`              | 500  | 服务内部错误                               |
+| code                       | HTTP | 含义                                       |
+| -------------------------- | ---- | ------------------------------------------ |
+| `BAD_REQUEST`              | 400  | 参数不合法（空文本、超长、Range 非法）     |
+| `UNSUPPORTED_PLATFORM`     | 400  | 链接里没有支持的平台地址，或暂不支持该平台 |
+| `INVALID_URL`              | 400  | 有平台域名但提取不到作品 ID                |
+| `UNAUTHORIZED`             | 401  | Token 缺失或错误                           |
+| `SERVER_DOWNLOAD_DISABLED` | 403  | 当前部署只提供直链解析                     |
+| `NOT_FOUND`                | 404  | 任务 / 文件不存在或已过期                  |
+| `NOT_READY`                | 409  | 文件还没下载完                             |
+| `TOO_LARGE`                | 413  | 超过单文件上限                             |
+| `RESOLVE_FAILED`           | 422  | 作品不存在 / 已删除 / 平台暂时不可用       |
+| `NO_MEDIA`                 | 422  | 解析成功但没有可下载媒体                   |
+| `QUALITY_NOT_AVAILABLE`    | 422  | 所有档位都高于所选画质上限                 |
+| `BUSY`                     | 429  | 队列满                                     |
+| `SHORTLINK_FAILED`         | 502  | 短链没有跳转或跳到非平台域名               |
+| `DOWNLOAD_FAILED`          | 502  | 媒体下载失败（网络、CDN 或返回内容异常）   |
+| `URL_EXPIRED`              | 422  | 媒体地址已过期或被 CDN 拒绝，需要重新解析  |
+| `RATE_LIMITED`             | 429  | 平台限流                                   |
+| `FFMPEG_FAILED`            | 502  | 合流 / 拼接 / 抽轨失败                     |
+| `DISK_FULL`                | 507  | 写入时磁盘空间不足                         |
+| `TTWID_FAILED`             | 502  | 获取匿名访问标识失败                       |
+| `TIMEOUT`                  | 504  | 平台响应超时                               |
+| `CANCELED`                 | —    | 任务被取消（事件流 / 轮询状态里出现）      |
+| `INTERNAL`                 | 500  | 服务内部错误                               |
 
 ## 客户端建议
 
-- 解析用 `POST /api/resolve` 拿到 `job.id`，优先订阅 `GET /api/jobs/:id/events`；流断开时降级到低频轮询 `GET /api/jobs/:id`。
+- 完整模式用 `POST /api/resolve` 拿到 `job.id`，优先订阅 `GET /api/jobs/:id/events`；流断开时降级到低频轮询 `GET /api/jobs/:id`。
+- 直链模式用 `POST /api/direct`。有 `fetchUrl` 时用 `fetch(url, { referrerPolicy: 'no-referrer', credentials: 'omit' })` 读成 Blob 再保存；超过 64 MB 改用 `window.open(url)`，交给浏览器流式处理。
+- 抖音的 `url` 新标签打开必须带 `rel="noreferrer"`，否则 CDN 会 403。
+- `GET /api/config` 的 `serverDownload` 为 `false` 时隐藏完整下载入口，不要调用 `/api/resolve`。
 - 下载不要先转 Blob：直接把 `media[].url` 放进 `<a download>` 或 `<video>`，让浏览器流式保存，避免手机内存被大文件撑爆。
 - 页面关闭或切换链接时调用 `DELETE`，临时文件不会长期占用。
 - 服务未启动时先请求 `/health`，失败就显示「请先启动解析服务」和启动命令。

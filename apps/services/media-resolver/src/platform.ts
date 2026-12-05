@@ -10,12 +10,32 @@ export interface LiveInfo {
   reason?: LiveUnavailableReason
 }
 
+export type DirectReason =
+  | 'NO_CORS'
+  | 'REFERER_REQUIRED'
+  | 'MERGE_REQUIRED'
+  | 'LOGIN_REQUIRED'
+  | 'AUDIO_REQUIRES_FFMPEG'
+  | 'MOTION_REQUIRES_COOKIE'
+
+/** 浏览器直连信息；只有 direct 模式会被填充 */
+export interface DirectInfo {
+  /** 新标签打开 / 播放器地址 */
+  openUrl?: string
+  /** 允许跨域 fetch 的地址，可保存为文件 */
+  fetchUrl?: string
+  /** 文件大小（字节） */
+  size?: number
+  reason?: DirectReason
+}
+
 export interface MediaSource {
   index: number
   kind: MediaKind
   label: string
   fileNameBase: string
   source: string
+  direct?: DirectInfo
   allowedHost?: string
   /** 主地址失败时依次尝试的备用地址 */
   fallbackSources?: string[]
@@ -54,6 +74,8 @@ export interface ResolvedMedia {
   live?: LiveInfo
   /** 画质上限高于平台最高档时，返回最高档并给出提示 */
   qualityFallback?: boolean
+  /** 直链模式下给前端的补充说明 */
+  directNotices?: string[]
   items: MediaSource[]
 }
 
@@ -70,6 +92,8 @@ export type ProgressFn = (loaded: number, total?: number) => void
 export interface ResolveOptions {
   /** 主视频高度上限；不传表示取平台最高档 */
   maxHeight?: number
+  /** 直链模式：匿名解析，填充浏览器可用的直链，不准备下载 */
+  direct?: boolean
 }
 
 export interface PlatformAdapter {

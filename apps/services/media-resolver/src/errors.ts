@@ -16,6 +16,7 @@ export type ErrorCode =
   | 'TIMEOUT'
   | 'BUSY'
   | 'UNAUTHORIZED'
+  | 'SERVER_DOWNLOAD_DISABLED'
   | 'NOT_FOUND'
   | 'NOT_READY'
   | 'CANCELED'
@@ -127,6 +128,11 @@ const ERROR_META: Record<ErrorCode, ErrorMeta> = {
     action: 'open-settings',
     retryable: false,
     hint: '在设置里重新填写服务 Token。'
+  },
+  SERVER_DOWNLOAD_DISABLED: {
+    action: 'none',
+    retryable: false,
+    hint: '当前部署只提供直链解析；完整下载请使用本机服务或客户端。'
   },
   NOT_FOUND: {
     action: 'retry',

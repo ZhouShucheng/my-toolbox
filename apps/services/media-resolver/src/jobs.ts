@@ -17,6 +17,13 @@ import {
   type FileNameTemplates
 } from './filename.ts'
 import { log } from './logger.ts'
+import {
+  baseWithoutExtension,
+  extensionOf,
+  kindLabel,
+  platformLabel,
+  resolutionOf
+} from './labels.ts'
 import { resolveCache, resolveCacheKey } from './resolve-cache.ts'
 import type {
   CoverSourceKind,
@@ -327,33 +334,7 @@ async function readMediaSize(filePath: string): Promise<{ width: number; height:
   }
 }
 
-function extensionOf(fileName: string): string {
-  const dot = fileName.lastIndexOf('.')
-  return dot > 0 ? fileName.slice(dot) : ''
-}
-
-function baseWithoutExtension(fileName: string): string {
-  const dot = fileName.lastIndexOf('.')
-  return dot > 0 ? fileName.slice(0, dot) : fileName
-}
-
-function resolutionOf(label: string): string {
-  return /^\d+×\d+$/.test(label) ? label : ''
-}
-
-function platformLabel(platform: string): string {
-  if (platform === 'kuaishou') return '快手'
-  if (platform === 'bilibili') return 'B站'
-  return '抖音'
-}
-
-function kindLabel(kind: 'video' | 'images' | 'live'): string {
-  if (kind === 'images') return '图文'
-  if (kind === 'live') return '实况'
-  return '视频'
-}
-
-async function fileExists(dir: string, name: string): Promise<boolean> {
+function fileExists(dir: string, name: string): Promise<boolean> {
   return stat(join(dir, name)).then(
     () => true,
     () => false

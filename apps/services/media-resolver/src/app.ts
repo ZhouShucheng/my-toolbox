@@ -12,6 +12,7 @@ import {
 } from './credentials.ts'
 import { AppError, toPublicError } from './errors.ts'
 import { validateFileNameTemplates } from './filename.ts'
+import { toPublicDirectResult } from './direct.ts'
 import { listThirdParty, removeThirdParty, setThirdParty } from './third-party.ts'
 import { sendFile } from './files.ts'
 import {
@@ -68,6 +69,16 @@ export function buildServer(options: ServerOptions): FastifyInstance {
     const pathname = (request.url ?? '').split('?')[0]
     if (pathname === '/health') return
     if (!pathname.startsWith('/api/')) return
+    if (
+      !config.allowServerDownload &&
+      (pathname === '/api/resolve' || pathname.startsWith('/api/jobs'))
+    ) {
+      throw new AppError(
+        'SERVER_DOWNLOAD_DISABLED',
+        '当前部署只提供直链解析，完整下载请使用本机服务或客户端',
+        403
+      )
+    }
     if (/^\/api\/jobs\/[^/]+\/(?:file|cover)$/.test(pathname)) return
     if (safeEqual(bearerOf(request.headers.authorization), options.token)) return
     return reply.code(401).send({ error: { code: 'UNAUTHORIZED', message: '缺少或错误的 Token' } })
@@ -110,6 +121,7 @@ export function buildServer(options: ServerOptions): FastifyInstance {
     platforms: options.adapters.map((adapter) => adapter.id),
     maxFileMb: Math.round(config.maxFileBytes / 1024 / 1024),
     jobTtlMinutes: Math.round(config.jobTtlMs / 60_000),
+    serverDownload: config.allowServerDownload,
     version: config.version
   }))
 
@@ -205,6 +217,54 @@ export function buildServer(options: ServerOptions): FastifyInstance {
     removeThirdParty()
     return reply.code(204).send()
   })
+
+  app.post<{
+    Body: {
+      text?: string
+      maxHeight?: number
+      fileNameTemplate?: { video?: string; images?: string; live?: string }
+    }
+  }>(
+    '/api/direct',
+    {
+      schema: {
+        body: {
+          type: 'object',
+          required: ['text'],
+          additionalProperties: false,
+          properties: {
+            text: { type: 'string', minLength: 1, maxLength: 2000 },
+            maxHeight: { type: 'integer', enum: [720, 1080, 2160] },
+            fileNameTemplate: {
+              type: 'object',
+              additionalProperties: false,
+              properties: {
+                video: { type: 'string', maxLength: 200 },
+                images: { type: 'string', maxLength: 200 },
+                live: { type: 'string', maxLength: 200 }
+              }
+            }
+          }
+        }
+      }
+    },
+    async (request) => {
+      const text = request.body.text?.trim() ?? ''
+      if (!text) throw new AppError('BAD_REQUEST', '请粘贴分享文案或链接', 400)
+
+      const adapter = options.adapters.find((candidate) => candidate.match(text))
+      if (!adapter) {
+        throw new AppError('UNSUPPORTED_PLATFORM', '暂不支持该平台或链接格式', 400)
+      }
+
+      const templates = validateFileNameTemplates(request.body.fileNameTemplate)
+      const resolved = await adapter.resolve(text, AbortSignal.timeout(config.directTimeoutMs), {
+        maxHeight: request.body.maxHeight,
+        direct: true
+      })
+      return { result: toPublicDirectResult(resolved, templates) }
+    }
+  )
 
   app.post<{
     Body: {

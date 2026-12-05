@@ -4,6 +4,11 @@ import { buildCoverCandidates } from '../src/cover.ts'
 import { getCredential } from '../src/credentials.ts'
 import { AppError } from '../src/errors.ts'
 import type { MediaSource, ResolvedMedia, ResolveOptions } from '../src/platform.ts'
+import {
+  BILIBILI_DIRECT_NOTICE,
+  enrichBilibiliDirectImages,
+  resolveBilibiliDirectStream
+} from './direct.ts'
 import { filterByMaxHeight, qualityRange, shortSide } from '../src/quality.ts'
 import {
   fetchDash,
@@ -123,7 +128,8 @@ async function resolveVideo(
   target: Extract<BilibiliTarget, { kind: 'video' }>,
   dynamicText: string | undefined,
   signal: AbortSignal,
-  maxHeight?: number
+  maxHeight?: number,
+  direct = false
 ): Promise<ResolvedMedia> {
   const view = await fetchView(target, signal)
   const pages = view.pages ?? []
@@ -144,8 +150,53 @@ async function resolveVideo(
   let audioItem: MediaSource | null = null
   let qualityFallback = false
   let dashQualityTooLow = false
-  const credential = getCredential('bilibili')
-  if (credential) {
+  const credential = direct ? null : getCredential('bilibili')
+  if (direct) {
+    const stream = await resolveBilibiliDirectStream(view.bvid, cid, maxHeight, signal)
+    if (stream) {
+      const height = qnHeight(stream.quality)
+      qualityFallback = Boolean(maxHeight && height > 0 && maxHeight > height)
+      item = {
+        index: 0,
+        kind: 'video',
+        label: qualityLabel(stream.quality),
+        fileNameBase: baseName,
+        source: stream.url,
+        direct: {
+          openUrl: stream.url,
+          ...(stream.probe.fetchable ? { fetchUrl: stream.url } : {}),
+          ...(stream.probe.size ? { size: stream.probe.size } : {})
+        }
+      }
+      audioItem = {
+        index: 1,
+        kind: 'audio',
+        label: EXTRACTED_AUDIO_LABEL,
+        fileNameBase: `${baseName}_音频`,
+        source: stream.url,
+        direct: { reason: 'AUDIO_REQUIRES_FFMPEG' },
+        extractFromBase: baseName
+      }
+    } else {
+      item = {
+        index: 0,
+        kind: 'video',
+        label: '720p',
+        fileNameBase: baseName,
+        source: '',
+        direct: { reason: 'REFERER_REQUIRED' }
+      }
+      audioItem = {
+        index: 1,
+        kind: 'audio',
+        label: EXTRACTED_AUDIO_LABEL,
+        fileNameBase: `${baseName}_音频`,
+        source: '',
+        direct: { reason: 'AUDIO_REQUIRES_FFMPEG' },
+        extractFromBase: baseName
+      }
+    }
+  } else if (credential) {
     try {
       const dash = await fetchDash(view.bvid, cid, signal, credential.cookie, dashQn(maxHeight))
       const usable = dash.video.filter(
@@ -195,7 +246,7 @@ async function resolveVideo(
     throw new AppError('QUALITY_NOT_AVAILABLE', '没有这个低档位的画质，请选择更高档画质或默认', 422)
   }
 
-  if (!item) {
+  if (!item && !direct) {
     const progressive = await fetchProgressive(view.bvid, cid, signal, progressiveQn(maxHeight))
     const primary = progressive.segments[0]
     const height = qnHeight(progressive.quality)
@@ -223,6 +274,8 @@ async function resolveVideo(
     }
   }
 
+  if (!item) throw new AppError('RESOLVE_FAILED', '没有找到视频流', 422)
+
   const resolved: ResolvedMedia = {
     platform: 'bilibili',
     kind: 'video',
@@ -243,13 +296,16 @@ async function resolveVideo(
     cover ? { origins: [cover], thumb: cover } : {}
   )
 
+  if (direct) resolved.directNotices = [BILIBILI_DIRECT_NOTICE]
+
   return resolved
 }
 
 async function resolveDynamic(
   id: string,
   signal: AbortSignal,
-  maxHeight?: number
+  maxHeight?: number,
+  direct = false
 ): Promise<ResolvedMedia> {
   const detail = await fetchDynamic(id, signal)
   const outerText = detail.modules?.module_dynamic?.desc?.text?.trim() ?? ''
@@ -265,7 +321,8 @@ async function resolveDynamic(
       { kind: 'video', bvid: major.archive.bvid, page: 1 },
       outerText || undefined,
       signal,
-      maxHeight
+      maxHeight,
+      direct
     )
   }
 
@@ -294,7 +351,7 @@ async function resolveDynamic(
     })
   })
 
-  return {
+  const resolved: ResolvedMedia = {
     platform: 'bilibili',
     kind: 'images',
     title,
@@ -304,6 +361,10 @@ async function resolveDynamic(
     publishedAt,
     items
   }
+
+  if (direct) await enrichBilibiliDirectImages(resolved, signal)
+
+  return resolved
 }
 
 export async function resolveBilibili(
@@ -318,6 +379,7 @@ export async function resolveBilibili(
   const target = parseTarget(expanded)
   if (!target) throw new AppError('INVALID_URL', '链接里没有视频或动态 ID', 400)
 
-  if (target.kind === 'dynamic') return resolveDynamic(target.id, signal, options.maxHeight)
-  return resolveVideo(target, undefined, signal, options.maxHeight)
+  if (target.kind === 'dynamic')
+    return resolveDynamic(target.id, signal, options.maxHeight, options.direct)
+  return resolveVideo(target, undefined, signal, options.maxHeight, options.direct)
 }

@@ -2,8 +2,10 @@
 
 ## 定位
 
-- 粘贴抖音或快手分享文案，解析标题、作者、封面和时长，下载无水印视频或图文，以及实况动图的静态原图与真实动轨。视频和实况结果还可以单独下载封面。
-- **解析与下载不在浏览器里做**：由本机的 `media-resolver` 服务完成，PWA 只负责界面、任务事件流和兜底轮询。
+- 粘贴抖音、快手或 B 站分享文案，解析标题、作者、封面和时长。页面有两种下载方式：
+  - **直链下载（默认用于 Web）**：服务端只解析并返回平台 CDN 地址，文件由浏览器直接下载，服务器不代理媒体。
+  - **完整下载（本机 / 软件）**：由本机的 `media-resolver` 服务下载、合流和抽音频，支持 1080P DASH、实况动图、文件名模板。
+- **解析仍在服务端做**：PWA 负责界面、直链探测结果、任务事件流和兜底轮询；直链模式下下载走浏览器，完整模式下走本机服务。
 - 服务目录：`apps/services/media-resolver`（与本前端同属单仓），默认 `http://127.0.0.1:8787`。
 - 平台目前支持抖音、快手和 B 站；代码结构支持按平台继续加适配器。B 站支持视频、分 P、图文动态、视频分享动态和转发动态。
 
@@ -48,13 +50,26 @@ Token 只保存在本机浏览器 localStorage（键 `toolbox:resolver`），不
 
 ## 交互流程
 
+- 页面顶部有「直链下载 / 完整下载」切换：
+  - 直链模式：`POST /api/direct`，服务端只解析，不建任务、不写临时文件；结果面板展示浏览器可用的直链。
+  - 完整模式：`POST /api/resolve` 建任务，以下载、合流和抽音频为主。
+  - 服务端 `/api/config` 返回 `serverDownload: false` 时只显示直链模式，云上部署不会代理媒体文件。
+- 直链模式的结果：
+  - 视频 / 音频行显示「保存文件」或「打开」。有 `fetchUrl` 且不超过 64 MB 时，浏览器用 `referrerPolicy: 'no-referrer'` 读取成 Blob 后保存；更大的文件改为新标签打开，由浏览器自己处理。
+  - 抖音 CDN 拒绝任何 Referer，打开直链时也必须 `noreferrer`。
+  - B 站直链固定匿名 720P；每个 CDN 节点是否允许跨域会变化，没有 CORS 时只提供「打开」。
+  - 图片每张有「保存 / 打开」按钮，并支持勾选后「下载选中」在浏览器里用 `fflate` 打包 ZIP；任何一张所在节点不允许跨域时，提示逐张保存。
+  - 抽音频、实况动图、B 站 1080P DASH 显示为「需要完整版软件」。
+  - 直链会过期，面板上有「重新解析」。
+  - 直链结果不写入下载历史，历史仍只记录完整模式完成的任务。
 - 输入框接受完整分享文案、短视频短链和网页长链；服务端自己提取第一个受支持的平台 URL。
   - 抖音：`v.douyin.com` 短链、`douyin.com/video/...` 长链、图文 `note` 链接。
   - 快手：`v.kuaishou.com` 短链、`www.kuaishou.com/short-video/...` 长链、图文图集链接。
+  - B 站：`b23.tv` / `bili2233.cn` 短链、长链和动态链接。
 - 输入面板右上角有「粘贴」按钮，点一下读取剪贴板并填入；浏览器拒绝读取时提示改为长按输入框粘贴。
-- 标题「视频解析」右侧的「?」是支持平台弹窗，列出抖音 / 快手视频、图文、实况，B 站视频、图文，并说明 1080p 需要 Cookie。
+- 标题「视频解析」右侧的「?」是支持平台弹窗，列出抖音 / 快手视频、图文、实况，B 站视频、图文，并说明 B 站 1080P 需要 Cookie。
 - 输入里识别到平台链接、且该平台还没配置 Cookie 时，输入框下方出现提示卡和「去设置」：B 站说明匿名最高 720p，抖音 / 快手说明普通视频图文不需要 Cookie、实况动图需要。「去设置」直接打开设置弹窗里的 Cookie 配置子窗口；配置凭据后提示自动消失。
-- 提交后 `POST /api/resolve` 创建任务，前端打开 `GET /api/jobs/:id/events` 的 NDJSON 事件流接收状态和进度；流断开时自动重连一次，仍失败则降级为 2 秒轮询 `GET /api/jobs/:id`。
+- 完整模式提交后 `POST /api/resolve` 创建任务，前端打开 `GET /api/jobs/:id/events` 的 NDJSON 事件流接收状态和进度；流断开时自动重连一次，仍失败则降级为 2 秒轮询 `GET /api/jobs/:id`。
 - 解析和下载阶段显示原生 `<progress>`：解析时是不确定进度，下载时显示百分比，右侧数字与进度条同步。
 - 画质上限在解析请求里以 `maxHeight` 发送，只约束主视频；结果里的分辨率仍是 `ffprobe` 实测值。所有可用档位都高于上限时不返回资源，提示改选更高档；上限高于平台最高档时返回最高档并提示「已返回默认最高画质资源」。
 - 完成后显示标题、作者、时长、封面；视频和实况的媒体列表第一行为封面，显示为「封面（原图）」「封面（抽帧）」或「封面（缩略图）」，后面跟实测分辨率，文件名以作品标题开头。
@@ -122,23 +137,25 @@ Firefox 步骤类似：F12 → 网络 → 主文档请求 → 标头 → 复制 
 
 完整版在 `apps/services/media-resolver/docs/api.md`。前端用到的是：
 
-| 方法   | 路径                               | 说明                           |
-| ------ | ---------------------------------- | ------------------------------ |
-| GET    | `/health`                          | 判断服务是否启动，不需要 Token |
-| POST   | `/api/resolve`                     | `{ text }` → `202 { job }`     |
-| GET    | `/api/credentials`                 | 查询凭据配置状态（不含明文）   |
-| PUT    | `/api/credentials`                 | 保存平台 Cookie                |
-| DELETE | `/api/credentials/:platform`       | 删除平台 Cookie                |
-| GET    | `/api/third-party`                 | 查询第三方兜底配置状态         |
-| PUT    | `/api/third-party`                 | 保存第三方地址、密钥和开关     |
-| DELETE | `/api/third-party`                 | 删除第三方配置                 |
-| GET    | `/api/jobs/:id`                    | 任务状态、进度、结果（兜底）   |
-| GET    | `/api/jobs/:id/events`             | NDJSON 任务事件流              |
-| PUT    | `/api/jobs/:id/file-names`         | 重新应用文件名模板             |
-| GET    | `/api/jobs/:id/file`               | 下载媒体文件                   |
-| GET    | `/api/jobs/:id/cover`              | 下载封面（视频 / 实况）        |
-| GET    | `/api/jobs/:id/file?index=&token=` | 下载文件，支持 Range           |
-| DELETE | `/api/jobs/:id`                    | 取消并清理                     |
+| 方法   | 路径                               | 说明                               |
+| ------ | ---------------------------------- | ---------------------------------- |
+| GET    | `/health`                          | 判断服务是否启动，不需要 Token     |
+| GET    | `/api/config`                      | 平台、文件上限、`serverDownload`   |
+| POST   | `/api/direct`                      | `{ text }` → `200 { result }` 直链 |
+| POST   | `/api/resolve`                     | `{ text }` → `202 { job }`         |
+| GET    | `/api/credentials`                 | 查询凭据配置状态（不含明文）       |
+| PUT    | `/api/credentials`                 | 保存平台 Cookie                    |
+| DELETE | `/api/credentials/:platform`       | 删除平台 Cookie                    |
+| GET    | `/api/third-party`                 | 查询第三方兜底配置状态             |
+| PUT    | `/api/third-party`                 | 保存第三方地址、密钥和开关         |
+| DELETE | `/api/third-party`                 | 删除第三方配置                     |
+| GET    | `/api/jobs/:id`                    | 任务状态、进度、结果（兜底）       |
+| GET    | `/api/jobs/:id/events`             | NDJSON 任务事件流                  |
+| PUT    | `/api/jobs/:id/file-names`         | 重新应用文件名模板                 |
+| GET    | `/api/jobs/:id/file`               | 下载媒体文件                       |
+| GET    | `/api/jobs/:id/cover`              | 下载封面（视频 / 实况）            |
+| GET    | `/api/jobs/:id/file?index=&token=` | 下载文件，支持 Range               |
+| DELETE | `/api/jobs/:id`                    | 取消并清理                         |
 
 任务状态：`queued` / `resolving` / `downloading` / `ready` / `failed` / `canceled`。
 
@@ -146,43 +163,53 @@ Firefox 步骤类似：F12 → 网络 → 主文档请求 → 标头 → 复制 
 
 服务端错误同时返回 `action` / `retryable` / `hint`，界面显示提示和对应的下一步按钮：
 
-| code                    | 用户看到的提示                         | 按钮               |
-| ----------------------- | -------------------------------------- | ------------------ |
-| `UNSUPPORTED_PLATFORM`  | 暂不支持这个平台或链接格式             | 无                 |
-| `INVALID_URL`           | 链接里没有找到作品 ID                  | 无                 |
-| `SHORTLINK_FAILED`      | 短链展开失败                           | 重新解析           |
-| `RESOLVE_FAILED`        | 作品不存在、已删除，或平台暂时无法解析 | 重新解析           |
-| `DOWNLOAD_FAILED`       | 媒体下载失败，链接可能已过期           | 重新解析           |
-| `URL_EXPIRED`           | 下载链接已过期                         | 重新解析           |
-| `RATE_LIMITED`          | 平台暂时限流                           | 重新解析           |
-| `FFMPEG_FAILED`         | 音视频处理失败                         | 重新解析           |
-| `DISK_FULL`             | 磁盘空间不足                           | 无                 |
-| `QUALITY_NOT_AVAILABLE` | 没有这个低档位的画质                   | 改画质             |
-| `INVALID_TEMPLATE`      | 文件名模板里有不支持的字段             | 改文件名模板       |
-| `UNAUTHORIZED`          | Token 不正确                           | 去设置（自动打开） |
-| `BUSY`                  | 队列已满，稍后再试                     | 重新解析           |
-| `TIMEOUT`               | 平台响应超时                           | 重新解析           |
-| 连接失败                | 解析服务未启动                         | 显示启动命令       |
+| code                       | 用户看到的提示                         | 按钮               |
+| -------------------------- | -------------------------------------- | ------------------ |
+| `UNSUPPORTED_PLATFORM`     | 暂不支持这个平台或链接格式             | 无                 |
+| `INVALID_URL`              | 链接里没有找到作品 ID                  | 无                 |
+| `SHORTLINK_FAILED`         | 短链展开失败                           | 重新解析           |
+| `RESOLVE_FAILED`           | 作品不存在、已删除，或平台暂时无法解析 | 重新解析           |
+| `DOWNLOAD_FAILED`          | 媒体下载失败，链接可能已过期           | 重新解析           |
+| `URL_EXPIRED`              | 下载链接已过期                         | 重新解析           |
+| `RATE_LIMITED`             | 平台暂时限流                           | 重新解析           |
+| `FFMPEG_FAILED`            | 音视频处理失败                         | 重新解析           |
+| `DISK_FULL`                | 磁盘空间不足                           | 无                 |
+| `QUALITY_NOT_AVAILABLE`    | 没有这个低档位的画质                   | 改画质             |
+| `INVALID_TEMPLATE`         | 文件名模板里有不支持的字段             | 改文件名模板       |
+| `UNAUTHORIZED`             | Token 不正确                           | 去设置（自动打开） |
+| `SERVER_DOWNLOAD_DISABLED` | 当前部署只提供直链解析                 | 无                 |
+| `BUSY`                     | 队列已满，稍后再试                     | 重新解析           |
+| `TIMEOUT`                  | 平台响应超时                           | 重新解析           |
+| 连接失败                   | 解析服务未启动                         | 显示启动命令       |
 
 实况动图因缺少凭据降级时，提示卡里也有「去配置 Cookie」按钮。
 
 ## 隐私
 
-- 解析时，链接会发送到本机 `127.0.0.1:8787`，再由本机服务访问抖音或快手获取媒体。
-- 可选的实况动图 Cookie 保存在本机服务，不进浏览器 localStorage。
-- 第三方兜底默认关闭；只有你主动配置并勾选确认后，分享链接才会发给该第三方服务。
+- 两种模式下，链接都会先发送到本机 `127.0.0.1:8787` 解析。
+- 直链模式下服务端只访问平台页面 / 接口获取地址，并用 1 字节请求探测，不保存媒体；文件由浏览器直接连平台 CDN 下载。
+- 完整模式下由本机服务访问平台并下载媒体到临时目录。
+- 直链模式强制匿名，不读取服务端 Cookie；完整模式的可选 Cookie 保存在本机服务，不进浏览器 localStorage。
+- 第三方兜底默认关闭；只有你主动配置并勾选确认后，分享链接才会发给该第三方服务，直链模式不会调用它。
 - 书签和 JSON 数据仍然只在浏览器里处理，和以前一样。
 - 去水印只使用平台返回的无水印源，不做像素擦除；拿不到干净源时明确失败。
 
 ## 限制
 
-- 服务必须在本机运行；OpenCode Mobile 的 Ubuntu 被系统回收后服务会停，需要重新启动。
+- 两种模式都需要解析服务在运行；OpenCode Mobile 的 Ubuntu 被系统回收后服务会停，需要重新启动。
+- 直链模式不代理媒体，但会受平台限制：
+  - B 站匿名最高 720P；1080P 及以上需要完整版软件合流。
+  - 抖音最终 CDN 拒绝 Referer，只能靠 `noreferrer` 打开或 fetch。
+  - B 站部分 CDN 节点没有 CORS，图片打包和「保存文件」可能只能改为「打开」。
+  - 直链通常几十分钟内过期，需要重新解析。
+  - 超过 64 MB 的文件不放进 Blob，改为新标签打开。
 - 只处理公开可访问的内容；需要登录才能看的内容仍会失败，不绕过付费或 DRM。
-- 图文最多 40 张；单文件上限 512 MB；任务结果保留 60 分钟，过期自动清理。
+- 完整模式图文最多 40 张；单文件上限 512 MB；任务结果保留 60 分钟，过期自动清理。
 - 真实平台可能改版，解析失败时先看服务端日志和 `apps/services/media-resolver/docs/probe-douyin.md` 或 `probe-kuaishou.md`。
 
 ## 测试
 
 - `node scripts/test-media.mjs`：URL 归一化、字节 / 时长格式化、错误码文案、错误 action、NDJSON 事件行解析、任务状态判断。
-- `pnpm smoke` 里用本地 mock 服务覆盖：设置弹窗、Cookie / 第三方子窗口、两个「?」说明、设置保存、健康检查、解析进度、标题 / 作者、下载链接、清空/取消二次确认、顶部下载、图文 ZIP、选择模式、长标题展开复制、错误映射与「改画质」入口、事件流推送、事件流失败降级轮询、服务离线提示。smoke 不访问真实平台。
+- 服务端 `test/direct.test.ts` 与 `test/app-direct.test.ts`：Range 大小解析、直链文件名、`archiveBase`、`mapLimit` 并发上限，以及 `/api/direct` 只解析不建任务。
+- `pnpm smoke` 里用本地 mock 服务覆盖：直链模式切换、直链视频保存、直链图文一键 ZIP、只调用 `/api/direct` 不创建完整任务，以及完整模式原有的设置弹窗、Cookie / 第三方子窗口、进度、下载、历史、错误映射与轮询降级。smoke 不访问真实平台。
 - 真实链接验证手动做，不作为常规测试。

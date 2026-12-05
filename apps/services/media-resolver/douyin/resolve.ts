@@ -3,6 +3,7 @@ import { config } from '../src/config.ts'
 import { buildCoverCandidates } from '../src/cover.ts'
 import { AppError } from '../src/errors.ts'
 import type { LiveInfo, ResolvedMedia, ResolveOptions } from '../src/platform.ts'
+import { enrichDouyinDirect } from './direct.ts'
 import { getDouyinLive, getDouyinOriginCover } from './live.ts'
 import { getTtwid, refreshTtwid } from './session.ts'
 import { readShareItem, toResolvedMedia, type DouyinItem } from './share.ts'
@@ -60,32 +61,39 @@ async function withLive(
   id: string,
   input: string,
   signal: AbortSignal,
-  maxHeight?: number
+  options: ResolveOptions
 ): Promise<ResolvedMedia> {
-  const resolved = toResolvedMedia(item, id, maxHeight)
-  const live = await getDouyinLive(item, id, input, signal)
-  if (live.detected) {
-    const info: LiveInfo = {
-      detected: true,
-      motionAvailable: live.videos.length > 0,
-      provider: live.videos.length > 0 ? (live.provider ?? 'local') : undefined,
-      reason: live.reason
-    }
-    resolved.live = info
+  const resolved = toResolvedMedia(item, id, options.maxHeight)
 
-    if (live.videos.length > 0 && resolved.items.length > 0) {
-      const motionMs = appendLiveMedia(resolved.items, live.videos, `douyin_${id}`)
-      if (motionMs > 0) resolved.durationMs = motionMs
-      resolved.kind = 'live'
+  if (!options.direct) {
+    const live = await getDouyinLive(item, id, input, signal)
+    if (live.detected) {
+      const info: LiveInfo = {
+        detected: true,
+        motionAvailable: live.videos.length > 0,
+        provider: live.videos.length > 0 ? (live.provider ?? 'local') : undefined,
+        reason: live.reason
+      }
+      resolved.live = info
+
+      if (live.videos.length > 0 && resolved.items.length > 0) {
+        const motionMs = appendLiveMedia(resolved.items, live.videos, `douyin_${id}`)
+        if (motionMs > 0) resolved.durationMs = motionMs
+        resolved.kind = 'live'
+      }
     }
   }
 
-  const origin = await getDouyinOriginCover(id, item.video?.width, item.video?.height, signal)
+  const origin = options.direct
+    ? null
+    : await getDouyinOriginCover(id, item.video?.width, item.video?.height, signal)
   const coverBase = `${safeBaseName(resolved.title, `douyin_${id}`)}_封面`
   resolved.coverCandidates = buildCoverCandidates(resolved, coverBase, isDouyinMediaHost, {
     origins: origin ? [origin.url] : [],
     thumb: resolved.cover
   })
+
+  if (options.direct) await enrichDouyinDirect(resolved, options.maxHeight, signal)
 
   return resolved
 }
@@ -95,7 +103,6 @@ export async function resolveDouyin(
   signal: AbortSignal,
   options: ResolveOptions = {}
 ): Promise<ResolvedMedia> {
-  const { maxHeight } = options
   const extracted = extractUrl(input)
   if (!extracted) throw new AppError('INVALID_URL', '没有找到抖音链接', 400)
 
@@ -114,11 +121,11 @@ export async function resolveDouyin(
 
   const ttwid = await getTtwid(signal)
   const item = await tryKinds(kinds, target.id, ttwid, signal)
-  if (item) return withLive(item, target.id, input, signal, maxHeight)
+  if (item) return withLive(item, target.id, input, signal, options)
 
   const refreshed = await refreshTtwid(signal)
   const retried = await tryKinds(kinds, target.id, refreshed, signal)
-  if (retried) return withLive(retried, target.id, input, signal, maxHeight)
+  if (retried) return withLive(retried, target.id, input, signal, options)
 
   throw new AppError('RESOLVE_FAILED', '作品不存在、已删除，或暂时无法解析', 422)
 }

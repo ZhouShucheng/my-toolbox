@@ -18,7 +18,7 @@ function ratioHeight(ratio: string): number {
   return RATIO_HEIGHTS[ratio] ?? 0
 }
 
-function ratioUrl(uri: string, ratio: string): string {
+export function ratioUrl(uri: string, ratio: string): string {
   return `https://aweme.snssdk.com/aweme/v1/play/?video_id=${encodeURIComponent(uri)}&ratio=${ratio}&line=0`
 }
 

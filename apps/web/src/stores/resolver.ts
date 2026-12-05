@@ -7,11 +7,14 @@ import {
 } from '../utils/filename'
 import { DEFAULT_BASE_URL, normalizeBaseUrl } from '../utils/media'
 
+type DownloadMode = 'direct' | 'full'
+
 interface StoredResolver {
   baseUrl: string
   token: string
   maxHeight: number
   fileNameTemplate: FileNameTemplates
+  mode: DownloadMode
 }
 
 const STORAGE_KEY = 'toolbox:resolver'
@@ -32,6 +35,10 @@ function normalizeFileNameTemplate(value: unknown): FileNameTemplates {
   return result
 }
 
+function normalizeMode(value: unknown): DownloadMode {
+  return value === 'direct' ? 'direct' : 'full'
+}
+
 function readStored(): StoredResolver {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
@@ -40,7 +47,8 @@ function readStored(): StoredResolver {
         baseUrl: DEFAULT_BASE_URL,
         token: '',
         maxHeight: 0,
-        fileNameTemplate: { ...DEFAULT_FILE_NAME_TEMPLATES }
+        fileNameTemplate: { ...DEFAULT_FILE_NAME_TEMPLATES },
+        mode: 'full'
       }
     }
     const parsed = JSON.parse(raw) as Partial<StoredResolver>
@@ -48,14 +56,16 @@ function readStored(): StoredResolver {
       baseUrl: normalizeBaseUrl(parsed.baseUrl ?? '') ?? DEFAULT_BASE_URL,
       token: typeof parsed.token === 'string' ? parsed.token : '',
       maxHeight: normalizeMaxHeight(parsed.maxHeight),
-      fileNameTemplate: normalizeFileNameTemplate(parsed.fileNameTemplate)
+      fileNameTemplate: normalizeFileNameTemplate(parsed.fileNameTemplate),
+      mode: normalizeMode(parsed.mode)
     }
   } catch {
     return {
       baseUrl: DEFAULT_BASE_URL,
       token: '',
       maxHeight: 0,
-      fileNameTemplate: { ...DEFAULT_FILE_NAME_TEMPLATES }
+      fileNameTemplate: { ...DEFAULT_FILE_NAME_TEMPLATES },
+      mode: 'full'
     }
   }
 }
@@ -66,20 +76,11 @@ export const useResolverStore = defineStore('resolver', () => {
   const token = ref(initial.token)
   const maxHeight = ref(initial.maxHeight)
   const fileNameTemplate = ref<FileNameTemplates>(initial.fileNameTemplate)
+  const mode = ref<DownloadMode>(initial.mode)
 
   const configured = computed(() => Boolean(baseUrl.value && token.value))
 
-  function save(next: {
-    baseUrl: string
-    token: string
-    maxHeight?: number
-    fileNameTemplate?: FileNameTemplates
-  }) {
-    const normalized = normalizeBaseUrl(next.baseUrl) ?? DEFAULT_BASE_URL
-    baseUrl.value = normalized
-    token.value = next.token.trim()
-    maxHeight.value = normalizeMaxHeight(next.maxHeight ?? 0)
-    fileNameTemplate.value = normalizeFileNameTemplate(next.fileNameTemplate)
+  function persist() {
     try {
       localStorage.setItem(
         STORAGE_KEY,
@@ -87,7 +88,8 @@ export const useResolverStore = defineStore('resolver', () => {
           baseUrl: baseUrl.value,
           token: token.value,
           maxHeight: maxHeight.value,
-          fileNameTemplate: fileNameTemplate.value
+          fileNameTemplate: fileNameTemplate.value,
+          mode: mode.value
         })
       )
     } catch {
@@ -95,11 +97,33 @@ export const useResolverStore = defineStore('resolver', () => {
     }
   }
 
+  function save(next: {
+    baseUrl: string
+    token: string
+    maxHeight?: number
+    fileNameTemplate?: FileNameTemplates
+    mode?: DownloadMode
+  }) {
+    const normalized = normalizeBaseUrl(next.baseUrl) ?? DEFAULT_BASE_URL
+    baseUrl.value = normalized
+    token.value = next.token.trim()
+    maxHeight.value = normalizeMaxHeight(next.maxHeight ?? 0)
+    fileNameTemplate.value = normalizeFileNameTemplate(next.fileNameTemplate)
+    if (next.mode) mode.value = normalizeMode(next.mode)
+    persist()
+  }
+
+  function setMode(next: DownloadMode) {
+    mode.value = normalizeMode(next)
+    persist()
+  }
+
   function clear() {
     baseUrl.value = DEFAULT_BASE_URL
     token.value = ''
     maxHeight.value = 0
     fileNameTemplate.value = { ...DEFAULT_FILE_NAME_TEMPLATES }
+    mode.value = 'full'
     try {
       localStorage.removeItem(STORAGE_KEY)
     } catch {
@@ -107,5 +131,5 @@ export const useResolverStore = defineStore('resolver', () => {
     }
   }
 
-  return { baseUrl, token, maxHeight, fileNameTemplate, configured, save, clear }
+  return { baseUrl, token, maxHeight, fileNameTemplate, mode, configured, save, setMode, clear }
 })

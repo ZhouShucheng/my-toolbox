@@ -34,7 +34,8 @@ const MEDIA_SUFFIXES = [
   '.amemv.com',
   '.snssdk.com',
   '.ixigua.com',
-  '.bytecdn.cn'
+  '.bytecdn.cn',
+  '.bdcgslb.com'
 ]
 
 export function isDouyinMediaHost(hostname: string) {

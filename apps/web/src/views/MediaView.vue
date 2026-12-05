@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
+import DirectMediaPanel from '../components/DirectMediaPanel.vue'
 import {
   AlertCircle,
   ArrowLeft,
@@ -62,11 +63,13 @@ import {
   normalizeBaseUrl,
   normalizeError,
   thirdPartyHint,
+  type DirectResult,
   type ErrorNotice,
   type JobError,
   type JobResult,
   type MediaItem,
-  type ResolveJob
+  type ResolveJob,
+  type ServerConfig
 } from '../utils/media'
 import { watchJob, type WatchHandle } from '../utils/job-stream'
 
@@ -74,6 +77,9 @@ const resolver = useResolverStore()
 
 const input = ref('')
 const job = ref<ResolveJob | null>(null)
+const directResult = ref<DirectResult | null>(null)
+const directBusy = ref(false)
+const serverDownload = ref(true)
 const error = ref<ErrorNotice | null>(null)
 const health = ref<'unknown' | 'checking' | 'online' | 'offline'>('unknown')
 const healthVersion = ref('')
@@ -159,6 +165,7 @@ const QUALITY_OPTIONS = [
 const TEMPLATE_LABELS = { video: '视频', images: '图片', live: '实况' } as const
 
 const busy = computed(() => isBusy(job.value))
+const busyAny = computed(() => busy.value || directBusy.value)
 const result = computed(() => job.value?.result ?? null)
 const imageMedia = computed(() => result.value?.media.filter((item) => item.kind === 'image') ?? [])
 const liveNotice = computed(() => liveHint(result.value?.live))
@@ -287,10 +294,10 @@ const platformHint = computed(() => {
   return '普通视频和图文不需要 Cookie；实况动图的动轨需要配置 Cookie。'
 })
 
-async function apiFetch(path: string, init: RequestInit = {}) {
+async function apiFetch(path: string, init: RequestInit = {}, timeoutMs = 10_000) {
   return fetch(joinUrl(resolver.baseUrl, path), {
     ...init,
-    signal: AbortSignal.timeout(10_000),
+    signal: AbortSignal.timeout(timeoutMs),
     headers: {
       authorization: `Bearer ${resolver.token}`,
       ...(init.headers ?? {})
@@ -308,6 +315,16 @@ async function checkHealth() {
     const data = (await response.json()) as { version?: string }
     healthVersion.value = data.version ?? ''
     health.value = 'online'
+    try {
+      const configResponse = await apiFetch('/api/config')
+      if (configResponse.ok) {
+        const configData = (await configResponse.json()) as ServerConfig
+        serverDownload.value = configData.serverDownload !== false
+        if (!serverDownload.value && resolver.mode === 'full') resolver.setMode('direct')
+      }
+    } catch {
+      /* 旧版服务没有 serverDownload 字段时按本机完整模式处理 */
+    }
   } catch {
     health.value = 'offline'
     healthVersion.value = ''
@@ -622,6 +639,12 @@ function resetJob(removeRemote = true) {
 }
 
 function askReset() {
+  if (resolver.mode === 'direct') {
+    if (directBusy.value) return
+    directResult.value = null
+    error.value = null
+    return
+  }
   pendingReset.value = busy.value ? 'cancel' : 'clear'
   showDialog(confirmDialog.value)
 }
@@ -971,13 +994,74 @@ function startWatching(id: string) {
   })
 }
 
+async function resolveDirect() {
+  const text = input.value.trim()
+  if (!text || busyAny.value) return
+  submittedInput.value = text
+  directResult.value = null
+  error.value = null
+  health.value = 'online'
+  directBusy.value = true
+
+  try {
+    const response = await apiFetch(
+      '/api/direct',
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          text,
+          ...(resolver.maxHeight ? { maxHeight: resolver.maxHeight } : {}),
+          fileNameTemplate: resolver.fileNameTemplate
+        })
+      },
+      60_000
+    )
+    const data = (await response.json().catch(() => null)) as {
+      result?: DirectResult
+      error?: JobError
+    } | null
+
+    if (response.status === 401) {
+      error.value = normalizeError({
+        code: 'UNAUTHORIZED',
+        message: 'Token 不正确，请在设置里重新填写'
+      })
+      openSettings()
+      return
+    }
+    if (!response.ok || !data?.result) {
+      error.value = normalizeError(data?.error ?? null)
+      return
+    }
+
+    directResult.value = data.result
+  } catch {
+    health.value = 'offline'
+    error.value = {
+      code: 'INTERNAL',
+      message: '连接不上解析服务，请先启动它',
+      action: 'start-service',
+      retryable: true,
+      hint: '按下方状态条里的命令启动服务后再试。'
+    }
+  } finally {
+    directBusy.value = false
+  }
+}
+
 async function resolve() {
   if (!resolver.configured) {
     openSettings()
     return
   }
+  if (resolver.mode === 'direct') {
+    await resolveDirect()
+    return
+  }
+
   const text = input.value.trim()
-  if (!text || busy.value) return
+  if (!text || busyAny.value) return
   submittedInput.value = text
 
   if (job.value) resetJob()
@@ -1024,6 +1108,16 @@ async function resolve() {
       hint: '按下方状态条里的命令启动服务后再试。'
     }
   }
+}
+
+function setMode(next: 'direct' | 'full') {
+  if (busyAny.value) {
+    showToast('当前任务进行中，完成后再切换模式')
+    return
+  }
+  if (next === 'full' && !serverDownload.value) return
+  resolver.setMode(next)
+  error.value = null
 }
 
 function downloadHref(media: MediaItem) {
@@ -1092,7 +1186,7 @@ onBeforeUnmount(() => {
             </button>
           </div>
         </div>
-        <p>粘贴抖音或快手分享文案，解析标题、封面，下载无水印视频或图文。</p>
+        <p>粘贴抖音、快手或 B 站分享文案：直链模式由浏览器直接下载，完整模式经本机服务下载。</p>
       </div>
     </div>
 
@@ -1123,6 +1217,38 @@ onBeforeUnmount(() => {
 
     <p v-if="health === 'offline'" class="media-command">
       在终端运行：<code>{{ START_COMMAND }}</code>
+    </p>
+
+    <div class="media-mode" role="group" aria-label="下载模式">
+      <button
+        class="media-mode-btn"
+        :class="{ 'is-active': resolver.mode === 'direct' }"
+        type="button"
+        :aria-pressed="resolver.mode === 'direct'"
+        :disabled="busyAny"
+        @click="setMode('direct')"
+      >
+        直链下载
+      </button>
+      <button
+        v-if="serverDownload"
+        class="media-mode-btn"
+        :class="{ 'is-active': resolver.mode === 'full' }"
+        type="button"
+        :aria-pressed="resolver.mode === 'full'"
+        :disabled="busyAny"
+        @click="setMode('full')"
+      >
+        完整下载
+      </button>
+    </div>
+    <p class="media-mode-hint">
+      <template v-if="resolver.mode === 'direct'">
+        浏览器直接连接平台 CDN，解析服务只给地址，不代理文件。B 站最高 720P。
+      </template>
+      <template v-else>
+        文件经本机服务下载，支持 1080P 合流、实况动图、抽音频和文件名模板。
+      </template>
     </p>
 
     <dialog ref="settingsDialog" class="media-dialog" aria-labelledby="resolver-form-title">
@@ -1746,7 +1872,7 @@ onBeforeUnmount(() => {
           autocomplete="off"
           autocorrect="off"
           aria-label="分享文案"
-          placeholder="粘贴抖音或快手分享文案或链接，例如：&#10;3.14 复制打开抖音，看看【…】 https://v.douyin.com/xxxx/ 复制此链接…&#10;或：陪伴是最长情的告白 https://v.kuaishou.com/xxxxx 复制此链接…"
+          placeholder="粘贴抖音、快手或 B 站分享文案或链接，例如：&#10;3.14 复制打开抖音，看看【…】 https://v.douyin.com/xxxx/ 复制此链接…&#10;或：陪伴是最长情的告白 https://v.kuaishou.com/xxxxx 复制此链接…&#10;或：【视频标题-哔哩哔哩】 https://b23.tv/xxxxx"
         />
 
         <p v-if="pasteNotice" class="media-hint media-paste-notice" role="status">
@@ -1766,18 +1892,23 @@ onBeforeUnmount(() => {
       </div>
 
       <div class="media-actions">
-        <button class="btn btn-primary" type="submit" :disabled="busy || !input.trim()">
-          <component :is="busy ? Loader2 : Sparkles" :size="17" :class="{ spin: busy }" />
-          {{ busy ? '解析中…' : '解析' }}
+        <button class="btn btn-primary" type="submit" :disabled="busyAny || !input.trim()">
+          <component :is="busyAny ? Loader2 : Sparkles" :size="17" :class="{ spin: busyAny }" />
+          {{ busyAny ? '解析中…' : resolver.mode === 'direct' ? '获取直链' : '解析' }}
         </button>
-        <button v-if="job" class="btn btn-ghost" type="button" @click="askReset">
+        <button
+          v-if="(resolver.mode === 'direct' && directResult) || (resolver.mode === 'full' && job)"
+          class="btn btn-ghost"
+          type="button"
+          @click="askReset"
+        >
           <component :is="busy ? X : Trash2" :size="16" aria-hidden="true" />
           {{ busy ? '取消解析' : '清空结果' }}
         </button>
       </div>
     </form>
 
-    <div v-if="job && busy" class="media-progress-wrap">
+    <div v-if="job && busy && resolver.mode === 'full'" class="media-progress-wrap">
       <div class="media-progress-head">
         <p role="status" aria-live="polite">{{ describeJob(job) }}</p>
         <span v-if="job.status === 'downloading'" class="media-progress-num">
@@ -1813,7 +1944,13 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <article v-if="result" class="panel media-result">
+    <DirectMediaPanel
+      v-if="directResult && resolver.mode === 'direct'"
+      :result="directResult"
+      @reparse="resolve"
+    />
+
+    <article v-if="result && resolver.mode === 'full'" class="panel media-result">
       <div class="media-summary">
         <div v-if="result.cover" class="media-cover">
           <img
@@ -1960,8 +2097,14 @@ onBeforeUnmount(() => {
     </article>
 
     <p class="media-privacy">
-      解析时，链接会发送到本机的解析服务，由本机服务访问抖音或快手获取媒体；书签和 JSON
-      数据仍然只在浏览器里处理。
+      <template v-if="resolver.mode === 'direct'">
+        直链模式下，链接会发送到解析服务获取平台地址；文件由浏览器直接从平台 CDN
+        下载，不经过解析服务。书签和 JSON 数据仍然只在浏览器里处理。
+      </template>
+      <template v-else>
+        解析时，链接会发送到本机的解析服务，由本机服务访问抖音、快手或 B 站获取媒体；书签和 JSON
+        数据仍然只在浏览器里处理。
+      </template>
     </p>
 
     <div v-if="toast" class="media-toast" role="status" aria-live="polite">{{ toast }}</div>

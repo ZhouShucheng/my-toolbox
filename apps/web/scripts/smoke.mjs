@@ -87,6 +87,8 @@ const mediaMock = {
   fileNameTemplate: null,
   eventsBroken: false,
   eventConnections: 0,
+  resolveCalls: 0,
+  directCalls: 0,
   credentials: { douyin: false, kuaishou: false, bilibili: false }
 }
 const LONG_TITLE =
@@ -296,12 +298,24 @@ async function startMediaMock() {
       sendJson(200, { ok: true, version: '0.1.0-mock', platforms: ['douyin'], uptimeSeconds: 1 })
       return
     }
+    if (url.pathname === '/api/config') {
+      sendJson(200, {
+        platforms: ['douyin', 'kuaishou', 'bilibili'],
+        maxFileMb: 512,
+        jobTtlMinutes: 60,
+        serverDownload: true,
+        version: '0.1.0-mock'
+      })
+      return
+    }
     if (url.pathname === '/__state') {
       sendJson(200, {
         deletes: mediaMock.deletes,
         maxHeight: mediaMock.maxHeight,
         fileNameTemplate: mediaMock.fileNameTemplate,
-        eventConnections: mediaMock.eventConnections
+        eventConnections: mediaMock.eventConnections,
+        resolveCalls: mediaMock.resolveCalls,
+        directCalls: mediaMock.directCalls
       })
       return
     }
@@ -390,7 +404,81 @@ async function startMediaMock() {
       response.end()
       return
     }
+    if (url.pathname === '/api/direct' && request.method === 'POST') {
+      const chunks = []
+      for await (const chunk of request) chunks.push(chunk)
+      const body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')
+      const text = String(body.text ?? '')
+      mediaMock.directCalls += 1
+      const fileUrl = `${MEDIA_MOCK_URL}/api/direct/file?token=file-token`
+
+      if (text.includes('直链图文')) {
+        sendJson(200, {
+          result: {
+            platform: 'douyin',
+            kind: 'images',
+            title: '冒烟测试图文直链',
+            author: '测试作者',
+            cover: MOCK_COVER,
+            archiveBase: '抖音_测试作者_冒烟测试图文直链',
+            notices: [],
+            items: [1, 2, 3].map((value, index) => ({
+              index,
+              kind: 'image',
+              label: '1080×1920',
+              fileName: `冒烟直链_${value}.jpg`,
+              size: 64,
+              url: MOCK_COVER,
+              fetchUrl: MOCK_COVER
+            }))
+          }
+        })
+        return
+      }
+
+      sendJson(200, {
+        result: {
+          platform: 'douyin',
+          kind: 'video',
+          title: '冒烟测试直链视频',
+          author: '测试作者',
+          cover: MOCK_COVER,
+          durationMs: 12_000,
+          notices: ['B 站 1080P 及以上需要完整版软件合流下载'],
+          items: [
+            {
+              index: 0,
+              kind: 'video',
+              label: '1080p',
+              fileName: '冒烟直链.mp4',
+              size: 11,
+              url: fileUrl,
+              fetchUrl: fileUrl
+            },
+            {
+              index: 1,
+              kind: 'audio',
+              label: '音频（AAC_抽轨）',
+              fileName: '冒烟直链_音频.m4a',
+              reason: 'AUDIO_REQUIRES_FFMPEG'
+            }
+          ]
+        }
+      })
+      return
+    }
+    if (url.pathname === '/api/direct/file') {
+      const body = Buffer.from('mock-direct')
+      response.writeHead(200, {
+        'content-type': 'video/mp4',
+        'content-length': String(body.length),
+        ...cors
+      })
+      response.end(body)
+      return
+    }
     if (url.pathname === '/api/resolve' && request.method === 'POST') {
+      mediaMock.resolveCalls += 1
       const chunks = []
       for await (const chunk of request) chunks.push(chunk)
       const body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')
@@ -2871,6 +2959,55 @@ try {
     `错误提示没有映射：${await mediaAlert.innerText()}`
   )
   console.log('✓ 解析错误映射成中文提示')
+
+  // 直链模式：只调用 /api/direct，保存文件由浏览器完成
+  await page.getByRole('button', { name: '直链下载', exact: true }).click()
+  await page.locator('.media-mode-hint').getByText('浏览器直接连接平台 CDN').waitFor()
+  const beforeDirect = await (await page.request.get(`${MEDIA_MOCK_URL}/__state`)).json()
+  await shareInput.fill('直链视频 https://v.douyin.com/mock-direct/')
+  await page.getByRole('button', { name: '获取直链', exact: true }).click()
+  await page.getByRole('heading', { level: 2, name: '冒烟测试直链视频' }).waitFor()
+  await page.getByText('浏览器直连平台，文件不经过解析服务').waitFor()
+  await page.getByText('B 站 1080P 及以上需要完整版软件合流下载').waitFor()
+  assert(
+    (await page.getByRole('button', { name: '保存文件', exact: true }).count()) === 1,
+    '直链视频应有保存按钮'
+  )
+  assert((await page.getByText('抽音频需要完整版软件').count()) === 1, '抖音抽音频应提示完整版')
+
+  const directVideoDownloadPromise = page.waitForEvent('download')
+  await page.getByRole('button', { name: '保存文件', exact: true }).click()
+  const directVideoDownload = await directVideoDownloadPromise
+  assert(
+    directVideoDownload.suggestedFilename() === '冒烟直链.mp4',
+    `直链保存文件名异常：${directVideoDownload.suggestedFilename()}`
+  )
+
+  const afterDirect = await (await page.request.get(`${MEDIA_MOCK_URL}/__state`)).json()
+  assert(afterDirect.directCalls === beforeDirect.directCalls + 1, '直链模式没有调用 /api/direct')
+  assert(afterDirect.resolveCalls === beforeDirect.resolveCalls, '直链模式不应创建完整下载任务')
+  console.log('✓ 直链模式：只解析直链，浏览器保存文件，不创建服务端任务')
+
+  await page.getByRole('button', { name: '清空结果', exact: true }).click()
+  await page
+    .getByRole('heading', { level: 2, name: '冒烟测试直链视频' })
+    .waitFor({ state: 'hidden' })
+
+  await shareInput.fill('直链图文 https://v.douyin.com/mock-direct-note/')
+  await page.getByRole('button', { name: '获取直链', exact: true }).click()
+  await page.getByRole('heading', { level: 2, name: '冒烟测试图文直链' }).waitFor()
+  assert((await page.locator('.direct-thumb').count()) === 3, '直链图文应显示 3 张图片')
+  const directZipDownloadPromise = page.waitForEvent('download')
+  await page.getByRole('button', { name: '下载选中 (3)', exact: true }).click()
+  const directZipDownload = await directZipDownloadPromise
+  assert(
+    directZipDownload.suggestedFilename().endsWith('.zip'),
+    `图片打包文件名异常：${directZipDownload.suggestedFilename()}`
+  )
+  console.log('✓ 直链图文：逐张按钮与一键 ZIP 由浏览器完成')
+
+  await page.getByRole('button', { name: '完整下载', exact: true }).click()
+  await page.locator('.media-mode-hint').getByText('文件经本机服务下载').waitFor()
 
   mediaMock.offline = true
   await page.getByRole('button', { name: '检查' }).click()

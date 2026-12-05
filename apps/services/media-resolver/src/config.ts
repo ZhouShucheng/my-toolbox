@@ -23,6 +23,10 @@ export const config = {
   resolveCacheTtlMs: clamp(Number(process.env.RESOLVE_CACHE_TTL_SECONDS ?? 300), 0, 3600) * 1000,
   resolveCacheMax: clamp(Number(process.env.RESOLVE_CACHE_MAX ?? 50), 0, 200),
   resolveTimeoutMs: Number(process.env.RESOLVE_TIMEOUT_MS ?? 25_000),
+  directTimeoutMs: Number(process.env.DIRECT_TIMEOUT_MS ?? 45_000),
+  directProbeOrigin: process.env.DIRECT_PROBE_ORIGIN ?? 'http://127.0.0.1:5173',
+  allowServerDownload:
+    process.env.ALLOW_SERVER_DOWNLOAD !== '0' && process.env.ALLOW_SERVER_DOWNLOAD !== 'false',
   downloadTimeoutMs: Number(process.env.DOWNLOAD_TIMEOUT_MS ?? 10 * 60_000),
   version: '0.1.0',
   userAgent:

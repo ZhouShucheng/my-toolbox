@@ -2261,6 +2261,47 @@ textarea.code-area {
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
 }
 
+.media-mode {
+  display: inline-flex;
+  gap: 3px;
+  margin: 0 0 6px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+}
+
+.media-mode-btn {
+  padding: 5px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.media-mode-btn.is-active {
+  background: var(--primary);
+  color: #fff;
+}
+
+:root[data-theme='dark'] .media-mode-btn.is-active {
+  color: #0b1120;
+}
+
+.media-mode-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.media-mode-hint {
+  margin: 0 0 12px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
 :root[data-theme='dark'] .media-dialog .dialog-foot .btn:not(.btn-primary) {
   border-color: color-mix(in srgb, var(--text) 26%, var(--border));
   background: var(--surface-2);

@@ -1,20 +1,37 @@
 # media-resolver
 
-抖音、快手、B 站视频 / 图文解析与下载服务，供 PWA `/media` 页面调用。
+抖音、快手、B 站视频 / 图文解析与下载服务，供 PWA `/media` 页面调用。两种入口：`POST /api/direct` 只解析并返回浏览器可用的直链，`POST /api/resolve` 建任务完成下载、合流和抽音频。
 
 ## 结构
 
 ```text
 server.ts            启动入口：建目录、读 Token、起队列、监听 8787
-src/                 与平台无关的核心：配置、凭据、错误、任务队列、HTTP 路由、分块下载、解析缓存
-douyin/              抖音适配器（短链、分享页、播放地址、实况动图、下载）
-kuaishou/            快手适配器（短链、INIT_STATE、图集、实况动图、下载）
-bilibili/            B 站适配器（短链、视频、动态图文、DASH 合流、下载）
+src/                 与平台无关的核心：配置、凭据、错误、任务队列、HTTP 路由、分块下载、解析缓存、直链探测（direct.ts）、标签映射（labels.ts）
+douyin/              抖音适配器（短链、分享页、播放地址、实况动图、下载、直链）
+kuaishou/            快手适配器（短链、INIT_STATE、图集、实况动图、下载、直链）
+bilibili/            B 站适配器（短链、视频、动态图文、DASH 合流、下载、html5 直链）
 docs/                接口契约、探测记录
 test/                单元测试（固定样本，不访问真实平台）
 ```
 
 新增平台时在 `apps/services/media-resolver/<platform>/` 下写适配器，并在 `src/adapters.ts` 注册；不改 `src/` 里的队列和路由。
+
+## 直链模式
+
+`POST /api/direct` 只解析、不建任务、不落盘。`options.direct` 为 true 时：
+
+- 三个平台都跳过 Cookie、第三方兜底和实况动图探测，强制匿名；
+- 每个条目填 `direct.openUrl`（新标签 / 播放器）与可选的 `direct.fetchUrl`（`ACAO: *`）、`size`；
+- 拿不到地址时填 `reason`（`REFERER_REQUIRED` / `AUDIO_REQUIRES_FFMPEG` 等）；
+- 文件名由 `src/direct.ts` 用与完整模式相同的模板渲染。
+
+平台细节：
+
+- 抖音：`play` 接口的 302 没有 CORS，`douyin/direct.ts` 在服务端跟到最终 CDN；最终地址拒绝任何 Referer，前端必须用 `no-referrer`。媒体白名单包含 `bdcgslb.com`。
+- 快手：CDN 地址可直接打开和 fetch；图片节点 `p6 / p17 / p24` 可能没有 CORS，`kuaishou/direct.ts` 会改用 `p3 / p2 / p1`。
+- B 站：`bilibili/direct.ts` 用 `fnval=1&platform=html5&high_quality=1` 取匿名 720P，节点轮换且只有部分带 CORS，最多重试 4 次；1080P DASH 不返回，只给 `notices`。
+
+`ALLOW_SERVER_DOWNLOAD=0` 时 `/api/resolve` 和 `/api/jobs/*` 全部返回 `403 SERVER_DOWNLOAD_DISABLED`，用于云上直链部署；默认开启，`/api/config` 暴露 `serverDownload`。直链模式绝不由服务器转发媒体字节。
 
 下载只做字节流复制：不转码、不二次有损压缩；文件扩展名只按内容类型命名，不改变内容。平台源本身可能是压缩/转码版本。
 
@@ -97,26 +114,29 @@ test/                单元测试（固定样本，不访问真实平台）
 
 ## 环境变量
 
-| 变量                        | 默认                   | 说明                           |
-| --------------------------- | ---------------------- | ------------------------------ |
-| `HOST`                      | `127.0.0.1`            | 不要改成 `0.0.0.0`             |
-| `PORT`                      | `8787`                 |                                |
-| `DATA_DIR`                  | `apps/services/data/`  | 临时文件、Token、会话状态      |
-| `MAX_FILE_MB`               | `512`                  | 单个文件上限                   |
-| `JOB_TTL_MINUTES`           | `60`                   | 完成后保留时长                 |
-| `MAX_QUEUE`                 | `20`                   | 排队上限，超过返回 `BUSY`      |
-| `DOWNLOAD_CONNECTIONS`      | `4`                    | 分块下载并发数，`1` 关闭分块   |
-| `DOWNLOAD_CHUNK_MIN_MB`     | `4`                    | 小于该大小直接单流             |
-| `DOWNLOAD_RETRIES`          | `2`                    | 单段重试次数                   |
-| `RESOLVE_CACHE_TTL_SECONDS` | `300`                  | 解析缓存 TTL，`0` 关闭         |
-| `RESOLVE_CACHE_MAX`         | `50`                   | 解析缓存最大条目数             |
-| `ALLOWED_ORIGINS`           | 4173 / 5173 的本地地址 | CORS 白名单                    |
-| `DOUYIN_COOKIE`             | 空                     | 抖音实况动图凭据，覆盖文件     |
-| `KUAISHOU_COOKIE`           | 空                     | 快手实况动图凭据，覆盖文件     |
-| `BILIBILI_COOKIE`           | 空                     | B 站 1080p 凭据，覆盖文件      |
-| `THIRD_PARTY_API_URL`       | 空                     | 第三方兜底地址，启用时覆盖文件 |
-| `THIRD_PARTY_API_KEY`       | 空                     | 第三方兜底密钥，覆盖文件       |
-| `THIRD_PARTY_ENABLED`       | 空                     | `1` / `true` 启用第三方兜底    |
+| 变量                        | 默认                    | 说明                           |
+| --------------------------- | ----------------------- | ------------------------------ |
+| `HOST`                      | `127.0.0.1`             | 不要改成 `0.0.0.0`             |
+| `PORT`                      | `8787`                  |                                |
+| `DATA_DIR`                  | `apps/services/data/`   | 临时文件、Token、会话状态      |
+| `MAX_FILE_MB`               | `512`                   | 单个文件上限                   |
+| `JOB_TTL_MINUTES`           | `60`                    | 完成后保留时长                 |
+| `MAX_QUEUE`                 | `20`                    | 排队上限，超过返回 `BUSY`      |
+| `DOWNLOAD_CONNECTIONS`      | `4`                     | 分块下载并发数，`1` 关闭分块   |
+| `DOWNLOAD_CHUNK_MIN_MB`     | `4`                     | 小于该大小直接单流             |
+| `DOWNLOAD_RETRIES`          | `2`                     | 单段重试次数                   |
+| `RESOLVE_CACHE_TTL_SECONDS` | `300`                   | 解析缓存 TTL，`0` 关闭         |
+| `RESOLVE_CACHE_MAX`         | `50`                    | 解析缓存最大条目数             |
+| `DIRECT_TIMEOUT_MS`         | `45000`                 | 直链解析超时                   |
+| `DIRECT_PROBE_ORIGIN`       | `http://127.0.0.1:5173` | 探测 CORS 时发送的 Origin      |
+| `ALLOW_SERVER_DOWNLOAD`     | 开启                    | `0` 关闭完整下载，只留直链     |
+| `ALLOWED_ORIGINS`           | 4173 / 5173 的本地地址  | CORS 白名单                    |
+| `DOUYIN_COOKIE`             | 空                      | 抖音实况动图凭据，覆盖文件     |
+| `KUAISHOU_COOKIE`           | 空                      | 快手实况动图凭据，覆盖文件     |
+| `BILIBILI_COOKIE`           | 空                      | B 站 1080p 凭据，覆盖文件      |
+| `THIRD_PARTY_API_URL`       | 空                      | 第三方兜底地址，启用时覆盖文件 |
+| `THIRD_PARTY_API_KEY`       | 空                      | 第三方兜底密钥，覆盖文件       |
+| `THIRD_PARTY_ENABLED`       | 空                      | `1` / `true` 启用第三方兜底    |
 
 ## 运行
 

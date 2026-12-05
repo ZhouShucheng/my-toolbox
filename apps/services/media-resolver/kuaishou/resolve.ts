@@ -3,6 +3,7 @@ import { config } from '../src/config.ts'
 import { buildCoverCandidates } from '../src/cover.ts'
 import { AppError } from '../src/errors.ts'
 import type { LiveInfo, ResolvedMedia, ResolveOptions } from '../src/platform.ts'
+import { enrichKuaishouDirect } from './direct.ts'
 import { getKuaishouLive, getKuaishouOriginCover } from './live.ts'
 import { liveAudioUrl, readPhoto, toResolvedMedia, type KuaishouPhotoNode } from './share.ts'
 import {
@@ -59,44 +60,48 @@ async function withLive(
   id: string,
   input: string,
   signal: AbortSignal,
-  maxHeight?: number
+  options: ResolveOptions
 ): Promise<ResolvedMedia> {
-  const resolved = toResolvedMedia(photo, id, maxHeight)
-  const live = await getKuaishouLive(photo, id, input, signal)
-  if (live.detected) {
-    const info: LiveInfo = {
-      detected: true,
-      motionAvailable: live.videos.length > 0,
-      provider: live.videos.length > 0 ? (live.provider ?? 'local') : undefined,
-      reason: live.reason
-    }
-    resolved.live = info
+  const resolved = toResolvedMedia(photo, id, options.maxHeight)
+  if (!options.direct) {
+    const live = await getKuaishouLive(photo, id, input, signal)
+    if (live.detected) {
+      const info: LiveInfo = {
+        detected: true,
+        motionAvailable: live.videos.length > 0,
+        provider: live.videos.length > 0 ? (live.provider ?? 'local') : undefined,
+        reason: live.reason
+      }
+      resolved.live = info
 
-    if (live.videos.length > 0 && resolved.items.length > 0) {
-      const motionMs = appendLiveMedia(resolved.items, live.videos, `kuaishou_${id}`)
-      if (motionMs > 0) resolved.durationMs = motionMs
-      resolved.kind = 'live'
-    } else {
-      // 动图轨拿不到时，快手通常仍给实况音频，直接按字节下载
-      const audio = liveAudioUrl(photo)
-      if (audio && resolved.items.length > 0) {
-        resolved.items.push({
-          index: resolved.items.length,
-          kind: 'audio',
-          label: DIRECT_AUDIO_LABEL,
-          fileNameBase: `kuaishou_${id}_音频`,
-          source: audio,
-          audioDirect: true
-        })
+      if (live.videos.length > 0 && resolved.items.length > 0) {
+        const motionMs = appendLiveMedia(resolved.items, live.videos, `kuaishou_${id}`)
+        if (motionMs > 0) resolved.durationMs = motionMs
+        resolved.kind = 'live'
+      } else {
+        // 动图轨拿不到时，快手通常仍给实况音频，直接按字节下载
+        const audio = liveAudioUrl(photo)
+        if (audio && resolved.items.length > 0) {
+          resolved.items.push({
+            index: resolved.items.length,
+            kind: 'audio',
+            label: DIRECT_AUDIO_LABEL,
+            fileNameBase: `kuaishou_${id}_音频`,
+            source: audio,
+            audioDirect: true
+          })
+        }
       }
     }
   }
 
-  const origin = await getKuaishouOriginCover(id, signal)
+  const origin = options.direct ? null : await getKuaishouOriginCover(id, signal)
   const coverBase = `${safeBaseName(resolved.title, `kuaishou_${id}`)}_封面`
   resolved.coverCandidates = buildCoverCandidates(resolved, coverBase, isKuaishouMediaHost, {
     origins: [resolved.cover, origin].filter((url): url is string => Boolean(url))
   })
+
+  if (options.direct) await enrichKuaishouDirect(resolved, signal)
 
   return resolved
 }
@@ -106,7 +111,6 @@ export async function resolveKuaishou(
   signal: AbortSignal,
   options: ResolveOptions = {}
 ): Promise<ResolvedMedia> {
-  const { maxHeight } = options
   const extracted = extractUrl(input)
   if (!extracted) throw new AppError('INVALID_URL', '没有找到快手链接', 400)
 
@@ -121,5 +125,5 @@ export async function resolveKuaishou(
   const photo = await fetchPhoto(id, signal)
   if (!photo) throw new AppError('RESOLVE_FAILED', '作品不存在、已删除，或暂时无法解析', 422)
 
-  return withLive(photo, id, input, signal, maxHeight)
+  return withLive(photo, id, input, signal, options)
 }

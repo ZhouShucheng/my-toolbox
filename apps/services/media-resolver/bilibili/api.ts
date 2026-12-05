@@ -119,6 +119,27 @@ export async function fetchProgressive(
     `/x/player/playurl?bvid=${encodeURIComponent(bvid)}&cid=${cid}&qn=${qn}&fnval=1&fourk=1`,
     signal
   )
+  return toProgressiveResult(data)
+}
+
+/**
+ * B 站移动网页播放接口。返回的 CDN 地址不校验 Referer，部分节点还带 CORS，
+ * 适合浏览器直接打开或 fetch；普通 fnval=1 地址只能带桌面 UA + B 站 Referer 下载。
+ */
+export async function fetchProgressiveHtml5(
+  bvid: string,
+  cid: number,
+  signal: AbortSignal,
+  qn = 64
+): Promise<ProgressiveResult> {
+  const data = await getJson<{ quality?: number; durl?: PlayUrlDurl[] }>(
+    `/x/player/playurl?bvid=${encodeURIComponent(bvid)}&cid=${cid}&qn=${qn}&fnval=1&fourk=1&platform=html5&high_quality=1&_=${Date.now()}`,
+    signal
+  )
+  return toProgressiveResult(data)
+}
+
+function toProgressiveResult(data: { quality?: number; durl?: PlayUrlDurl[] }): ProgressiveResult {
   const segments: ProgressiveSegment[] = []
   for (const entry of data.durl ?? []) {
     if (!entry.url) continue

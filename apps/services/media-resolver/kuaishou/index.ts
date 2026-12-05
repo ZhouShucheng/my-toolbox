@@ -12,7 +12,8 @@ export const kuaishouAdapter: PlatformAdapter = {
     return extractUrl(input) !== null
   },
   resolve(input, signal, options) {
-    const timeout = AbortSignal.any([signal, AbortSignal.timeout(config.resolveTimeoutMs)])
+    const timeoutMs = options?.direct ? config.directTimeoutMs : config.resolveTimeoutMs
+    const timeout = AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)])
     return resolveKuaishou(input, timeout, options)
   },
   async download(item, dir, onProgress, signal) {

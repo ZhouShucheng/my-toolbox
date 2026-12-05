@@ -14,7 +14,8 @@
 
 - 一个自用的**本地小工具 PWA**：首页用卡片展示工具；手机 / 电脑可用，可安装到主屏幕，离线可用。书签与 JSON 数据只在浏览器里处理。
 - 现有 **JSON 格式化**、**书签管理** 和 **视频解析** 三个工具；工具注册表在 `src/tools.ts`，路由在 `src/router/index.ts`，工具页全部懒加载。
-- 视频解析由独立的本机服务 `media-resolver` 提供（`apps/services/media-resolver`，端口 8787）；PWA 页面只负责粘贴、任务事件流、兜底轮询和下载。服务没启动时页面给出启动命令。
+- 视频解析由独立的本机服务 `media-resolver` 提供（`apps/services/media-resolver`，端口 8787）；PWA 页面负责粘贴、直链结果、任务事件流、兜底轮询和下载。服务没启动时页面给出启动命令。
+- 页面有两种模式：**直链下载**（`POST /api/direct`，浏览器直接连平台 CDN，服务器零媒体流量）和 **完整下载**（`POST /api/resolve`，经本机服务下载、合流、抽音频）。`/api/config` 的 `serverDownload: false` 时只显示直链模式，云上部署用。
 - 技术栈：Vue 3 + TypeScript + Vite 6，Vue Router（hash 模式），Pinia（主题 + 解析服务配置），原生 CSS，手写 Service Worker；pnpm 10、Node >= 22.18。详细版本见 `docs/architecture.md`。
 
 ## 关键规则
@@ -30,6 +31,8 @@
 - 改 UI 或使用现代 Web API 前，可按需加载 `modern-web-guidance` skill（或 `@modern-web-guidance`）查相关指南；指南只是参考，不覆盖本项目约束，落地后仍要跑测试和 UI 冒烟。
 - 新特性以 Baseline Widely available 为底线；不够 Baseline 时必须特性检测或给轻量回退，不引入 polyfill 依赖。
 - 视频解析不要把链接发给第三方解析 API；只调用本机 `127.0.0.1:8787`。去水印只使用平台返回的干净源，不做像素处理。
+- 直链模式不代理媒体：只使用服务端返回的 `fetchUrl` / `url`，由浏览器下载；不要新增服务器中转文件的路由。超过 64 MB 的文件改为新标签打开，不进 Blob。
+- 抖音 CDN 拒绝任何 Referer，直链的 `fetch` 必须 `referrerPolicy: 'no-referrer'`，`<a>` 必须 `rel="noreferrer"`。
 - 本地服务器只绑定 `127.0.0.1`。
 
 ## 常用命令

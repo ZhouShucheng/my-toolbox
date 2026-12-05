@@ -61,6 +61,51 @@ export type ErrorAction =
   | 'start-service'
   | 'none'
 
+export type DirectMode = 'direct' | 'full'
+
+export type DirectReason =
+  | 'NO_CORS'
+  | 'REFERER_REQUIRED'
+  | 'MERGE_REQUIRED'
+  | 'LOGIN_REQUIRED'
+  | 'AUDIO_REQUIRES_FFMPEG'
+  | 'MOTION_REQUIRES_COOKIE'
+
+export interface DirectItem {
+  index: number
+  kind: 'video' | 'image' | 'audio'
+  label: string
+  fileName: string
+  size?: number
+  url?: string
+  fetchUrl?: string
+  reason?: DirectReason
+}
+
+export interface DirectResult {
+  platform: string
+  kind: 'video' | 'images' | 'live'
+  title: string
+  desc?: string
+  author?: string
+  cover?: string
+  durationMs?: number
+  publishedAt?: number
+  live?: LiveInfo
+  qualityFallback?: boolean
+  archiveBase?: string | null
+  notices: string[]
+  items: DirectItem[]
+}
+
+export interface ServerConfig {
+  platforms: string[]
+  maxFileMb: number
+  jobTtlMinutes: number
+  serverDownload: boolean
+  version: string
+}
+
 export interface JobError {
   code: string
   message: string
