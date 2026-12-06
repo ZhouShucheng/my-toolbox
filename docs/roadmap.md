@@ -208,7 +208,7 @@ docs/
 - [x] 部署前准备：`RESOLVER_TOKEN` 环境变量、120 秒冷启动超时、Dockerfile、`.dockerignore`、`render.yaml`。
 - [x] 在 Render 创建免费 Web Service：`https://my-toolbox-resolver.onrender.com`，`/health` 200。
 - [x] 跨 IP 验证：抖音、快手在 Render 上可用；抖音云端探测失败时下发播放地址，手机跟随 302 后 206；快手视频 / 音频 206。
-- [x] 跨 IP 验证 B 站：Render 新加坡 IP 请求 B 站 API 大量返回 412，12 次只有 1 次成功；结论是 B 站云端解析在 Render 上不可靠，B 站继续走 App 本地解析。
+- [x] 跨 IP 验证 B 站：412 来自机房 IP 缺少 `buvid` 指纹，补上匿名指纹后连续 5 次 `/api/plan` 均 200，视频 / 音频直链 206；云端匿名上限 480p，1080P 仍需有效 `SESSDATA`，B 站 1080P 继续走 App 本地解析。
 - [ ] 公网 Web 可先支持抖音 / 快手；B 站 Web 暂不保证，等国内服务器或客户端方案。
 - [ ] 按 `apps/services/media-resolver/docs/deploy.md` 部署：TLS 反向代理、`ALLOW_SERVER_DOWNLOAD=0`、Bearer Token、`RATE_LIMIT_PER_MINUTE`、`ALLOWED_ORIGINS`。
 - [ ] 在不同公网 IP 的机器上跑 `verify-bilibili.mjs`，记录 B 站签名地址是否绑 IP。

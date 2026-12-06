@@ -101,6 +101,9 @@ test/                单元测试（固定样本，不访问真实平台）
 ## 平台实现要点（B 站）
 
 - 短链 `b23.tv` / `bili2233.cn` 302 展开，逐跳校验只允许 B 站域名。
+- 所有 `api.bilibili.com` 请求都带桌面 `user-agent`、`Referer`、`Origin` 和匿名 `buvid3` / `buvid4`（`x/frontend/finger/spi`，缓存 6 小时）；HTTP 412 时刷新指纹重试一次。机房 IP 缺指纹会被风控。
+- 带 `SESSDATA` 的 Cookie 原样发送，不混入匿名指纹：B 站把会话绑定在浏览器自己的 `buvid3` 上。
+- 匿名最多 480p；1080P DASH 需要有效 `SESSDATA`。
 - 视频：`x/web-interface/view` 取标题、封面、作者、分 P；链接带 `?p=` 时只解析该 P，默认第 1 P。
 - 匿名 `fnval=1` 给渐进式 MP4，最高 720p、单文件带音轨；保存 `BILIBILI_COOKIE`（含 `SESSDATA`）后改用 `fnval=16` DASH，按 `maxHeight` 用 `qn=120` / `116` / `74` 请求并取符合上限的最高分辨率，再用 `ffmpeg -c copy` 合流，失败回退渐进式。4K 需要账号本身有权限，否则平台回落到可用档。
 - DASH 只做无损封装；分段 `durl` 用 `ffmpeg -f concat -c copy` 拼接。主地址不可达时按官方 `backup_url` 依次重试。
