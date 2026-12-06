@@ -38,3 +38,44 @@ test('抖音 CDN 探测失败时仍返回播放地址，交给客户端跟随 30
     globalThis.fetch = originalFetch
   }
 })
+
+test('抖音跟完 302 但探测失败时，仍把 CDN 地址交给设备直接下载', async () => {
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = (async (input: string | URL | Request) => {
+    const url = String(input)
+    if (url.includes('/aweme/v1/play/')) {
+      return new Response(null, {
+        status: 302,
+        headers: { location: 'https://v5-colda.douyinvod.com/video/tos/test.mp4' }
+      })
+    }
+    throw new Error('cdn blocked from datacenter')
+  }) as typeof fetch
+
+  try {
+    const resolved: ResolvedMedia = {
+      platform: 'douyin',
+      kind: 'video',
+      title: '测试',
+      items: [
+        {
+          index: 0,
+          kind: 'video',
+          label: '待下载',
+          fileNameBase: 'base',
+          source: 'video-id'
+        }
+      ]
+    }
+
+    await enrichDouyinDirect(resolved, 1080, AbortSignal.timeout(2000))
+    assert.equal(resolved.items[0]?.label, '1080p')
+    assert.equal(
+      resolved.items[0]?.direct?.fetchUrl,
+      'https://v5-colda.douyinvod.com/video/tos/test.mp4'
+    )
+    assert.equal(resolved.items[0]?.direct?.size, undefined)
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})

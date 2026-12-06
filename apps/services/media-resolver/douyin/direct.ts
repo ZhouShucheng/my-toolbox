@@ -25,6 +25,7 @@ export async function enrichDouyinDirect(
     let chosenHeight = 0
     let fallbackPlayUrl = ''
     let fallbackRatio = ''
+    let redirected: { ratio: string; playUrl: string; cdnUrl: string } | null = null
     for (const ratio of ratiosForMaxHeight(maxHeight)) {
       const playUrl = ratioUrl(video.source, ratio)
       fallbackPlayUrl ||= playUrl
@@ -34,7 +35,14 @@ export async function enrichDouyinDirect(
         headers: { 'user-agent': config.userAgent },
         allowHost: isDouyinMediaHost
       })
-      if (!probe.ok || !probe.contentType?.startsWith('video/')) continue
+      if (!probe.ok || !probe.contentType?.startsWith('video/')) {
+        // 机房 IP 可能跟完了 302、却连不上 CDN 或拿不到大小；记下 CDN 地址，
+        // 让设备用自己的网络直接 fetch，比强制「打开」少一步。
+        if (!redirected && probe.finalUrl !== playUrl) {
+          redirected = { ratio, playUrl, cdnUrl: probe.finalUrl }
+        }
+        continue
+      }
 
       video.label = ratio
       video.direct = {
@@ -45,11 +53,16 @@ export async function enrichDouyinDirect(
       chosenHeight = RATIO_HEIGHTS[ratio] ?? 0
       break
     }
-    // 云端机房 IP 可能无法探测抖音 CDN；仍把播放地址交给客户端，
-    // 由设备网络跟随 302，避免云端探测失败导致整条计划没有地址。
+    // 云端机房 IP 可能无法探测抖音 CDN；仍把地址交给客户端，
+    // 由设备网络直接下载或跟随 302，避免整条计划没有可用地址。
     if (!video.direct && fallbackPlayUrl) {
-      video.label = fallbackRatio
-      video.direct = { openUrl: fallbackPlayUrl }
+      if (redirected) {
+        video.label = redirected.ratio
+        video.direct = { openUrl: redirected.playUrl, fetchUrl: redirected.cdnUrl }
+      } else {
+        video.label = fallbackRatio
+        video.direct = { openUrl: fallbackPlayUrl }
+      }
     }
     if (chosenHeight > 0 && maxHeight && chosenHeight < maxHeight) {
       resolved.qualityFallback = true
