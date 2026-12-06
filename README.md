@@ -20,6 +20,13 @@ Web 只做**直链**：服务端解析平台 CDN 地址，文件由浏览器直�
 
 前端说明见 [`apps/web/README.md`](apps/web/README.md)，App 入口见 [`apps/app/README.md`](apps/app/README.md)，服务说明见 [`apps/services/README.md`](apps/services/README.md)。
 
+## 线上地址
+
+- Web：<https://my-toolbox-dm8.pages.dev>（Cloudflare Pages，构建时默认解析地址已指向云端）
+- 解析服务：<https://my-toolbox-resolver.onrender.com>（Render Free，只给地址、不代理媒体）
+
+Web 端 B 站匿名最高 720p；B 站 1080P 合流、抽音频、实况动图在 Android App 里完成。
+
 ## 快速开始
 
 ```bash

@@ -12,7 +12,7 @@
 
 ## 项目概览
 
-- 一个自用的**本地小工具 PWA**：首页用卡片展示工具；手机 / 电脑可用，可安装到主屏幕，离线可用。书签与 JSON 数据只在浏览器里处理。
+- 一个自用的**小工具 PWA**：首页用卡片展示工具；手机 / 电脑可用，可安装到主屏幕，离线可用。书签与 JSON 数据只在浏览器里处理。线上地址 `https://my-toolbox-dm8.pages.dev`（Cloudflare Pages）。
 - 现有 **JSON 格式化**、**书签管理** 和 **视频直链** 三个工具；工具注册表在 `src/tools.ts`，路由在 `src/router/index.ts`，工具页全部懒加载。
 - 视频直链由独立服务 `media-resolver` 提供（`apps/services/media-resolver`，端口 8787）；Web 页面负责粘贴、直链结果和浏览器下载，服务不代理媒体字节。服务没启动时页面给出启动命令。
 - Web **只做直链**：调用 `POST /api/direct`。完整下载、任务队列、Cookie、第三方兜底、文件名模板、下载历史全部在 `apps/app`（Android / iOS）里，不在 Web 页面。
@@ -24,7 +24,10 @@
 - 数据只存本机 localStorage；所有读写都包 `try/catch`，隐私模式 / 容量满时不能崩。
 - 用户输入只通过 `{{ }}` 渲染，**禁止 `v-html`**。
 - 加工具必须懒加载（`() => import(...)`），不要把所有工具打进首页主包。
-- 改 `public/sw.js` 的应用壳 URL 或缓存策略时，**必须递增 `CACHE_NAME`**（当前 `toolbox-v4`）。
+- 改 `public/sw.js` 的应用壳 URL 或缓存策略时，**必须递增 `CACHE_NAME`**（当前 `toolbox-v6`）。
+- 线上构建用 `VITE_RESOLVER_BASE_URL` 指定默认解析地址（当前 `https://my-toolbox-resolver.onrender.com`）；改部署地址时同步改 Render 的 `ALLOWED_ORIGINS` / `DIRECT_PROBE_ORIGIN`。
+- `vite.config.ts` 的 `build.manifest` 生成 `dist/manifest.json`，SW 依赖它预缓存懒加载分块；不要关掉。
+- `public/_headers` 是 Cloudflare Pages 缓存头配置（`sw.js` / `index.html` 不缓存，`/assets/*` 长缓存）。
 - `index.html` 内联主题脚本与 `src/stores/settings.ts` 的键名和判断逻辑**必须一致**，否则首屏会闪。
 - 不引入 UI 组件库；图标优先 lucide，其次内联 SVG。
 - `lucide-vue-next` 在 `package.json` 里用 tarball URL 锁版本；不要随手改回 `^0.468.0` 后不验证安装。

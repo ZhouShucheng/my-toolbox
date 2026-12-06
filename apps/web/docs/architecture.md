@@ -63,11 +63,13 @@ index.html
 - `public/manifest.webmanifest`：`display: standalone`、`id: "/"`、192/512/maskable 图标。
 - `public/sw.js`：
   - 安装时预缓存应用壳（`./`、`index.html`、manifest、图标）。
+  - 再读取构建产物的 `manifest.json`，预缓存首页和全部懒加载分块（含 MediaView / JSON / 书签等路由）。
   - 页面导航：**网络优先**，失败回退缓存 `index.html`。
   - 同源静态资源：**缓存优先 + 后台更新**（stale-while-revalidate）。
   - 只处理同源 `GET`。
+- `vite.config.ts` 的 `build.manifest` 输出 `dist/manifest.json`，供 SW 读取分块清单；`public/_headers` 给固定路径设置缓存头（`sw.js` / `index.html` 不缓存，`/assets/*` 长缓存）。
 - `src/main.ts` 只在 `import.meta.env.PROD` 注册 SW，开发环境不注册。
-- 改动应用壳 URL 或缓存策略时，**必须递增 `CACHE_NAME`**（当前 `toolbox-v3`）。
+- 改动应用壳 URL 或缓存策略时，**必须递增 `CACHE_NAME`**（当前 `toolbox-v6`）。
 - 视频直链服务在 `127.0.0.1:8787`，属于跨源请求；SW 只处理同源 `GET`，不会缓存解析接口响应。以后若在同源加 API，记得在 `sw.js` 里排除。
 - 当前假设部署在域名根路径 `/`。如果改到子路径：同步改 `index.html` 的 manifest 链接、manifest 的 `start_url`/`scope`、SW 注册的 `BASE_URL`。
 - iOS 限制：必须 Safari「添加到主屏幕」；无后台同步/蓝牙等；存储可能被系统回收。

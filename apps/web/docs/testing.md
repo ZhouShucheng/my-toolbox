@@ -109,6 +109,19 @@ curl -I http://127.0.0.1:4173/sw.js
 curl -I http://127.0.0.1:4173/icons/icon-192.png
 ```
 
+线上（Cloudflare Pages）再确认：
+
+```bash
+curl -I https://my-toolbox-dm8.pages.dev/
+curl -I https://my-toolbox-dm8.pages.dev/sw.js
+curl -I https://my-toolbox-dm8.pages.dev/manifest.json
+curl -s -X OPTIONS https://my-toolbox-resolver.onrender.com/api/config \
+  -H 'Origin: https://my-toolbox-dm8.pages.dev' \
+  -H 'access-control-request-method: GET' -D - -o /dev/null
+```
+
+预检响应必须带 `access-control-allow-origin: https://my-toolbox-dm8.pages.dev`；再用 Playwright 断网重载首页和视频直链页，确认离线仍能渲染。
+
 ## 本机限制
 
 - 运行在 Android 手机上的 Ubuntu，无显示器；Playwright headless Chromium 可做 UI 验证。

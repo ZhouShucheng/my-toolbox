@@ -129,3 +129,4 @@ node apps/services/media-resolver/scripts/verify-bilibili.mjs \
   - 抖音：`/api/plan` 正常；云端探测 CDN 可能失败，但会返回播放地址，手机端跟随 302 后返回 206。
   - 快手：视频和音频直链从手机探测均返回 206。
 - 结论：Render 免费服务可以承载抖音、快手和 B 站 1080P；B 站 1080P 依赖有效的 `BILIBILI_COOKIE`，Cookie 过期后自动降到匿名 480p。
+- 公网 Web 已部署到 Cloudflare Pages：`https://my-toolbox-dm8.pages.dev`。Render 的 `ALLOWED_ORIGINS` 与 `DIRECT_PROBE_ORIGIN` 均为该域名，CORS 预检返回 `access-control-allow-origin`；改环境变量后需要触发一次部署才会生效。

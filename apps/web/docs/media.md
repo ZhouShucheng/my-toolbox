@@ -22,6 +22,26 @@
 
 设置里只有服务地址、Token 和画质上限。Token 只保存在本机浏览器 localStorage（键 `toolbox:resolver`），不会上传。画质只影响主视频，改后需要重新解析；B 站匿名最高 720p。
 
+## 公网部署
+
+- 线上地址：<https://my-toolbox-dm8.pages.dev>，Cloudflare Pages 项目 `my-toolbox`，纯静态。
+- 构建时用 `VITE_RESOLVER_BASE_URL` 写入默认解析地址；线上构建已指向 `https://my-toolbox-resolver.onrender.com`，用户只需要在设置里填 Token：
+
+  ```bash
+  VITE_RESOLVER_BASE_URL=https://my-toolbox-resolver.onrender.com pnpm build:web
+  ```
+
+- 部署命令（需要 Cloudflare API Token 和 Account ID）：
+
+  ```bash
+  cd apps/web
+  wrangler pages deploy ./dist --project-name my-toolbox --branch main
+  ```
+
+- Render 侧需要把 `ALLOWED_ORIGINS` 和 `DIRECT_PROBE_ORIGIN` 设为 `https://my-toolbox-dm8.pages.dev`，否则浏览器跨源请求和直链探测都会被拦。
+- 云端 B 站解析需要有效 `BILIBILI_COOKIE`；匿名只有 480p，Web 直链走 html5 接口最高 720p，1080P 合流只在 App 里。
+- 页面离线可用：Service Worker 安装时按构建清单 `manifest.json` 预缓存首页和所有懒加载分块。
+
 ## 交互流程
 
 - 输入框接受完整分享文案、短链和长链；服务端自己提取第一个受支持的平台 URL。

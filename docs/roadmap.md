@@ -208,9 +208,9 @@ docs/
 - [x] 跨 IP 验证：抖音、快手在 Render 上可用；抖音云端探测失败时下发播放地址，手机跟随 302 后 206；快手视频 / 音频 206。
 - [x] 跨 IP 验证 B 站：412 来自机房 IP 缺少 `buvid` 指纹；补上匿名指纹并原样发送 `SESSDATA` 后，云端返回 1920×1080 DASH，连续 4 次 `/api/plan` 均 200，跨 IP 视频 / 音频 206。Cookie 失效时回落到匿名 480p。
 - [x] 三个平台都能走云端：抖音、快手、B 站 1080P 均验证可用；B 站 1080P 依赖有效 `BILIBILI_COOKIE`，本机 App 不依赖它。
-- [ ] 部署 Web 到 Cloudflare Pages：构建 `apps/web`，输出 `apps/web/dist`。
-- [ ] 验证 HTTPS、PWA 安装、Service Worker、CORS、直链保存与 App 下载 CTA。
-- [ ] Web 设置里填云端解析地址和 Token；不要把 Token 写进前端构建产物。
+- [x] 部署 Web 到 Cloudflare Pages：`https://my-toolbox-dm8.pages.dev`，构建时用 `VITE_RESOLVER_BASE_URL` 指向 Render。
+- [x] 验证 HTTPS、PWA、Service Worker、CORS 和三个平台直链：抖音 1080p、快手、B 站 720p 都可解析；断网重载仍能打开视频直链页。
+- [x] Render 的 `ALLOWED_ORIGINS` / `DIRECT_PROBE_ORIGIN` 已设为该域名；Token 只存浏览器 localStorage，不进构建产物。
 
 验收：公网 Web 能直链下载；云端解析服务只返回地址、不代理媒体；B 站风险有跨 IP 结论。
 
