@@ -23,8 +23,12 @@ export async function enrichDouyinDirect(
   const video = resolved.items.find((item) => item.kind === 'video')
   if (video && !/^https?:\/\//i.test(video.source)) {
     let chosenHeight = 0
+    let fallbackPlayUrl = ''
+    let fallbackRatio = ''
     for (const ratio of ratiosForMaxHeight(maxHeight)) {
       const playUrl = ratioUrl(video.source, ratio)
+      fallbackPlayUrl ||= playUrl
+      fallbackRatio ||= ratio
       const probe = await probeDirectUrl(playUrl, {
         signal,
         headers: { 'user-agent': config.userAgent },
@@ -40,6 +44,12 @@ export async function enrichDouyinDirect(
       }
       chosenHeight = RATIO_HEIGHTS[ratio] ?? 0
       break
+    }
+    // 云端机房 IP 可能无法探测抖音 CDN；仍把播放地址交给客户端，
+    // 由设备网络跟随 302，避免云端探测失败导致整条计划没有地址。
+    if (!video.direct && fallbackPlayUrl) {
+      video.label = fallbackRatio
+      video.direct = { openUrl: fallbackPlayUrl }
     }
     if (chosenHeight > 0 && maxHeight && chosenHeight < maxHeight) {
       resolved.qualityFallback = true
