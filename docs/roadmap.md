@@ -216,6 +216,19 @@ docs/
 
 验收：公网 Web 能直链下载；云端解析服务只返回地址、不代理媒体；B 站风险有跨 IP 结论。
 
+### P3.6：账号与数据同步（计划中）
+
+小规模多用户：邀请码注册、会话登录、书签与平台 Cookie 同步，继续用免费额度。
+
+- [ ] 第一层：Turso + `users` / `sessions` / `invites`，`/api/auth/*`，Web 同源代理，App Bearer。
+- [ ] 第二层：书签整份同步（`rev` + 冲突 409），Web 设置里可选开启。
+- [ ] 第三层：平台 Cookie 加密同步，仅 App，显式授权 + 删除云端副本。
+- [ ] 部署：`AUTH_ENABLED=1`、`TURSO_*`、`INVITE_CODES`、`SYNC_ENCRYPTION_KEY`；CORS 追加 `http://127.0.0.1:18787`。
+
+本机模式保持无登录；不拆网关 / BFF；不做端到端加密和 CRDT。细节见 [`accounts-sync.md`](accounts-sync.md)。
+
+验收：Web / App 可注册登录；两台设备书签同步；Cookie 同步后另一台设备能解析 B 站 1080P；本机模式行为不变。
+
 ### P4：Android 对齐（3–5 天）
 
 - [ ] 抽 `MediaEngine` 接口：`merge`、`extractAudio`、`probe`、`cover`。
@@ -297,9 +310,10 @@ docs/
 2. P1 契约 + `/api/plan`（已完成）。
 3. P2 前端拆分 + Android 真机下载修复（已完成）。
 4. P3 共享 API 客户端 + 本机部署与 B 站同 IP 验证（已完成）。
-5. P3.5 云端解析 + 公网 Web（下一步，取决于部署条件）。
-6. P4 Android 媒体处理引擎与体积优化。
-7. P5 / P6 iOS 可行性验证与 MVP。
-8. P7 发布与 CI。
+5. P3.5 云端解析 + 公网 Web（已完成）。
+6. P3.6 账号与数据同步（下一步，按 [`accounts-sync.md`](accounts-sync.md) 分三层）。
+7. P4 Android 媒体处理引擎与体积优化。
+8. P5 / P6 iOS 可行性验证与 MVP。
+9. P7 发布与 CI。
 
 原则：**先把接口调用收敛到共享客户端并验证云端，再谈原生媒体引擎和 iOS；不要先写 iOS UI。**
