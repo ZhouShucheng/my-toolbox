@@ -208,7 +208,7 @@ docs/
 - [x] 跨 IP 验证：抖音、快手在 Render 上可用；抖音云端探测失败时下发播放地址，手机跟随 302 后 206；快手视频 / 音频 206。
 - [x] 跨 IP 验证 B 站：412 来自机房 IP 缺少 `buvid` 指纹；补上匿名指纹并原样发送 `SESSDATA` 后，云端返回 1920×1080 DASH，连续 4 次 `/api/plan` 均 200，跨 IP 视频 / 音频 206。Cookie 失效时回落到匿名 480p。
 - [x] 三个平台都能走云端：抖音、快手、B 站 1080P 均验证可用；B 站 1080P 依赖有效 `BILIBILI_COOKIE`，本机 App 不依赖它。
-- [x] 部署 Web 到 Cloudflare Pages：`https://my-toolbox-dm8.pages.dev`，构建时用 `VITE_RESOLVER_BASE_URL` 指向 Render。
+- [x] 部署 Web 到 Cloudflare Pages：`https://my-toolbox-dm8.pages.dev`，`/api/*` 由 Pages Worker 同源转发到 Render。
 - [x] 验证 HTTPS、PWA、Service Worker、CORS 和三个平台直链：抖音 1080p、快手、B 站 720p 都可解析；断网重载仍能打开视频直链页。
 - [x] Render 的 `ALLOWED_ORIGINS` / `DIRECT_PROBE_ORIGIN` 已设为该域名；Token 只存浏览器 localStorage，不进构建产物。
 - [x] Web 自动部署：push `main` 后 GitHub Actions 构建并上传 Cloudflare Pages；Render 侧仍由 `render.yaml` 自动部署。
@@ -216,15 +216,16 @@ docs/
 
 验收：公网 Web 能直链下载；云端解析服务只返回地址、不代理媒体；B 站风险有跨 IP 结论。
 
-### P3.6：账号与数据同步（计划中）
+### P3.6：账号与数据同步（已实现）
 
 小规模多用户：邀请码注册、会话登录、书签与平台 Cookie 同步，继续用免费额度。
 
 - [x] 后端骨架：`users` / `sessions` / `invites` / `user_data`、scrypt 密码、会话 Cookie / Bearer、邀请码、登录限流、`/api/auth/*`、书签与 Cookie 同步接口；`file:` 数据库单测通过。
-- [x] Web：默认解析地址改同源，`_worker.js` 转发 `/api/*` 并透传 `Set-Cookie`；账号弹窗（登录 / 注册 / 退出）。
-- [ ] 云端启用：创建 Turso 库，配置 `AUTH_ENABLED`、`TURSO_*`、`INVITE_CODES`、`SYNC_ENCRYPTION_KEY`、`TRUST_PROXY=1`，验证登录与同步。
-- [ ] App：登录 / 注册入口，Bearer 存储；书签与 Cookie 同步 UI。
-- [ ] 安全收尾：登录限流联调、CORS 追加 `http://127.0.0.1:18787`、删除账号。
+- [x] Web：默认解析地址改同源，`_worker.js` 转发 `/api/*` 并透传 `Set-Cookie`；账号弹窗、书签同步开关、防抖上传与 409 冲突选择。
+- [x] 云端启用：Turso（Singapore），`AUTH_ENABLED=1`、`TURSO_*`、`INVITE_CODES`、`SYNC_ENCRYPTION_KEY`、`TRUST_PROXY=1`；线上验证登录与同步。
+- [x] App：登录 / 注册入口、Bearer 存储、Cookie 同步 UI（获取 / 上传 / 删除云端副本），拉取后写入内置解析服务。
+- [x] 安全：登录限流、CORS 追加 `http://127.0.0.1:18787`、Cookie 仅 App scope、服务端加密。
+- [ ] 后续：删除账号与级联清理。
 
 本机模式保持无登录；不拆网关 / BFF；不做端到端加密和 CRDT。细节见 [`accounts-sync.md`](accounts-sync.md)。
 
@@ -312,7 +313,7 @@ docs/
 3. P2 前端拆分 + Android 真机下载修复（已完成）。
 4. P3 共享 API 客户端 + 本机部署与 B 站同 IP 验证（已完成）。
 5. P3.5 云端解析 + 公网 Web（已完成）。
-6. P3.6 账号与数据同步（下一步，按 [`accounts-sync.md`](accounts-sync.md) 分三层）。
+6. P3.6 账号与数据同步（已完成；剩余账号删除，见 [`accounts-sync.md`](accounts-sync.md)）。
 7. P4 Android 媒体处理引擎与体积优化。
 8. P5 / P6 iOS 可行性验证与 MVP。
 9. P7 发布与 CI。

@@ -6,7 +6,8 @@ Web 与 App 共用的 TypeScript 核心。
 
 - `MediaPlan` / `MediaPlanAsset` / `PlanRequest` 等契约类型
 - `ResolverClient` / `HttpResolver`：调用 `POST /api/plan`
-- `ResolverApi` / `HttpResolverApi`：health、config、凭据、第三方、direct、plan、resolve、任务、事件流、文件 URL 的统一客户端
+- `ResolverApi` / `HttpResolverApi`：health、config、凭据、第三方、direct、plan、resolve、任务、事件流、文件 URL，以及账号（register / login / logout / me）与同步（书签、平台 Cookie）的统一客户端
+- `AuthUser` / `AuthSession` / `SyncEnvelope` / `SyncWriteResult`：账号与同步的返回类型；同步请求带 `rev` 做乐观锁
 - `watchJob` / `parseJobStreamLine`：NDJSON 任务事件流
 - `ResolverError`：统一错误码、`action`、`retryable`、`hint`
 - `media.ts`：任务 / 直链类型、错误文案、字节 / 时长格式化、平台识别和 URL 工具；Web / App 通过各自的 `utils/media.ts` 重导出
@@ -40,6 +41,8 @@ const plan = await resolver.plan({ text: '分享文案', maxHeight: 1080 })
 ```
 
 `token` 的保存方式由调用方决定：Web 用 localStorage，Android / iOS 由壳注入或存本机安全存储。
+
+Web 的账号接口依赖同源 Cookie，客户端固定带 `credentials: 'include'`；App 登录时传 `client: 'app'`，用 Bearer 访问只对 App 开放的 `/api/sync/credentials`。没有请求体的请求不要声明 `content-type`，否则 Fastify 会拒绝空 JSON body。
 
 ## 命令
 

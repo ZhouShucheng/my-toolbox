@@ -42,7 +42,7 @@ index.html
 - `src/router/index.ts`：hash 路由；未知路径重定向首页。
 - `src/views/`：首页和三个工具页（JSON、书签、视频直链）。
 - `src/utils/`：JSON 校验、书签解析/导出/树操作、直链下载；`media.ts` 只重导出 `@my-toolbox/media-core`。
-- `src/stores/`：书签树 / 回收站、主题、解析服务地址 / Token / 画质，以及 localStorage 持久化。
+- `src/stores/`：书签树 / 回收站、书签云同步、账号、主题、解析服务地址 / Token / 画质，以及 localStorage 持久化。
 - `src/components/`：通用弹窗 `AppDialog.vue`、直链结果 `DirectMediaPanel.vue`，以及书签页的回收站弹窗 `BookmarkTrash.vue`。
 - `src/styles/main.css`：设计变量、布局、深色模式、响应式。
 - `scripts/`：单元测试、冒烟测试、图标生成。
@@ -72,7 +72,8 @@ index.html
 - 改动应用壳 URL 或缓存策略时，**必须递增 `CACHE_NAME`**（当前 `toolbox-v6`）。
 - 视频直链服务在 `127.0.0.1:8787`，属于跨源请求；SW 只处理同源 `GET`，不会缓存解析接口响应。以后若在同源加 API，记得在 `sw.js` 里排除。
 - 解析服务默认走同源：Pages 的 `_worker.js` 把 `/api/*`、`/health` 转发到 Render，开发时 Vite `server.proxy` 转发到 `127.0.0.1:8787`。这样账号 Cookie 是第一方，不需要跨站 CORS。
-- 账号状态在 `src/stores/auth.ts`：启动时读 `/api/config` 判断 `authEnabled`，再调 `/api/auth/me`；登录 / 注册走 `HttpResolverApi`，会话存 `toolbox_sid` Cookie。
+- 账号状态在 `src/stores/auth.ts`：启动时读 `/api/config` 判断 `authEnabled`，再调 `/api/auth/me`；登录 / 注册走 `HttpResolverApi`，会话存 `toolbox_sid` Cookie。切换解析服务地址会重新探测账号能力。
+- 书签同步在 `src/stores/bookmark-sync.ts`：开启后监听书签写入，防抖 PUT；服务端 `rev` 落后时返回 409，页面弹出「云端 / 本机 / 暂不同步」选择。
 - 当前假设部署在域名根路径 `/`。如果改到子路径：同步改 `index.html` 的 manifest 链接、manifest 的 `start_url`/`scope`、SW 注册的 `BASE_URL`。
 - iOS 限制：必须 Safari「添加到主屏幕」；无后台同步/蓝牙等；存储可能被系统回收。
 

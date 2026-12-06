@@ -148,4 +148,6 @@ LOGIN_RATE_LIMIT_PER_MINUTE=10
 - 启动时幂等建表（`users` / `sessions` / `invites` / `user_data`），并把邀请码补进库。
 - Web 走 Pages Worker 同源代理，会话是 `toolbox_sid` Cookie；App 用 `client: "app"` 登录拿 Bearer。
 - 改环境变量后仍要手动触发一次部署才会生效。
-- 当前状态：后端与 Web 已实现并有单测；Render 尚未开启 `AUTH_ENABLED`，等 Turso 凭据。
+- 当前状态：Render 已开启 `AUTH_ENABLED`，数据库为 Turso（Singapore）；邀请码与 `SYNC_ENCRYPTION_KEY` 只放在 Render 环境变量。
+- 线上已验证：邀请码注册、Cookie 会话、`/api/auth/me`、书签 PUT / GET 与 409、App Bearer 下的 Cookie 加密存取与删除。
+- 开发预览的 `4174` / `5174` 与 App WebView 的 `18787` 都在 `ALLOWED_ORIGINS` 里。

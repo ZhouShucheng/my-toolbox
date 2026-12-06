@@ -22,10 +22,12 @@ Web 只做**直链**：服务端解析平台 CDN 地址，文件由浏览器直�
 
 ## 线上地址
 
-- Web：<https://my-toolbox-dm8.pages.dev>（Cloudflare Pages，构建时默认解析地址已指向云端）
+- Web：<https://my-toolbox-dm8.pages.dev>（Cloudflare Pages；`/api/*` 由 Pages Worker 同源转发到 Render）
 - 解析服务：<https://my-toolbox-resolver.onrender.com>（Render Free，只给地址、不代理媒体）
 
 Web 端 B 站匿名最高 720p；B 站 1080P 合流、抽音频、实况动图在 Android App 里完成。
+
+云端服务可选开启账号（邀请码注册）：Web 用 Cookie 登录并同步书签，Android App 用 Bearer 登录并同步平台 Cookie；本机 / 内置服务模式不需要登录。细节见 [`docs/accounts-sync.md`](docs/accounts-sync.md)。
 
 ## 快速开始
 

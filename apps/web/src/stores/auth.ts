@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { HttpResolverApi, type AuthUser } from '@my-toolbox/media-core'
 import { useResolverStore } from './resolver'
 
@@ -83,6 +83,17 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
+  // 换了服务地址就重新探测账号能力，避免停在旧服务的结果上
+  watch(
+    () => resolver.baseUrl,
+    () => {
+      ready.value = false
+      user.value = null
+      authEnabled.value = null
+      void init()
+    }
+  )
+
   return {
     user,
     authEnabled,
@@ -94,6 +105,7 @@ export const useAuthStore = defineStore('auth', () => {
     login,
     register,
     logout,
-    clearError
+    clearError,
+    client: api
   }
 })

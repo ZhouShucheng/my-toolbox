@@ -1,14 +1,15 @@
-# 账号与数据同步（规划）
+# 账号与数据同步
 
-- 状态：**计划，尚未实现**
+- 状态：**已实现，云端已启用**（`AUTH_ENABLED=1`，数据库为 Turso）
 - 目标：支持小规模多用户注册登录；Web 与 Android 共用账号；同步**书签**和**平台 Cookie**；继续跑在免费额度上。
 - 相关：[roadmap.md](roadmap.md)、[../apps/services/media-resolver/docs/deploy.md](../apps/services/media-resolver/docs/deploy.md)、[../packages/media-core/README.md](../packages/media-core/README.md)
 
 ## 当前进度
 
-- **后端**：账号与同步接口已实现，`file:` 数据库单测覆盖注册、登录、会话、邀请码、书签、加密 Cookie、冲突与超大请求。
-- **Web**：`_worker.js` 同源代理与账号弹窗已上线构建；`AUTH_ENABLED` 关闭时登录按钮自动隐藏。
-- **待办**：创建 Turso 库并在 Render 开启 `AUTH_ENABLED`；App 登录与同步 UI；书签同步的界面开关与冲突提示。
+- **后端**：账号与同步接口已实现并部署到 Render，数据库为 Turso（Singapore）；邀请码、同步密钥只放在 Render 环境变量，不进仓库。
+- **Web**：`_worker.js` 同源代理与账号弹窗已上线；书签同步开关、1.5 秒防抖上传、409 冲突选择都已完成。
+- **App**：设置里有「账号与同步」：登录 / 注册、Bearer 会话、Cookie 同步开关、从云端获取、上传本机、删除云端副本；拉取后直接写入内置解析服务。
+- **验证**：服务端 177 项单测；Web / App 冒烟覆盖登录、首次上传、自动推送、冲突选择与账号弹窗；线上用真实 Turso 验证注册、登录、会话、409、加密 Cookie 和跨设备取回。
 
 ## 1. 已确认的决策
 
@@ -196,36 +197,36 @@ PUT /api/sync/bookmarks            → { baseRev, data }
 - 删除账号时级联删除 `sessions`、`user_data`。
 - 备份：先用 Turso 自带能力；需要定时导出时再加到 Cloudflare R2。
 
-## 10. 分阶段实施
+## 10. 已实现范围
 
-### 第一期：账号骨架（云端）
+**账号**
 
-- `src/db.ts`：Turso 客户端 + 启动时建表（幂等）。
-- `src/auth/`：`users.ts`、`sessions.ts`、`invites.ts`、`password.ts`、`middleware.ts`。
-- `src/app.ts`：挂 `/api/auth/*`；云端模式下给现有 `/api/*` 加会话校验。
-- `apps/web/public/_worker.js`：增加 `/api/*` 同源代理与 `Set-Cookie` 透传。
-- `apps/web`：登录 / 注册页或设置弹窗，状态条显示当前账号。
-- `apps/android/ui`：登录入口 + Bearer 保存；本机模式不显示登录。
-- 验收：Web 刷新保持登录；App 重启保持登录；本机模式完全不受影响。
+- `src/db.ts` 启动时幂等建表；`src/auth/` 负责 scrypt 密码、会话 Cookie / Bearer、邀请码和登录限流。
+- Web 用 `toolbox_sid` Cookie（HttpOnly / Secure / SameSite=Lax），登录请求经 Pages Worker 同源转发，`Set-Cookie` 原样透传。
+- App 登录带 `client: "app"`，拿到 Bearer 存在 WebView localStorage；换服务地址（`VITE_CLOUD_BASE_URL`）才需要重新登录。
 
-### 第二期：书签同步
+**Web 书签同步**（`apps/web/src/stores/bookmark-sync.ts`）
 
-- `src/sync/bookmarks.ts`：GET / PUT、版本冲突。
-- Web 设置里加“同步书签”开关（默认关）；改动后防抖推送；冲突弹窗。
-- 验收：两台设备修改书签，后写覆盖；冲突提示可手动选择。
+- 默认关闭。开启时：云端为空直接上传本机；云端已有书签且本机非空，先让用户选择「用云端覆盖本机 / 用本机覆盖云端」。
+- 本机每次成功写入 localStorage 后 1.5 秒防抖 PUT；服务端返回 409 就拉取云端版本，弹窗让用户选择，取消可「暂不同步」。
+- 版本号、开关和最近同步时间存在 `json-toolbox:bookmark-sync`；退出账号不会删除云端副本。
 
-### 第三期：Cookie 同步（仅 App）
+**App Cookie 同步**（`apps/android/ui/src/stores/credential-sync.ts`）
 
-- `src/sync/crypto.ts`：AES-256-GCM 加解密。
-- `src/sync/credentials.ts`：GET / PUT / DELETE，Web 拒绝。
-- App 设置里加开关与“删除云端副本”。
-- 验收：A 手机保存 B 站 Cookie，B 手机登录后可解析 1080P；关闭同步后云端副本被删除。
+- 只对 App scope 开放，服务端 AES-256-GCM 加密后落库；Web 调 `/api/sync/credentials` 返回 403。
+- 默认关闭。输入过的 Cookie 明文留在 WebView 的 `toolbox:credential-vault`（与内置服务数据同一信任边界）；开启时先把本机 vault 合并上传（同名平台本机优先），再拉回云端值并写入内置解析服务。
+- 删除某个平台凭据会同步删除云端字段；「删除云端副本」会清空云端并关闭同步，本机凭据保留。
+
+**尚未做**
+
+- 删除账号、找回密码、邮箱验证、端到端加密。
+- 书签同步只覆盖 Web；App 当前只同步平台 Cookie。
 
 ## 11. 已知风险
 
 1. **Worker 免费额度**：10 万请求/天，个人使用远低于上限；代理会增加几十毫秒延迟。
 2. **`Set-Cookie` 透传**：必须用 `getSetCookie()` 处理多条，否则登录状态会丢。
-3. **App 跨站**：`127.0.0.1:18787` 必须进 CORS 白名单；Cookie 方案对 App 不适用。
+3. **App 跨站**：`127.0.0.1:18787` 必须进 CORS 白名单；开发预览用 `4174` / `5174` 也已加入。Cookie 方案对 App 不适用。
 4. **Turso 冷启动 / 网络**：跨区访问有延迟，放在 Singapore；如果明显变慢，再评估换区或换 Neon。
 5. **服务端可解密 Cookie**：这是本期接受的取舍；以后需要更强隔离再做端到端加密（客户端持钥）。
 6. **没有域名**：暂时依赖 Worker 同源代理；有域名后可以改成 `www` + `api` 同站，减少一层转发。

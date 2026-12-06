@@ -51,6 +51,7 @@ apps/android/scripts/build-apk.sh
 - 只监听 `127.0.0.1`，不暴露局域网。
 - 不把 Node、ffmpeg 可执行文件打进 iOS；iOS 走 AVFoundation。
 - 引导页和 Token 注入只由壳负责，前端不要求用户手填。
+- 账号登录 / Cookie 同步由 App 前端直连云端（Bearer + `http://127.0.0.1:18787` CORS）；内置 Node 仍只做媒体解析和下载，不需要 `AUTH_ENABLED`。
 - 媒体行下载走 `ToolboxNative.saveUrl(url, fileName)`：原生流式写入 Downloads，直接使用 App 传来的文件名，不经过系统下载管理器。大于 64 MB 也不进内存。
 - 媒体下载用独立通知渠道 `toolbox-download` 显示进度；完成后改为「下载完成」并常驻，由用户划掉，失败显示「下载失败」。点击完成通知：视频 / 音频 / 图片优先用 `ACTION_VIEW` 打开播放或查看，构建该 Intent 失败时退回下载目录，其他类型直接打开下载目录；通知上另有「下载目录」动作按钮。所有 PendingIntent 用 FLAG_IMMUTABLE。
 - 通知构建失败只记日志并降级为简单通知，不能把已成功保存的文件误报为「下载失败」。

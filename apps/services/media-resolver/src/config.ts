@@ -57,7 +57,8 @@ export const config = {
 export const allowedOrigins = new Set(
   (
     process.env.ALLOWED_ORIGINS ??
-    'http://127.0.0.1:4173,http://localhost:4173,http://127.0.0.1:5173,http://localhost:5173'
+    'http://127.0.0.1:4173,http://localhost:4173,http://127.0.0.1:5173,http://localhost:5173,' +
+      'http://127.0.0.1:4174,http://localhost:4174,http://127.0.0.1:5174,http://localhost:5174'
   )
     .split(',')
     .map((item) => item.trim())

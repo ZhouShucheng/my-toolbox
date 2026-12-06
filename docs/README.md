@@ -3,7 +3,7 @@
 ## 架构与计划
 
 - [roadmap.md](roadmap.md)：长期架构、阶段任务、风险与验收标准
-- [accounts-sync.md](accounts-sync.md)：账号、会话、邀请码、书签与 Cookie 同步的规划
+- [accounts-sync.md](accounts-sync.md)：账号、会话、邀请码、书签与 Cookie 同步的实现与使用方式
 - [../packages/contract/README.md](../packages/contract/README.md)：`MediaPlan` 契约
 - [../packages/media-core/README.md](../packages/media-core/README.md)：跨端共享核心
 - [../apps/android/ui/README.md](../apps/android/ui/README.md)：Android 完整功能前端

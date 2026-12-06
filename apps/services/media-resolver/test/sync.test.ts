@@ -68,6 +68,16 @@ test('App 可以写入并读回 Cookie，数据库里是密文', async () => {
   const payload = String(row.rows[0]?.payload ?? '')
   assert.ok(payload.startsWith('v1.'))
   assert.equal(payload.includes('SESSDATA'), false)
+
+  const removed = await app.inject({
+    method: 'DELETE',
+    url: '/api/sync/credentials',
+    headers: {
+      authorization: `Bearer ${token}`,
+      'content-type': 'application/json'
+    }
+  })
+  assert.equal(removed.statusCode, 204, '带 JSON 头的空 body DELETE 不应报 500')
 })
 
 test('Web 会话不能访问 Cookie 同步', async () => {

@@ -75,6 +75,7 @@ const BATCH_IMPORT_C_HTML = `<!DOCTYPE NETSCAPE-Bookmark-file-1>
 </DL><p>`
 
 const MEDIA_MOCK_TOKEN = 'smoke-token'
+const authMock = { signedIn: false, email: '', rev: 0, data: null }
 const mediaMock = {
   deletes: 0,
   mode: 'video',
@@ -306,8 +307,76 @@ async function startMediaMock() {
         maxFileMb: 512,
         jobTtlMinutes: 60,
         serverDownload: true,
+        authEnabled: true,
         version: '0.1.0-mock'
       })
+      return
+    }
+    if (url.pathname === '/api/auth/me') {
+      if (!authMock.signedIn) {
+        sendJson(401, { error: { code: 'UNAUTHORIZED', message: '请先登录' } })
+        return
+      }
+      sendJson(200, { user: { id: 'u1', email: authMock.email, scope: 'web' } })
+      return
+    }
+    if (url.pathname === '/api/auth/login' || url.pathname === '/api/auth/register') {
+      const chunks = []
+      for await (const chunk of request) chunks.push(chunk)
+      let body
+      try {
+        body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')
+      } catch {
+        body = {}
+      }
+      authMock.signedIn = true
+      authMock.email = String(body.email ?? 'smoke@example.com')
+      response.setHeader('set-cookie', 'smoke_sid=1; Path=/; SameSite=Lax')
+      sendJson(200, {
+        user: { id: 'u1', email: authMock.email, scope: 'web' },
+        token: 'smoke-session',
+        expiresAt: Date.now() + 60_000
+      })
+      return
+    }
+    if (url.pathname === '/api/auth/logout') {
+      authMock.signedIn = false
+      response.setHeader('set-cookie', 'smoke_sid=; Path=/; Max-Age=0')
+      response.writeHead(204, cors)
+      response.end()
+      return
+    }
+    if (url.pathname === '/api/sync/bookmarks') {
+      if (!authMock.signedIn) {
+        sendJson(401, { error: { code: 'UNAUTHORIZED', message: '请先登录' } })
+        return
+      }
+      if (request.method === 'GET') {
+        sendJson(200, { rev: authMock.rev, data: authMock.data, updatedAt: Date.now() })
+        return
+      }
+      const chunks = []
+      for await (const chunk of request) chunks.push(chunk)
+      let body
+      try {
+        body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')
+      } catch {
+        body = {}
+      }
+      if (Number(body.baseRev) !== authMock.rev) {
+        sendJson(409, {
+          error: { code: 'SYNC_CONFLICT', message: '另一台设备有更新' },
+          rev: authMock.rev
+        })
+        return
+      }
+      authMock.data = body.data
+      authMock.rev += 1
+      sendJson(200, { rev: authMock.rev, updatedAt: Date.now() })
+      return
+    }
+    if (url.pathname === '/api/sync/credentials') {
+      sendJson(403, { error: { code: 'UNAUTHORIZED', message: '该接口仅对 App 开放' } })
       return
     }
     if (url.pathname === '/__state') {
@@ -317,7 +386,12 @@ async function startMediaMock() {
         fileNameTemplate: mediaMock.fileNameTemplate,
         eventConnections: mediaMock.eventConnections,
         resolveCalls: mediaMock.resolveCalls,
-        directCalls: mediaMock.directCalls
+        directCalls: mediaMock.directCalls,
+        authRev: authMock.rev,
+        authSignedIn: authMock.signedIn,
+        authBookmarkCount: Array.isArray(authMock.data?.root?.children)
+          ? authMock.data.root.children.length
+          : 0
       })
       return
     }
@@ -2494,6 +2568,94 @@ try {
   await page.getByText('解析服务已连接 · v0.1.0-mock').waitFor()
   console.log('✓ 视频直链：设置服务地址与 Token 后连接成功，画质默认最高并可下调')
 
+  // 账号与书签同步：登录后开启同步，首次上传与改动自动推送
+  await page.goto(`${BASE_URL}/#/bookmarks`)
+  await page.getByRole('heading', { level: 1, name: '书签管理' }).waitFor()
+  await page.getByRole('button', { name: '登录或注册' }).click()
+  const accountDialog = page.getByRole('dialog', { name: '登录 / 注册' })
+  await accountDialog.waitFor()
+  await accountDialog.getByRole('textbox', { name: '邮箱' }).fill('smoke@example.com')
+  await accountDialog.getByLabel('密码').fill('password123')
+  await accountDialog.locator('.account-submit').click()
+  await accountDialog.waitFor({ state: 'hidden' })
+  await page.getByRole('button', { name: /账号 smoke@example\.com/ }).waitFor()
+
+  await page.getByRole('button', { name: '同步', exact: true }).click()
+  const syncDialog = page.getByRole('dialog', { name: '书签同步' })
+  await syncDialog.waitFor()
+  assert(
+    ((await syncDialog.innerText()) ?? '').includes('smoke@example.com'),
+    '同步弹窗没有显示当前账号'
+  )
+  await syncDialog.getByRole('button', { name: '开启同步' }).click()
+  await syncDialog.getByText(/已同步/).waitFor()
+  const afterEnable = await (await page.request.get(`${MEDIA_MOCK_URL}/__state`)).json()
+  assert(afterEnable.authRev === 1, `开启同步后没有上传书签：rev=${afterEnable.authRev}`)
+  assert(afterEnable.authBookmarkCount > 0, '上传的书签内容为空')
+  await syncDialog.getByRole('button', { name: '关闭', exact: true }).click()
+
+  await page.getByRole('button', { name: '添加书签', exact: true }).click()
+  const addDialog = page.getByRole('dialog', { name: '添加书签' })
+  await addDialog.getByLabel('书签名称').fill('同步测试书签')
+  await addDialog.getByLabel('地址').fill('https://sync.example.com')
+  await addDialog.getByRole('button', { name: '添加', exact: true }).click()
+  await page.waitForTimeout(2400)
+  const afterPush = await (await page.request.get(`${MEDIA_MOCK_URL}/__state`)).json()
+  assert(afterPush.authRev === 2, `书签改动没有自动上传：rev=${afterPush.authRev}`)
+  assert(
+    afterPush.authBookmarkCount === afterEnable.authBookmarkCount + 1,
+    '自动上传的书签数量不对'
+  )
+  console.log('✓ 账号登录与书签云同步：首次上传、改动自动推送')
+
+  // 模拟另一台设备写入：本机再改动时进入冲突，选择用云端覆盖
+  const remoteDoc = {
+    version: 1,
+    root: {
+      id: 'root',
+      title: '书签栏',
+      type: 'folder',
+      children: [
+        {
+          id: 'remote-1',
+          title: '云端书签',
+          type: 'bookmark',
+          url: 'https://cloud.example.com'
+        }
+      ]
+    }
+  }
+  const remoteWrite = await page.request.put(`${MEDIA_MOCK_URL}/api/sync/bookmarks`, {
+    data: { baseRev: 2, data: remoteDoc }
+  })
+  assert(remoteWrite.ok(), '模拟另一台设备写入失败')
+
+  await page.getByRole('button', { name: '添加书签', exact: true }).click()
+  const conflictAddDialog = page.getByRole('dialog', { name: '添加书签' })
+  await conflictAddDialog.getByLabel('书签名称').fill('冲突测试书签')
+  await conflictAddDialog.getByLabel('地址').fill('https://conflict.example.com')
+  await conflictAddDialog.getByRole('button', { name: '添加', exact: true }).click()
+  await page.waitForTimeout(2200)
+
+  await page.getByRole('button', { name: '同步', exact: true }).click()
+  const conflictDialog = page.getByRole('dialog', { name: '书签同步' })
+  await conflictDialog.waitFor()
+  await conflictDialog.getByText(/云端已有一份书签/).waitFor()
+  await conflictDialog.getByRole('button', { name: '用云端覆盖本机' }).click()
+  await conflictDialog.getByText(/已同步/).waitFor()
+  await conflictDialog.getByRole('button', { name: '关闭', exact: true }).click()
+  await page.waitForTimeout(300)
+  const conflictNames = await page.locator('.bookmark-name').allTextContents()
+  assert(
+    conflictNames.includes('云端书签'),
+    `冲突选择云端后没有更新本机书签：${textOf(conflictNames)}`
+  )
+  assert(!conflictNames.includes('冲突测试书签'), '冲突选择云端后本机改动仍残留')
+  console.log('✓ 书签同步冲突：检测到另一台设备的更新，可手动选择云端覆盖本机')
+
+  await page.goto(`${BASE_URL}/#/media`)
+  await page.getByRole('heading', { level: 1, name: '视频直链' }).waitFor()
+  await page.getByText('解析服务已连接 · v0.1.0-mock').waitFor()
   const shareInput = page.getByRole('textbox', { name: '分享文案' })
   const beforeDirect = await (await page.request.get(`${MEDIA_MOCK_URL}/__state`)).json()
   await shareInput.fill('直链视频 https://v.douyin.com/mock-direct/')

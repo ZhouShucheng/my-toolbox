@@ -62,6 +62,20 @@ export function buildServer(options: ServerOptions): FastifyInstance {
   const app = Fastify({ logger: false, bodyLimit: 32 * 1024 })
   const startedAt = Date.now()
 
+  // DELETE 等请求允许带 JSON 头但没有请求体，按空对象处理
+  app.addContentTypeParser('application/json', { parseAs: 'string' }, (_request, body, done) => {
+    const text = typeof body === 'string' ? body : ''
+    if (!text.trim()) {
+      done(null, {})
+      return
+    }
+    try {
+      done(null, JSON.parse(text))
+    } catch {
+      done(Object.assign(new Error('请求体不是合法 JSON'), { statusCode: 400 }), undefined)
+    }
+  })
+
   app.addHook('onRequest', async (request, reply) => {
     const origin = request.headers.origin
     if (origin && allowedOrigins.has(origin)) {
@@ -124,6 +138,22 @@ export function buildServer(options: ServerOptions): FastifyInstance {
   app.setErrorHandler((error: FastifyError, _request, reply) => {
     if (error.validation) {
       const info = toPublicError(new AppError('BAD_REQUEST', '请求参数不合法', 400))
+      return reply.code(400).send({
+        error: {
+          code: info.code,
+          message: info.message,
+          action: info.action,
+          retryable: info.retryable,
+          ...(info.hint ? { hint: info.hint } : {})
+        }
+      })
+    }
+    if (
+      error.statusCode === 400 ||
+      error.code === 'FST_ERR_CTP_EMPTY_JSON_BODY' ||
+      error.code === 'FST_ERR_CTP_INVALID_MEDIA_TYPE'
+    ) {
+      const info = toPublicError(new AppError('BAD_REQUEST', '请求体不合法', 400))
       return reply.code(400).send({
         error: {
           code: info.code,

@@ -27,6 +27,7 @@
 - 改 `public/sw.js` 的应用壳 URL 或缓存策略时，**必须递增 `CACHE_NAME`**（当前 `toolbox-v6`）。
 - 默认解析地址是**同源**（`location.origin`）：线上由 `public/_worker.js` 把 `/api/*`、`/health` 转发到 Render，Cookie 会话才是第一方；开发时 Vite 代理到 `127.0.0.1:8787`。要指到别的服务才用 `VITE_RESOLVER_BASE_URL`。
 - 账号：`src/stores/auth.ts` 用 Cookie 会话；`App.vue` 的账号弹窗负责注册 / 登录 / 退出。后端 `AUTH_ENABLED` 关闭时按钮自动隐藏。
+- 书签同步：`src/stores/bookmark-sync.ts`，开关 / 版本号存 `json-toolbox:bookmark-sync`。本机写入通过 `bookmarks.onPersist` 触发 1.5 秒防抖；409 必须让用户选择云端或本机覆盖，不要静默覆盖。不要绕过 bookmarks store 直接改 localStorage。
 - `vite.config.ts` 的 `build.manifest` 生成 `dist/manifest.json`，SW 依赖它预缓存懒加载分块；不要关掉。
 - `public/_headers` 是 Cloudflare Pages 缓存头配置（`sw.js` / `index.html` 不缓存，`/assets/*` 长缓存）。
 - `public/_worker.js` 是 Pages 高级模式边缘函数：`/api/edge-redirect` 只允许抖音播放域名，跟 302 后返回 CDN 地址和大小，不代理媒体字节；`/api/*` 与 `/health` 同源转发到 `RESOLVER_BASE_URL`（默认 Render），保留 `Authorization`、`Cookie` 和 `Set-Cookie`；静态请求交给 `env.ASSETS.fetch`。前端 `src/utils/edge-redirect.ts` 只在解析结果缺 `fetchUrl` 时调用。

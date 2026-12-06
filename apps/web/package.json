@@ -8,7 +8,7 @@
     "build": "vue-tsc --noEmit && vite build",
     "preview": "vite preview",
     "type-check": "vue-tsc --noEmit",
-    "test": "node scripts/test-json.mjs && node scripts/test-bookmarks.mjs",
+    "test": "node scripts/test-json.mjs && node scripts/test-bookmarks.mjs && node scripts/test-sync.mjs",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",

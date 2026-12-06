@@ -21,9 +21,9 @@ let mockServer = null
 
 function corsHeaders() {
   return {
-    'access-control-allow-origin': '*',
     'access-control-allow-headers': 'authorization, content-type',
-    'access-control-allow-methods': 'GET, POST, PUT, DELETE, OPTIONS'
+    'access-control-allow-methods': 'GET, POST, PUT, DELETE, OPTIONS',
+    vary: 'origin'
   }
 }
 
@@ -89,12 +89,15 @@ function startMockServer() {
   return new Promise((resolve, reject) => {
     mockServer = createServer(async (request, response) => {
       const origin = request.headers.origin
+      if (origin) {
+        response.setHeader('access-control-allow-origin', origin)
+        response.setHeader('access-control-allow-credentials', 'true')
+      }
       if (request.method === 'OPTIONS') {
         response.writeHead(204, corsHeaders())
         response.end()
         return
       }
-      if (origin) response.setHeader('access-control-allow-origin', '*')
 
       const url = new URL(request.url ?? '/', 'http://127.0.0.1')
 
@@ -258,9 +261,15 @@ async function main() {
   })
   const consoleErrors = []
   page.on('console', (message) => {
-    if (message.type() === 'error') consoleErrors.push(message.text())
+    if (message.type() === 'error') {
+      consoleErrors.push(message.text())
+      console.error('[console]', message.text())
+    }
   })
-  page.on('pageerror', (error) => consoleErrors.push(error.message))
+  page.on('pageerror', (error) => {
+    consoleErrors.push(error.message)
+    console.error('[pageerror]', error.message)
+  })
 
   try {
     await page.addInitScript(
@@ -326,6 +335,23 @@ async function main() {
       '模板预览应显示示例文件名'
     )
     await templateDialog.getByRole('button', { name: '取消' }).click()
+
+    await settingsDialog.getByRole('button', { name: '账号与同步', exact: true }).click()
+    const accountDialog = page.getByRole('dialog', { name: '账号与同步' })
+    await accountDialog.waitFor()
+    assert(
+      (await accountDialog.getByRole('textbox', { name: '邮箱' }).count()) === 1,
+      '账号与同步弹窗缺少邮箱输入框'
+    )
+    assert(
+      (await accountDialog.getByRole('textbox', { name: '密码' }).count()) === 1,
+      '账号与同步弹窗缺少密码输入框'
+    )
+    assert(
+      (await accountDialog.getByText('本机解析和下载不需要登录').count()) >= 1,
+      '账号与同步弹窗没有说明本机模式无需登录'
+    )
+    await accountDialog.getByRole('button', { name: '关闭账号与同步' }).click()
     await settingsDialog.getByRole('button', { name: '取消' }).click()
     console.log('✓ App 设置只保留画质、历史、Cookie、第三方和文件名模板，地址与 Token 自动注入')
 

@@ -77,6 +77,8 @@ function loadTrash(): { retentionDays: number; entries: TrashEntry[] } {
 export const useBookmarksStore = defineStore('bookmarks', () => {
   const root = ref<BookmarkFolder>(loadRoot())
   const saveError = ref('')
+  /** 每次成功写入 localStorage 后通知外部（书签同步用）。 */
+  const persistListeners = new Set<() => void>()
 
   const initialTrash = loadTrash()
   const prunedTrash = pruneExpiredTrash(initialTrash.entries, Date.now())
@@ -87,11 +89,50 @@ export const useBookmarksStore = defineStore('bookmarks', () => {
     try {
       writeRoot(root.value)
       saveError.value = ''
+      for (const listener of persistListeners) {
+        try {
+          listener()
+        } catch {
+          /* 监听器异常不影响书签写入 */
+        }
+      }
       return true
     } catch {
       saveError.value = '浏览器存储空间不足，改动只保留在当前页面。'
       return false
     }
+  }
+
+  function onPersist(listener: () => void): () => void {
+    persistListeners.add(listener)
+    return () => persistListeners.delete(listener)
+  }
+
+  /**
+   * 用同步得到的文档替换整棵书签树。
+   * 传入 `{ version, root }` 或只有 root 的对象；不合法时返回 false。
+   */
+  function replaceRoot(document: unknown): boolean {
+    const raw =
+      document && typeof document === 'object' && 'root' in (document as Record<string, unknown>)
+        ? JSON.stringify(document)
+        : JSON.stringify({ version: 1, root: document })
+    const next = (() => {
+      try {
+        return parseStoredBookmarks(raw)
+      } catch {
+        return null
+      }
+    })()
+    if (!next) return false
+    mergeDuplicateSiblingFolders(next)
+    normalizeFolderOrder(next)
+    root.value = next
+    if (!persist()) {
+      root.value = loadRoot()
+      return false
+    }
+    return true
   }
 
   function persistTrash(): boolean {
@@ -308,6 +349,8 @@ export const useBookmarksStore = defineStore('bookmarks', () => {
     saveError,
     trashEntries,
     trashRetentionDays,
+    onPersist,
+    replaceRoot,
     addFolder,
     addBookmark,
     renameItem,

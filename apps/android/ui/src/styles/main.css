@@ -2352,3 +2352,89 @@ textarea.code-area {
 .spin {
   animation: media-spin 0.9s linear infinite;
 }
+
+/* 账号与 Cookie 同步 */
+.media-account-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  margin: 0 14px 12px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+
+.media-account-tabs button {
+  border: 0;
+  padding: 8px 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.media-account-tabs button.is-active {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 12%);
+}
+
+.media-account-current {
+  margin: 0 14px 10px;
+  font-size: 14px;
+}
+
+.media-account-actions {
+  display: flex;
+  gap: 8px;
+  padding: 0 14px 12px;
+}
+
+.media-account-sync {
+  display: grid;
+  gap: 10px;
+  margin: 0 14px 12px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+
+.media-switch {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.media-switch input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--primary);
+}
+
+.media-account-state {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.media-account-state.is-synced {
+  color: var(--success);
+}
+
+.media-account-state.is-error {
+  color: var(--danger);
+}
+
+.media-account-notice {
+  margin: 0 14px 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-2);
+  font-size: 13px;
+}

@@ -159,7 +159,8 @@ export class HttpResolverApi implements ResolverApi {
         signal: signal ?? AbortSignal.timeout(timeoutMs),
         credentials: 'include',
         headers: {
-          'content-type': 'application/json',
+          // DELETE 之类没有请求体时不要声明 JSON，否则 Fastify 会拒绝空 body
+          ...(init.body === undefined ? {} : { 'content-type': 'application/json' }),
           ...(this.token ? { authorization: `Bearer ${this.token}` } : {}),
           ...(init.headers ?? {})
         }
