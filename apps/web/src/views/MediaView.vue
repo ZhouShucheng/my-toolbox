@@ -335,7 +335,7 @@ onMounted(() => {
                 autocapitalize="off"
                 spellcheck="false"
                 required
-                placeholder="apps/services/data/token.txt 里的内容"
+                placeholder="云端填 RESOLVER_TOKEN，本机填 token.txt"
               />
             </label>
             <label class="media-field" for="quality-max">
