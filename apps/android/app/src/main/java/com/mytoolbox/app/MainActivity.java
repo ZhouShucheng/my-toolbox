@@ -159,6 +159,8 @@ public class MainActivity extends android.app.Activity {
 
     /** Prefer the server's RFC 5987 filename* so localized names survive WebView downloads. */
     private static String downloadFileName(String url, String disposition, String mimeType) {
+        String fromUrl = Uri.parse(url).getQueryParameter("name");
+        if (fromUrl != null && !fromUrl.isEmpty()) return sanitizeFileName(fromUrl);
         String fromHeader = fileNameFromDisposition(disposition);
         if (fromHeader == null) return URLUtil.guessFileName(url, disposition, mimeType);
         return sanitizeFileName(fromHeader);

@@ -339,6 +339,7 @@ async function main() {
     const href = await videoLink.getAttribute('href')
     const fileName = await videoLink.getAttribute('download')
     assert(href?.startsWith(MOCK_URL), `下载链接应指向 App 内置服务：${href}`)
+    assert(href?.includes('name='), `下载链接应带上文件名：${href}`)
     assert(fileName?.endsWith('.mp4'), `下载文件名异常：${fileName}`)
     console.log('✓ 解析、进度、完整结果与下载链接正常')
 

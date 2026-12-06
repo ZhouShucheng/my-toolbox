@@ -1016,7 +1016,11 @@ async function resolve() {
 }
 
 function downloadHref(media: MediaItem) {
-  return media.url ? joinUrl(resolver.baseUrl, media.url) : '#'
+  if (!media.url) return '#'
+  const url = joinUrl(resolver.baseUrl, media.url)
+  // WebView 的 DownloadListener 拿不到 <a download>，把服务端已生成的名字带在 URL 上。
+  const separator = url.includes('?') ? '&' : '?'
+  return `${url}${separator}name=${encodeURIComponent(media.fileName)}`
 }
 
 function coverSource(url: string | undefined) {
