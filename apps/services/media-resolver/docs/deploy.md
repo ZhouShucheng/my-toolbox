@@ -41,6 +41,31 @@ ALLOWED_ORIGINS=https://web.example.com,https://www.example.com
 
 不要填 `*`。
 
+## 免费方案对比（2026-12）
+
+当前服务是长期运行的 Node / Fastify 进程，不是 Serverless 函数。只开直链模式时不需要 ffmpeg，512 MB 内存足够。
+
+| 方案                        | 免费额度                                           | 是否常驻                             | 门槛 / 注意                                                     |
+| --------------------------- | -------------------------------------------------- | ------------------------------------ | --------------------------------------------------------------- |
+| Render Free                 | 512 MB / 0.1 CPU，750 实例小时/月，5 GB 出带宽     | 15 分钟无请求后休眠，约 1 分钟冷启动 | 不需要信用卡；最适合先跑通                                      |
+| Koyeb Free                  | 1 个 Web Service，512 MB / 0.1 vCPU，100 GB 出带宽 | 1 小时无请求后缩到 0                 | 需要信用卡验证；无月小时上限                                    |
+| Oracle Cloud Always Free    | 2 ARM OCPU / 12 GB，10 TB 出带宽，200 GB 存储      | 是                                   | 需要信用卡；Arm 容量可能不足；长期闲置可能被回收                |
+| Cloudflare Tunnel           | 免费 HTTPS 隧道                                    | 取决于本机进程                       | 服务仍跑在本机 / 手机，环境被回收就断；只适合临时演示           |
+| Cloudflare Workers / Vercel | 免费额度                                           | 按请求运行，非长驻进程               | Fastify 需要改写成 Serverless，B 站解析耗时也可能超时，暂不推荐 |
+
+推荐顺序：
+
+1. **先用 Render Free**：不绑卡、从 GitHub 直接部署，接受冷启动。
+2. 愿意绑卡且想要更长常驻，用 **Koyeb Free**。
+3. 想要一直在线、以后还想跑 ffmpeg，用 **Oracle Cloud Always Free** 自建小 VM。
+4. Cloudflare Tunnel 只用于临时演示，不作为长期方案。
+
+部署到这些平台前需要先补三项：
+
+- `RESOLVER_TOKEN` 环境变量：固定 Token，避免临时磁盘重启后 Token 变化。
+- 客户端冷启动超时：Render / Koyeb 休眠后首个请求可能要 30–60 秒，`HttpResolverApi` 需要给 health / direct / resolve 更长超时。
+- 固定 B 站凭据：临时磁盘不保留 `credentials.json`，B 站 1080P 用 `BILIBILI_COOKIE` 环境变量。
+
 ## 反向代理
 
 - 必须 HTTPS（PWA Service Worker 和浏览器安全策略要求）。

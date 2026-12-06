@@ -204,7 +204,8 @@ docs/
 
 ### P3.5：云端解析与公网 Web（2–3 天，取决于部署条件）
 
-- [ ] 选定部署方式：VPS / 容器主机 / Cloudflare Tunnel（Workers 需要适配，暂不优先）。
+- [ ] 选定部署方式：优先 Render Free（不绑卡、会休眠）；愿意绑卡用 Koyeb Free；长期常驻用 Oracle Cloud Always Free；Cloudflare Tunnel 只做临时演示。
+- [ ] 部署前补：`RESOLVER_TOKEN` 环境变量、冷启动超时、`BILIBILI_COOKIE` 环境变量、Dockerfile / `render.yaml`。
 - [ ] 按 `apps/services/media-resolver/docs/deploy.md` 部署：TLS 反向代理、`ALLOW_SERVER_DOWNLOAD=0`、Bearer Token、`RATE_LIMIT_PER_MINUTE`、`ALLOWED_ORIGINS`。
 - [ ] 在不同公网 IP 的机器上跑 `verify-bilibili.mjs`，记录 B 站签名地址是否绑 IP。
 - [ ] 若绑 IP：云端 `/api/plan` 对 B 站只给匿名 720p，B 站 1080P 走 App 本地解析。
