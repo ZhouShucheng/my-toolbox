@@ -133,14 +133,21 @@ public class MainActivity extends android.app.Activity {
     }
 
     private void enqueueDownload(String url, String userAgent, String contentDisposition, String mimeType) {
+        enqueueDownload(url, userAgent, contentDisposition, mimeType, null);
+    }
+
+    private void enqueueDownload(String url, String userAgent, String contentDisposition,
+                                 String mimeType, String forcedFileName) {
         if (url == null || url.startsWith("blob:") || url.startsWith("data:")) {
             Log.w(TAG, "unsupported download url: " + url);
             return;
         }
         try {
-            String fileName = downloadFileName(url, contentDisposition, mimeType);
+            String fileName = forcedFileName != null && !forcedFileName.isEmpty()
+                    ? sanitizeFileName(forcedFileName)
+                    : downloadFileName(url, contentDisposition, mimeType);
             DownloadManager.Request request = new DownloadManager.Request(Uri.parse(url));
-            request.setMimeType(mimeType);
+            if (mimeType != null && !mimeType.isEmpty()) request.setMimeType(mimeType);
             request.setTitle(fileName);
             request.setDescription("工具箱下载");
             request.setNotificationVisibility(
@@ -302,6 +309,12 @@ public class MainActivity extends android.app.Activity {
 
     /** Blob downloads cannot go through DownloadManager; the ZIP path uses this. */
     private final class NativeBridge {
+        /** Media rows call this so DownloadManager uses the exact server-generated filename. */
+        @JavascriptInterface
+        public void saveUrl(String url, String fileName) {
+            enqueueDownload(url, null, null, null, fileName);
+        }
+
         @JavascriptInterface
         public void saveBase64(String fileName, String mimeType, String data) {
             try {

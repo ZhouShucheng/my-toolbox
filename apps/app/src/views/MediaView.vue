@@ -821,8 +821,14 @@ async function pasteInput() {
 }
 
 function triggerDownload(item: MediaItem) {
+  const url = downloadHref(item)
+  const bridge = window.ToolboxNative
+  if (bridge?.saveUrl) {
+    bridge.saveUrl(url, item.fileName)
+    return
+  }
   const link = document.createElement('a')
-  link.href = downloadHref(item)
+  link.href = url
   link.download = item.fileName
   document.body.appendChild(link)
   link.click()
@@ -1907,6 +1913,7 @@ onBeforeUnmount(() => {
             :href="downloadHref(media)"
             :download="media.fileName"
             :aria-label="`下载${mediaKindText(media)} ${media.label}`"
+            @click.prevent="triggerDownload(media)"
           >
             <Download :size="15" aria-hidden="true" />
             下载

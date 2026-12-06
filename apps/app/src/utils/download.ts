@@ -62,6 +62,7 @@ export async function buildImagesZip(
 
 interface NativeBridge {
   saveBase64?: (fileName: string, mimeType: string, data: string) => void
+  saveUrl?: (url: string, fileName: string) => void
 }
 
 declare global {

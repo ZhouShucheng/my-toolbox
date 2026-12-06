@@ -52,7 +52,8 @@ apps/android/scripts/build-apk.sh
 - 不把 Node、ffmpeg 可执行文件打进 iOS；iOS 走 AVFoundation。
 - 引导页和 Token 注入只由壳负责，前端不要求用户手填。
 - 下载交给系统下载管理器；大于 64 MB 的 Blob 不进内存。
-- 下载文件名优先取 URL 的 `name` 查询参数（App 页面把服务端生成的名字带在下载链接上），其次解析 `Content-Disposition` 的 `filename*` / `filename`；都要清洗后再用，不要只用 `URLUtil.guessFileName`（本地文件接口没有扩展名，会变成 `file.bin` 或丢掉后缀）。
+- 媒体行下载走 `ToolboxNative.saveUrl(url, fileName)`，原生直接用 App 传来的文件名；ZIP 走 `ToolboxNative.saveBase64`。
+- 没有桥接时（如浏览器冒烟）才回退到 `<a download>`；此时文件名优先取 URL 的 `name` 查询参数，其次解析 `Content-Disposition` 的 `filename*` / `filename`，都要清洗后再用。不要只用 `URLUtil.guessFileName`（本地文件接口没有扩展名，会变成 `file.bin` 或丢掉后缀）。
 - 改 WebView 加载目录时同步改构建脚本和 `apps/android/README.md`。
 
 ## 文档

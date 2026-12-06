@@ -266,6 +266,12 @@ async function main() {
     await page.addInitScript(
       ([baseUrl, token]) => {
         try {
+          window.ToolboxNative = {
+            saveUrl(url, name) {
+              window.__saved = window.__saved ?? []
+              window.__saved.push({ url, name })
+            }
+          }
           localStorage.setItem(
             'toolbox:resolver',
             JSON.stringify({
@@ -341,7 +347,13 @@ async function main() {
     assert(href?.startsWith(MOCK_URL), `下载链接应指向 App 内置服务：${href}`)
     assert(href?.includes('name='), `下载链接应带上文件名：${href}`)
     assert(fileName?.endsWith('.mp4'), `下载文件名异常：${fileName}`)
-    console.log('✓ 解析、进度、完整结果与下载链接正常')
+
+    await videoLink.click()
+    const saved = await page.evaluate(() => window.__saved ?? [])
+    assert(saved.length === 1, `原生保存桥应被调用一次：${JSON.stringify(saved)}`)
+    assert(saved[0]?.name.endsWith('.mp4'), `传给原生保存的名字缺后缀：${saved[0]?.name}`)
+    assert(saved[0]?.url.startsWith(MOCK_URL), `保存的 URL 异常：${saved[0]?.url}`)
+    console.log('✓ 解析、进度、完整结果与原生保存桥正常')
 
     await page.getByRole('button', { name: '历史', exact: true }).click()
     const historyDialog = page.getByRole('dialog', { name: '下载历史' })
