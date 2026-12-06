@@ -244,6 +244,7 @@ ALLOW_SERVER_DOWNLOAD=0
 - `hasAudio`：视频自带音轨，原生客户端可以直接抽出音频。
 - `extractFromIndex`：音频项来自这个视频项，不单独下载。
 - `unavailableReason`：拿不到地址时的原因，含义与 `/api/direct` 的 `reason` 相同。
+- 抖音在云端探测 CDN 失败时仍会返回播放地址（`url`），但可能没有 `fetchUrl`；浏览器可直接打开，原生客户端跟随 302 下载。
 
 完整字段与校验规则见 [`packages/contract/schema/media-plan.schema.json`](../../../../packages/contract/schema/media-plan.schema.json)。客户端统一用 `packages/media-core` 的 `HttpResolver` 调用，不直接拼接口参数。
 
