@@ -31,7 +31,8 @@
   VITE_RESOLVER_BASE_URL=https://my-toolbox-resolver.onrender.com pnpm build:web
   ```
 
-- 部署命令（需要 Cloudflare API Token 和 Account ID）：
+- 自动化：`.github/workflows/deploy-web.yml` 在 push 到 `main` 且改动 `apps/web` / `packages` 时，安装依赖、`pnpm build:web`、再部署到 Pages。仓库 Secrets 里存 `CLOUDFLARE_API_TOKEN` 和 `CLOUDFLARE_ACCOUNT_ID`，不写进代码。
+- 手动兜底（本地构建后上传）：
 
   ```bash
   cd apps/web

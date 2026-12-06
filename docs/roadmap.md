@@ -211,6 +211,7 @@ docs/
 - [x] 部署 Web 到 Cloudflare Pages：`https://my-toolbox-dm8.pages.dev`，构建时用 `VITE_RESOLVER_BASE_URL` 指向 Render。
 - [x] 验证 HTTPS、PWA、Service Worker、CORS 和三个平台直链：抖音 1080p、快手、B 站 720p 都可解析；断网重载仍能打开视频直链页。
 - [x] Render 的 `ALLOWED_ORIGINS` / `DIRECT_PROBE_ORIGIN` 已设为该域名；Token 只存浏览器 localStorage，不进构建产物。
+- [x] Web 自动部署：push `main` 后 GitHub Actions 构建并上传 Cloudflare Pages；Render 侧仍由 `render.yaml` 自动部署。
 
 验收：公网 Web 能直链下载；云端解析服务只返回地址、不代理媒体；B 站风险有跨 IP 结论。
 

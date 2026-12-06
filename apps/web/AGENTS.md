@@ -28,6 +28,7 @@
 - 线上构建用 `VITE_RESOLVER_BASE_URL` 指定默认解析地址（当前 `https://my-toolbox-resolver.onrender.com`）；改部署地址时同步改 Render 的 `ALLOWED_ORIGINS` / `DIRECT_PROBE_ORIGIN`。
 - `vite.config.ts` 的 `build.manifest` 生成 `dist/manifest.json`，SW 依赖它预缓存懒加载分块；不要关掉。
 - `public/_headers` 是 Cloudflare Pages 缓存头配置（`sw.js` / `index.html` 不缓存，`/assets/*` 长缓存）。
+- Web 自动部署在 `.github/workflows/deploy-web.yml`：push `main` 且改动 `apps/web` / `packages` 时构建并上传到 Cloudflare Pages；凭据用仓库 Secrets `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID`，不要写进仓库。
 - `index.html` 内联主题脚本与 `src/stores/settings.ts` 的键名和判断逻辑**必须一致**，否则首屏会闪。
 - 不引入 UI 组件库；图标优先 lucide，其次内联 SVG。
 - `lucide-vue-next` 在 `package.json` 里用 tarball URL 锁版本；不要随手改回 `^0.468.0` 后不验证安装。
