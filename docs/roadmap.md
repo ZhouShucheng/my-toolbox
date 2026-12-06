@@ -1,6 +1,6 @@
 # 长期架构与执行计划
 
-- 状态：执行中（P0 / P1 / P2 已完成；Android 真机下载与通知已验证；下一步 P3）
+- 状态：执行中（P0 / P1 / P2 已完成；P3 共享客户端已完成，云端验证待做）
 - 目标：Web 免费直链；Android / iOS 软件提供完整功能；解析只维护一份。
 
 ## 1. 已确认的决策
@@ -173,15 +173,15 @@ docs/
 
 验收：Web 包不含完整模式代码；App 包不含直链 CTA；Android 加载 `apps/app/dist`。
 
-### P3：共享解析客户端与云端验证（下一步，2–3 天）
+### P3：共享解析客户端与云端验证（客户端部分已完成）
 
 - [x] `ResolverClient.plan` / `HttpResolver` / `MediaPlan` 类型已在 P1 完成。
-- [ ] `packages/media-core` 增加统一 `ResolverApi`：health、config、credentials、third-party、direct、plan、resolve、job、事件流、取消、改名、文件 URL；统一带 Token 和错误映射。
-- [ ] 把 `watchJob` 从 `apps/app/src/utils/job-stream.ts` 移到 `packages/media-core`。
-- [ ] `apps/app/src/views/MediaView.vue` 改用 `ResolverApi`，删除页面里的 `apiFetch` 和裸 `/api/*` 路径。
-- [ ] `apps/web/src/views/MediaView.vue` 改用同一客户端的 `direct` / `config` / `health`。
-- [ ] 单测：mock fetch 覆盖鉴权头、错误码映射、NDJSON 事件流解析；契约测试保持通过。
-- [ ] 验收方式：`grep -R "'/api/" apps/web/src apps/app/src` 应无结果（接口路径只留在客户端内部）。
+- [x] `packages/media-core` 增加统一 `ResolverApi`：health、config、credentials、third-party、direct、plan、resolve、job、事件流、取消、改名、文件 URL；统一带 Token 和错误映射。
+- [x] `watchJob` / `parseJobStreamLine` 移到 `packages/media-core/src/job-stream.ts`，App 保留重导出。
+- [x] `apps/app/src/views/MediaView.vue` 改用 `HttpResolverApi`，删除页面里的 `apiFetch` 和裸 `/api/*` 路径。
+- [x] `apps/web/src/views/MediaView.vue` 改用同一客户端的 `direct` / `config` / `health`。
+- [x] 单测：mock fetch 覆盖鉴权、错误码、接口路径；Web / App smoke 全通过。
+- [x] 验收方式：`grep -R "'/api/" apps/web/src apps/app/src` 无结果（接口路径只留在客户端内部）。
 - [ ] 云端部署 `media-resolver`：`ALLOW_SERVER_DOWNLOAD=0`、Bearer Token、限流、域名白名单。
 - [ ] 真实验证 B 站 1080P 签名地址是否绑定解析服务器 IP；若绑定，B 站改客户端本地请求，不通过云端解析。
 
@@ -266,7 +266,7 @@ docs/
 1. P0 结构占位 + workspace + AGENTS（已完成）。
 2. P1 契约 + `/api/plan`（已完成）。
 3. P2 前端拆分 + Android 真机下载修复（已完成）。
-4. **P3 共享 API 客户端 + 云端部署 / B 站 IP 验证（下一步）**。
+4. P3 共享 API 客户端（已完成）；下一步：云端部署 + B 站 IP 验证。
 5. P4 Android 媒体处理引擎与体积优化。
 6. P5 / P6 iOS 可行性验证与 MVP。
 7. P7 发布与 CI。

@@ -11,9 +11,19 @@
  */
 
 export * from './media.ts'
+export * from './job-stream.ts'
 export { HttpResolver, ResolverError } from './client.ts'
 export type { FetchLike, HttpResolverOptions, ResolverClient, ResolverErrorInfo } from './client.ts'
+export { HttpResolverApi } from './api.ts'
 export type {
+  DirectRequest,
+  HealthInfo,
+  ResolveRequest,
+  ResolverApi,
+  ResolverApiOptions
+} from './api.ts'
+export type {
+  CredentialInfo,
   FileNameTemplateInput,
   MediaAssetRole,
   MediaPlan,
@@ -22,7 +32,9 @@ export type {
   MediaPlanKind,
   MediaPlanLive,
   MediaUnavailableReason,
-  PlanRequest
+  PlanRequest,
+  ThirdPartyConfig,
+  ThirdPartyInfo
 } from './types.ts'
 
 export const MEDIA_CORE_VERSION = '0.1.0'

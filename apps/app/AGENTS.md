@@ -11,8 +11,8 @@ App 专用前端入口。Android 的完整功能界面；Web 只做直链，不�
 
 ## 约束
 
-- 类型、错误映射、格式化从 `packages/media-core` 取；新增解析接口优先放共享客户端。
-- 当前页面通过统一的 `apiFetch` 调服务；不要再散落裸 `fetch`，P3 会把任务接口收敛到 `packages/media-core`。
+- 类型、错误映射、格式化、接口客户端都从 `packages/media-core` 取。
+- 页面通过 `HttpResolverApi` 调用解析服务，不在 view 里拼 `/api/*` 路径；新增接口先加到共享客户端。
 - 不放平台解析适配器；解析只在 `apps/services/media-resolver`。
 - 不复制 `apps/web/src/views`；需要的通用逻辑先放 `packages/media-core`。
 - 用户输入只通过 `{{ }}` 渲染，禁止 `v-html`。

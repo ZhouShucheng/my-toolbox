@@ -72,6 +72,29 @@ export interface FileNameTemplateInput {
   live?: string
 }
 
+export interface CredentialInfo {
+  platform: 'douyin' | 'kuaishou' | 'bilibili'
+  configured: boolean
+  source: 'env' | 'file' | null
+  updatedAt: number | null
+}
+
+export interface ThirdPartyInfo {
+  configured: boolean
+  enabled: boolean
+  ack: boolean
+  host: string | null
+  updatedAt: number | null
+  source: 'env' | 'file' | null
+}
+
+export interface ThirdPartyConfig {
+  baseUrl: string
+  apiKey: string
+  enabled: boolean
+  ack: boolean
+}
+
 export interface PlanRequest {
   text: string
   maxHeight?: 720 | 1080 | 2160

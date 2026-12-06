@@ -25,6 +25,13 @@ import {
   WifiOff,
   X
 } from 'lucide-vue-next'
+import {
+  HttpResolverApi,
+  ResolverError,
+  type CredentialInfo,
+  type ThirdPartyInfo,
+  type WatchHandle
+} from '@my-toolbox/media-core'
 import { useResolverStore } from '../stores/resolver'
 import {
   buildImagesZip,
@@ -59,19 +66,20 @@ import {
   formatDuration,
   formatMetaLine,
   isBusy,
-  joinUrl,
   liveHint,
   normalizeError,
   thirdPartyHint,
+  type ErrorAction,
   type ErrorNotice,
-  type JobError,
   type JobResult,
   type MediaItem,
   type ResolveJob
 } from '../utils/media'
-import { watchJob, type WatchHandle } from '../utils/job-stream'
 
 const resolver = useResolverStore()
+const api = computed(
+  () => new HttpResolverApi({ baseUrl: resolver.baseUrl, token: resolver.token })
+)
 
 const input = ref('')
 const job = ref<ResolveJob | null>(null)
@@ -126,22 +134,6 @@ const draftThirdPartyUrl = ref('')
 const draftThirdPartyKey = ref('')
 const draftThirdPartyEnabled = ref(false)
 const draftThirdPartyAck = ref(false)
-
-interface CredentialInfo {
-  platform: 'douyin' | 'kuaishou' | 'bilibili'
-  configured: boolean
-  source: 'env' | 'file' | null
-  updatedAt: number | null
-}
-
-interface ThirdPartyInfo {
-  configured: boolean
-  enabled: boolean
-  ack: boolean
-  host: string | null
-  updatedAt: number | null
-  source: 'env' | 'file' | null
-}
 
 let pollTimer: number | undefined
 let watchHandle: WatchHandle | null = null
@@ -282,27 +274,25 @@ const platformHint = computed(() => {
   return '普通视频和图文不需要 Cookie；实况动图的动轨需要配置 Cookie。'
 })
 
-async function apiFetch(path: string, init: RequestInit = {}, timeoutMs = 10_000) {
-  return fetch(joinUrl(resolver.baseUrl, path), {
-    ...init,
-    signal: AbortSignal.timeout(timeoutMs),
-    headers: {
-      authorization: `Bearer ${resolver.token}`,
-      ...(init.headers ?? {})
-    }
-  })
+function toErrorNotice(cause: unknown, fallback = '解析失败，请稍后重试'): ErrorNotice {
+  if (cause instanceof ResolverError) {
+    return normalizeError({
+      code: cause.code,
+      message: cause.message,
+      action: cause.action as ErrorAction | undefined,
+      retryable: cause.retryable,
+      hint: cause.hint
+    })
+  }
+  return normalizeError(null, fallback)
 }
 
 async function checkHealth() {
   health.value = 'checking'
   try {
-    const response = await fetch(joinUrl(resolver.baseUrl, '/health'), {
-      signal: AbortSignal.timeout(4_000)
-    })
-    if (!response.ok) throw new Error('unhealthy')
-    const data = (await response.json()) as { version?: string }
+    const data = await api.value.health()
     healthVersion.value = data.version ?? ''
-    health.value = 'online'
+    health.value = data.ok ? 'online' : 'offline'
   } catch {
     health.value = 'offline'
     healthVersion.value = ''
@@ -311,13 +301,10 @@ async function checkHealth() {
 
 async function loadCredentials() {
   try {
-    const response = await apiFetch('/api/credentials')
-    if (!response.ok) return
-    const data = (await response.json()) as { credentials?: CredentialInfo[] }
-    credentialInfo.value = data.credentials ?? []
+    credentialInfo.value = await api.value.credentials()
     credentialsLoaded.value = true
   } catch {
-    // 设置面板里静默处理，不影响服务地址配置
+    // 设置面板里静默处理
   }
 }
 
@@ -326,18 +313,13 @@ function isCredentialConfigured(platform: 'douyin' | 'kuaishou' | 'bilibili') {
 }
 
 async function saveCredential(platform: 'douyin' | 'kuaishou' | 'bilibili', cookie: string) {
-  const response = await apiFetch('/api/credentials', {
-    method: 'PUT',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ platform, cookie })
-  })
-  if (!response.ok) throw new Error('credential save failed')
+  await api.value.saveCredential(platform, cookie)
 }
 
 async function deleteCredential(platform: 'douyin' | 'kuaishou' | 'bilibili') {
   const names = { douyin: '抖音', kuaishou: '快手', bilibili: 'B 站' } as const
   try {
-    await apiFetch(`/api/credentials/${platform}`, { method: 'DELETE' })
+    await api.value.deleteCredential(platform)
     credentialStatus.value = `${names[platform]}凭据已删除`
     await loadCredentials()
   } catch {
@@ -347,33 +329,27 @@ async function deleteCredential(platform: 'douyin' | 'kuaishou' | 'bilibili') {
 
 async function loadThirdParty() {
   try {
-    const response = await apiFetch('/api/third-party')
-    if (!response.ok) return
-    const data = (await response.json()) as { thirdParty?: ThirdPartyInfo }
-    thirdPartyInfo.value = data.thirdParty ?? null
-    draftThirdPartyEnabled.value = data.thirdParty?.enabled ?? false
-    draftThirdPartyAck.value = data.thirdParty?.ack ?? false
+    const info = await api.value.thirdParty()
+    thirdPartyInfo.value = info
+    draftThirdPartyEnabled.value = info?.enabled ?? false
+    draftThirdPartyAck.value = info?.ack ?? false
   } catch {
     // 静默处理
   }
 }
 
 function saveThirdParty() {
-  return apiFetch('/api/third-party', {
-    method: 'PUT',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({
-      baseUrl: draftThirdPartyUrl.value.trim(),
-      apiKey: draftThirdPartyKey.value.trim(),
-      enabled: draftThirdPartyEnabled.value,
-      ack: draftThirdPartyAck.value
-    })
+  return api.value.saveThirdParty({
+    baseUrl: draftThirdPartyUrl.value.trim(),
+    apiKey: draftThirdPartyKey.value.trim(),
+    enabled: draftThirdPartyEnabled.value,
+    ack: draftThirdPartyAck.value
   })
 }
 
 async function deleteThirdParty() {
   try {
-    await apiFetch('/api/third-party', { method: 'DELETE' })
+    await api.value.deleteThirdParty()
     credentialStatus.value = '第三方兜底配置已删除'
     draftThirdPartyUrl.value = ''
     draftThirdPartyKey.value = ''
@@ -509,11 +485,7 @@ async function saveSettings() {
       return
     }
     try {
-      const response = await saveThirdParty()
-      if (!response.ok) {
-        settingsError.value = '第三方兜底配置保存失败，请检查地址和密钥'
-        return
-      }
+      await saveThirdParty()
     } catch {
       settingsError.value = '第三方兜底配置保存失败，请检查服务是否运行'
       return
@@ -550,14 +522,7 @@ async function refreshJobFileNames() {
   const current = job.value
   if (!current) return
   try {
-    const response = await apiFetch(`/api/jobs/${current.id}/file-names`, {
-      method: 'PUT',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ fileNameTemplate: resolver.fileNameTemplate })
-    })
-    if (!response.ok) return
-    const data = (await response.json()) as { job: ResolveJob }
-    job.value = data.job
+    job.value = await api.value.updateFileNames(current.id, resolver.fileNameTemplate)
   } catch {
     // 改名失败不影响设置保存；新模板会在下次解析时生效
   }
@@ -594,7 +559,7 @@ function handleErrorAction() {
 }
 
 function forgetRemote(id: string) {
-  void apiFetch(`/api/jobs/${id}`, { method: 'DELETE' }).catch(() => undefined)
+  void api.value.cancelJob(id).catch(() => undefined)
 }
 
 function resetJob(removeRemote = true) {
@@ -896,25 +861,22 @@ function startFallbackPolling(id: string) {
 
   const tick = async () => {
     try {
-      const response = await apiFetch(`/api/jobs/${id}`)
-      if (response.status === 401) {
-        stopWatching()
-        error.value = normalizeError({
-          code: 'UNAUTHORIZED',
-          message: 'Token 不正确，请在设置里重新填写'
-        })
-        openSettings()
-        return
+      applyJobUpdate(await api.value.job(id))
+    } catch (cause) {
+      if (cause instanceof ResolverError) {
+        if (cause.code === 'UNAUTHORIZED') {
+          stopWatching()
+          error.value = toErrorNotice(cause)
+          openSettings()
+          return
+        }
+        if (cause.code === 'NOT_FOUND') {
+          stopWatching()
+          job.value = null
+          error.value = toErrorNotice(cause)
+          return
+        }
       }
-      if (response.status === 404) {
-        stopWatching()
-        job.value = null
-        error.value = normalizeError({ code: 'NOT_FOUND', message: '任务或文件已过期，请重新解析' })
-        return
-      }
-      const data = (await response.json()) as { job: ResolveJob }
-      applyJobUpdate(data.job)
-    } catch {
       // 单次轮询失败不立刻终止，下一次继续
     }
   }
@@ -932,7 +894,7 @@ function startWatching(id: string) {
     startFallbackPolling(id)
   }
 
-  watchHandle = watchJob(resolver.baseUrl, resolver.token, id, {
+  watchHandle = api.value.watchJob(id, {
     onJob: applyJobUpdate,
     onRemoved: () => {
       job.value = null
@@ -981,58 +943,28 @@ async function resolve() {
   health.value = 'online'
 
   try {
-    const response = await apiFetch('/api/resolve', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        text,
-        ...(resolver.maxHeight ? { maxHeight: resolver.maxHeight } : {}),
-        fileNameTemplate: resolver.fileNameTemplate
-      })
+    const created = await api.value.resolve({
+      text,
+      ...(resolver.maxHeight ? { maxHeight: resolver.maxHeight } : {}),
+      fileNameTemplate: resolver.fileNameTemplate
     })
-    const data = (await response.json().catch(() => null)) as {
-      job?: ResolveJob
-      error?: JobError
-    } | null
-
-    if (response.status === 401) {
-      error.value = normalizeError({
-        code: 'UNAUTHORIZED',
-        message: 'Token 不正确，请在设置里重新填写'
-      })
-      openSettings()
-      return
-    }
-    if (!response.ok || !data?.job) {
-      error.value = normalizeError(data?.error ?? null)
-      return
-    }
-
-    job.value = data.job
-    startWatching(data.job.id)
-  } catch {
-    health.value = 'offline'
-    error.value = {
-      code: 'INTERNAL',
-      message: '连接不上解析服务，请先启动它',
-      action: 'start-service',
-      retryable: true,
-      hint: '按下方状态条里的命令启动服务后再试。'
-    }
+    job.value = created
+    startWatching(created.id)
+  } catch (cause) {
+    error.value = toErrorNotice(cause)
+    if (cause instanceof ResolverError && cause.code === 'UNAUTHORIZED') openSettings()
+    if (error.value.code === 'NETWORK') health.value = 'offline'
   }
 }
 
 function downloadHref(media: MediaItem) {
-  if (!media.url) return '#'
-  const url = joinUrl(resolver.baseUrl, media.url)
   // WebView 的 DownloadListener 拿不到 <a download>，把服务端已生成的名字带在 URL 上。
-  const separator = url.includes('?') ? '&' : '?'
-  return `${url}${separator}name=${encodeURIComponent(media.fileName)}`
+  return api.value.mediaUrl(media.url, media.fileName)
 }
 
 function coverSource(url: string | undefined) {
   if (!url) return ''
-  return /^(?:https?:|data:|blob:)/i.test(url) ? url : joinUrl(resolver.baseUrl, url)
+  return /^(?:https?:|data:|blob:)/i.test(url) ? url : api.value.mediaUrl(url)
 }
 
 watch(result, async (value) => {

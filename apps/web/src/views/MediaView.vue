@@ -14,19 +14,21 @@ import {
   WifiOff,
   X
 } from 'lucide-vue-next'
+import { HttpResolverApi, ResolverError } from '@my-toolbox/media-core'
 import DirectMediaPanel from '../components/DirectMediaPanel.vue'
 import { useResolverStore } from '../stores/resolver'
 import {
   DEFAULT_BASE_URL,
-  joinUrl,
   normalizeError,
   type DirectResult,
-  type ErrorNotice,
-  type JobError,
-  type ServerConfig
+  type ErrorAction,
+  type ErrorNotice
 } from '../utils/media'
 
 const resolver = useResolverStore()
+const api = computed(
+  () => new HttpResolverApi({ baseUrl: resolver.baseUrl, token: resolver.token })
+)
 
 const input = ref('')
 const directResult = ref<DirectResult | null>(null)
@@ -73,33 +75,28 @@ const errorActionLabel = computed(() => {
   }
 })
 
-async function apiFetch(path: string, init: RequestInit = {}, timeoutMs = 10_000) {
-  return fetch(joinUrl(resolver.baseUrl, path), {
-    ...init,
-    signal: AbortSignal.timeout(timeoutMs),
-    headers: {
-      authorization: `Bearer ${resolver.token}`,
-      ...(init.headers ?? {})
-    }
-  })
+function toErrorNotice(cause: unknown, fallback = '解析失败，请稍后重试'): ErrorNotice {
+  if (cause instanceof ResolverError) {
+    return normalizeError({
+      code: cause.code,
+      message: cause.message,
+      action: cause.action as ErrorAction | undefined,
+      retryable: cause.retryable,
+      hint: cause.hint
+    })
+  }
+  return normalizeError(null, fallback)
 }
 
 async function checkHealth() {
   health.value = 'checking'
   try {
-    const response = await fetch(joinUrl(resolver.baseUrl, '/health'), {
-      signal: AbortSignal.timeout(4_000)
-    })
-    if (!response.ok) throw new Error('unhealthy')
-    const data = (await response.json()) as { version?: string }
+    const data = await api.value.health()
     healthVersion.value = data.version ?? ''
-    health.value = 'online'
+    health.value = data.ok ? 'online' : 'offline'
     try {
-      const configResponse = await apiFetch('/api/config')
-      if (configResponse.ok) {
-        const configData = (await configResponse.json()) as ServerConfig
-        appDownloadUrl.value = configData.appDownloadUrl ?? ''
-      }
+      const config = await api.value.config()
+      appDownloadUrl.value = config.appDownloadUrl ?? ''
     } catch {
       /* 旧版服务没有 appDownloadUrl 时忽略 */
     }
@@ -212,46 +209,14 @@ async function resolve() {
   directBusy.value = true
 
   try {
-    const response = await apiFetch(
-      '/api/direct',
-      {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          text,
-          ...(resolver.maxHeight ? { maxHeight: resolver.maxHeight } : {})
-        })
-      },
-      60_000
-    )
-    const data = (await response.json().catch(() => null)) as {
-      result?: DirectResult
-      error?: JobError
-    } | null
-
-    if (response.status === 401) {
-      error.value = normalizeError({
-        code: 'UNAUTHORIZED',
-        message: 'Token 不正确，请在设置里重新填写'
-      })
-      openSettings()
-      return
-    }
-    if (!response.ok || !data?.result) {
-      error.value = normalizeError(data?.error ?? null)
-      return
-    }
-
-    directResult.value = data.result
-  } catch {
-    health.value = 'offline'
-    error.value = {
-      code: 'INTERNAL',
-      message: '连接不上解析服务，请先启动它',
-      action: 'start-service',
-      retryable: true,
-      hint: '按下方状态条里的命令启动服务后再试。'
-    }
+    directResult.value = await api.value.direct({
+      text,
+      ...(resolver.maxHeight ? { maxHeight: resolver.maxHeight } : {})
+    })
+  } catch (cause) {
+    error.value = toErrorNotice(cause)
+    if (cause instanceof ResolverError && cause.code === 'UNAUTHORIZED') openSettings()
+    if (error.value.code === 'NETWORK') health.value = 'offline'
   } finally {
     directBusy.value = false
   }

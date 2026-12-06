@@ -1,0 +1,255 @@
+import { ResolverError, type FetchLike } from './client.ts'
+import { joinUrl, type DirectResult, type ResolveJob, type ServerConfig } from './media.ts'
+import { watchJob, type WatchHandle, type WatchJobOptions } from './job-stream.ts'
+import type {
+  CredentialInfo,
+  FileNameTemplateInput,
+  MediaPlan,
+  PlanRequest,
+  ThirdPartyConfig,
+  ThirdPartyInfo
+} from './types.ts'
+
+export interface ResolverApiOptions {
+  baseUrl: string
+  token?: string
+  fetch?: FetchLike
+}
+
+export interface HealthInfo {
+  ok: boolean
+  version?: string
+  platforms?: string[]
+  uptimeSeconds?: number
+}
+
+export interface DirectRequest {
+  text: string
+  maxHeight?: number
+}
+
+export interface ResolveRequest {
+  text: string
+  maxHeight?: number
+  fileNameTemplate?: FileNameTemplateInput
+}
+
+export interface ResolverApi {
+  health(signal?: AbortSignal): Promise<HealthInfo>
+  config(signal?: AbortSignal): Promise<ServerConfig>
+  credentials(signal?: AbortSignal): Promise<CredentialInfo[]>
+  saveCredential(
+    platform: 'douyin' | 'kuaishou' | 'bilibili',
+    cookie: string,
+    signal?: AbortSignal
+  ): Promise<void>
+  deleteCredential(
+    platform: 'douyin' | 'kuaishou' | 'bilibili',
+    signal?: AbortSignal
+  ): Promise<void>
+  thirdParty(signal?: AbortSignal): Promise<ThirdPartyInfo | null>
+  saveThirdParty(config: ThirdPartyConfig, signal?: AbortSignal): Promise<void>
+  deleteThirdParty(signal?: AbortSignal): Promise<void>
+  plan(request: PlanRequest, signal?: AbortSignal): Promise<MediaPlan>
+  direct(request: DirectRequest, signal?: AbortSignal): Promise<DirectResult>
+  resolve(request: ResolveRequest, signal?: AbortSignal): Promise<ResolveJob>
+  job(id: string, signal?: AbortSignal): Promise<ResolveJob>
+  cancelJob(id: string, signal?: AbortSignal): Promise<void>
+  updateFileNames(
+    id: string,
+    fileNameTemplate: FileNameTemplateInput,
+    signal?: AbortSignal
+  ): Promise<ResolveJob>
+  mediaUrl(path: string | undefined | null, fileName?: string): string
+  watchJob(id: string, options: WatchJobOptions): WatchHandle
+}
+
+interface ErrorPayload {
+  error?: {
+    code?: string
+    message?: string
+    action?: string
+    retryable?: boolean
+    hint?: string
+  }
+}
+
+function toError(status: number, payload: ErrorPayload | null): ResolverError {
+  const detail = payload?.error
+  return new ResolverError({
+    code: detail?.code ?? `HTTP_${status}`,
+    message: detail?.message ?? `解析服务返回 ${status}`,
+    status,
+    action: detail?.action,
+    retryable: detail?.retryable ?? status >= 500,
+    hint: detail?.hint
+  })
+}
+
+/** 所有解析服务接口的统一客户端；界面里不再拼 /api/* 路径 */
+export class HttpResolverApi implements ResolverApi {
+  private readonly baseUrl: string
+  private readonly token?: string
+  private readonly fetchImpl: FetchLike
+
+  constructor(options: ResolverApiOptions) {
+    this.baseUrl = options.baseUrl.trim().replace(/\/+$/, '')
+    this.token = options.token?.trim() || undefined
+    this.fetchImpl = options.fetch ?? ((input, init) => fetch(input, init))
+  }
+
+  private async request<T>(
+    path: string,
+    init: RequestInit = {},
+    signal?: AbortSignal,
+    timeoutMs = 10_000
+  ): Promise<T> {
+    if (!this.baseUrl) {
+      throw new ResolverError({ code: 'BAD_CONFIG', message: '没有配置解析服务地址', status: 0 })
+    }
+
+    let response: Response
+    try {
+      response = await this.fetchImpl(`${this.baseUrl}${path}`, {
+        ...init,
+        signal: signal ?? AbortSignal.timeout(timeoutMs),
+        headers: {
+          'content-type': 'application/json',
+          ...(this.token ? { authorization: `Bearer ${this.token}` } : {}),
+          ...(init.headers ?? {})
+        }
+      })
+    } catch (error) {
+      if (signal?.aborted) throw error
+      throw new ResolverError({
+        code: 'NETWORK',
+        message: '连接解析服务失败，请确认服务已启动',
+        status: 0,
+        retryable: true
+      })
+    }
+
+    const text = await response.text().catch(() => '')
+    const payload = (text ? JSON.parse(text) : null) as (T & ErrorPayload) | null
+
+    if (!response.ok || payload?.error) throw toError(response.status, payload)
+    return payload as T
+  }
+
+  health(signal?: AbortSignal): Promise<HealthInfo> {
+    return this.request<HealthInfo>('/health', {}, signal, 4_000)
+  }
+
+  config(signal?: AbortSignal): Promise<ServerConfig> {
+    return this.request<ServerConfig>('/api/config', {}, signal)
+  }
+
+  async credentials(signal?: AbortSignal): Promise<CredentialInfo[]> {
+    const payload = await this.request<{ credentials?: CredentialInfo[] }>(
+      '/api/credentials',
+      {},
+      signal
+    )
+    return payload?.credentials ?? []
+  }
+
+  saveCredential(
+    platform: 'douyin' | 'kuaishou' | 'bilibili',
+    cookie: string,
+    signal?: AbortSignal
+  ): Promise<void> {
+    return this.request<void>(
+      '/api/credentials',
+      { method: 'PUT', body: JSON.stringify({ platform, cookie }) },
+      signal
+    )
+  }
+
+  deleteCredential(
+    platform: 'douyin' | 'kuaishou' | 'bilibili',
+    signal?: AbortSignal
+  ): Promise<void> {
+    return this.request<void>(`/api/credentials/${platform}`, { method: 'DELETE' }, signal)
+  }
+
+  async thirdParty(signal?: AbortSignal): Promise<ThirdPartyInfo | null> {
+    const payload = await this.request<{ thirdParty?: ThirdPartyInfo }>(
+      '/api/third-party',
+      {},
+      signal
+    )
+    return payload?.thirdParty ?? null
+  }
+
+  saveThirdParty(config: ThirdPartyConfig, signal?: AbortSignal): Promise<void> {
+    return this.request<void>(
+      '/api/third-party',
+      { method: 'PUT', body: JSON.stringify(config) },
+      signal
+    )
+  }
+
+  deleteThirdParty(signal?: AbortSignal): Promise<void> {
+    return this.request<void>('/api/third-party', { method: 'DELETE' }, signal)
+  }
+
+  plan(request: PlanRequest, signal?: AbortSignal): Promise<MediaPlan> {
+    return this.request<MediaPlan>(
+      '/api/plan',
+      { method: 'POST', body: JSON.stringify(request) },
+      signal,
+      60_000
+    )
+  }
+
+  direct(request: DirectRequest, signal?: AbortSignal): Promise<DirectResult> {
+    return this.request<{ result: DirectResult }>(
+      '/api/direct',
+      { method: 'POST', body: JSON.stringify(request) },
+      signal,
+      60_000
+    ).then((payload) => payload.result)
+  }
+
+  resolve(request: ResolveRequest, signal?: AbortSignal): Promise<ResolveJob> {
+    return this.request<{ job: ResolveJob }>(
+      '/api/resolve',
+      { method: 'POST', body: JSON.stringify(request) },
+      signal
+    ).then((payload) => payload.job)
+  }
+
+  job(id: string, signal?: AbortSignal): Promise<ResolveJob> {
+    return this.request<{ job: ResolveJob }>(`/api/jobs/${id}`, {}, signal).then(
+      (payload) => payload.job
+    )
+  }
+
+  cancelJob(id: string, signal?: AbortSignal): Promise<void> {
+    return this.request<void>(`/api/jobs/${id}`, { method: 'DELETE' }, signal)
+  }
+
+  updateFileNames(
+    id: string,
+    fileNameTemplate: FileNameTemplateInput,
+    signal?: AbortSignal
+  ): Promise<ResolveJob> {
+    return this.request<{ job: ResolveJob }>(
+      `/api/jobs/${id}/file-names`,
+      { method: 'PUT', body: JSON.stringify({ fileNameTemplate }) },
+      signal
+    ).then((payload) => payload.job)
+  }
+
+  mediaUrl(path: string | undefined | null, fileName?: string): string {
+    if (!path) return '#'
+    const url = joinUrl(this.baseUrl, path)
+    if (!fileName) return url
+    const separator = url.includes('?') ? '&' : '?'
+    return `${url}${separator}name=${encodeURIComponent(fileName)}`
+  }
+
+  watchJob(id: string, options: WatchJobOptions): WatchHandle {
+    return watchJob(this.baseUrl, this.token ?? '', id, options)
+  }
+}

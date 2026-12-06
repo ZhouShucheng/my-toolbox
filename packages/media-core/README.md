@@ -5,8 +5,9 @@ Web 与 App 共用的 TypeScript 核心。
 ## 当前导出
 
 - `MediaPlan` / `MediaPlanAsset` / `PlanRequest` 等契约类型
-- `ResolverClient` 接口
-- `HttpResolver`：调用解析服务 `POST /api/plan`
+- `ResolverClient` / `HttpResolver`：调用 `POST /api/plan`
+- `ResolverApi` / `HttpResolverApi`：health、config、凭据、第三方、direct、plan、resolve、任务、事件流、文件 URL 的统一客户端
+- `watchJob` / `parseJobStreamLine`：NDJSON 任务事件流
 - `ResolverError`：统一错误码、`action`、`retryable`、`hint`
 - `media.ts`：任务 / 直链类型、错误文案、字节 / 时长格式化、平台识别和 URL 工具；Web / App 通过各自的 `utils/media.ts` 重导出
 

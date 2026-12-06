@@ -34,7 +34,7 @@
 - 视频直链不要把链接发给第三方解析 API；只调用本机 `127.0.0.1:8787` 或用户配置的云端解析服务。去水印只使用平台返回的干净源，不做像素处理。
 - 直链不代理媒体：只使用服务端返回的 `fetchUrl` / `url`，由浏览器下载；不要新增服务器中转文件的路由。超过 64 MB 的文件改为新标签打开，不进 Blob。
 - 不要在 `apps/web` 里恢复 `/api/resolve`、任务事件流、Cookie、第三方兜底、文件名模板或下载历史；这些属于 `apps/app`。
-- Web 不要直接拼 `/api/plan`；需要共享客户端时用 `packages/media-core` 的 `HttpResolver`。
+- Web 不要直接拼 `/api/*`；接口统一走 `packages/media-core` 的 `HttpResolverApi`。
 - 抖音 CDN 拒绝任何 Referer，直链的 `fetch` 必须 `referrerPolicy: 'no-referrer'`，`<a>` 必须 `rel="noreferrer"`。
 - 本地服务器只绑定 `127.0.0.1`。
 

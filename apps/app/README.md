@@ -32,8 +32,8 @@ pnpm smoke:app
 
 ## 边界
 
-- 类型、错误映射和格式化来自 `packages/media-core`；不复制平台解析适配器。
-- 接口统一走页面里的 `apiFetch`；后续 P3 会把任务接口收敛到共享客户端，不再散落裸 `fetch`。
+- 类型、错误映射、格式化和 `HttpResolverApi` 来自 `packages/media-core`；不复制平台解析适配器。
+- 页面不拼 `/api/*` 路径，全部通过共享客户端调用；事件流也走客户端的 `watchJob`。
 - 构建产物被 Android WebView 读取，`vite.config.ts` 使用相对 `base`，不要改成绝对路径。
 - iOS 使用原生 SwiftUI，不加载这里的页面；这里主要服务 Android WebView。
 - 用户在 App 内可直接下载文件；WebView 的 Blob 保存交给 `window.ToolboxNative.saveBase64`。

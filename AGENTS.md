@@ -78,7 +78,7 @@ docs/                            文档索引与长期路线图
 - 新特性以 Baseline Widely available 为底线；不够 Baseline 时必须特性检测或给轻量回退，不引入 polyfill 依赖。
 - 视频解析只调用本机服务或已配置的云端解析服务，不要把链接发给第三方解析 API；去水印只使用平台返回的干净源，不做像素处理。
 - `apps/app` 只放 App 专用界面；通用类型、错误映射、格式化、解析客户端放 `packages/media-core`，不要复制 `apps/web/src/views`。
-- Web 通过 `POST /api/direct` 取直链；App 当前统一走 `apiFetch`，P3 会把任务接口收敛到 `packages/media-core` 的客户端。
+- Web / App 都通过 `packages/media-core` 的 `HttpResolverApi` 调用解析服务，不在 view 里拼 `/api/*`；直链仍走 `/api/direct`。
 
 ## 常用命令
 

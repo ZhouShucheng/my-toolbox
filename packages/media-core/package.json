@@ -5,7 +5,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./media": "./src/media.ts"
+    "./media": "./src/media.ts",
+    "./job-stream": "./src/job-stream.ts"
   },
   "scripts": {
     "test": "node --test test/*.test.ts",
