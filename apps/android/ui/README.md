@@ -14,20 +14,20 @@ Android 完整功能前端（Vue 3 + Vite），由 WebView 加载。Web 只做�
 ## 命令
 
 ```bash
-pnpm -C apps/app dev        # 开发服务器，端口 5174
-pnpm -C apps/app build      # 类型检查 + 构建到 dist/
-pnpm -C apps/app test       # 媒体工具函数单元测试
-pnpm -C apps/app smoke      # Playwright UI 冒烟（需先 build）
-pnpm -C apps/app type-check
-pnpm -C apps/app lint
+pnpm -C apps/android/ui dev        # 开发服务器，端口 5174
+pnpm -C apps/android/ui build      # 类型检查 + 构建到 dist/
+pnpm -C apps/android/ui test       # 媒体工具函数单元测试
+pnpm -C apps/android/ui smoke      # Playwright UI 冒烟（需先 build）
+pnpm -C apps/android/ui type-check
+pnpm -C apps/android/ui lint
 ```
 
 在仓库根也可以：
 
 ```bash
-pnpm dev:app
-pnpm build:app
-pnpm smoke:app
+pnpm dev:android-ui
+pnpm build:android-ui
+pnpm smoke:android-ui
 ```
 
 ## 边界

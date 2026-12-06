@@ -23,7 +23,7 @@ pnpm build && pnpm smoke
 
 - `scripts/test-json.mjs`：JSON 合法 / 非法样本、格式化、压缩、错误行列定位。
 - `scripts/test-bookmarks.mjs`：解析、导出、重复、同名文件夹合并、多文件导入合并与跨文件去重、移动、排序记忆、拖动重排、批量删除、全局搜索匹配与路径（文件夹置顶）、收集全部文件夹 id、回收站快照 / 到期过滤 / 原位恢复 / 根目录回退 / 同名合并 / 重复跳过。
-- 媒体相关单元测试已移到 `apps/app/scripts/test-media.mjs`：服务地址归一化、URL 拼接、字节 / 时长格式化、错误码文案、NDJSON 事件行解析、任务状态、ZIP 与历史。Web 的 `pnpm test` 只跑 JSON 和书签。
+- 媒体相关单元测试已移到 `apps/android/ui/scripts/test-media.mjs`：服务地址归一化、URL 拼接、字节 / 时长格式化、错误码文案、NDJSON 事件行解析、任务状态、ZIP 与历史。Web 的 `pnpm test` 只跑 JSON 和书签。
 - 测试脚本直接用 Node 原生 TS 支持运行，要求 Node >= 22.18。Node 的 ESM 解析要求显式扩展名，所以被测试直接 import 的模块之间用 `.ts` 后缀；`tsconfig.json` 已开启 `allowImportingTsExtensions` 配合。
 - 修改对应逻辑时同步扩充样本；只改代码不加测试视为未完成。
 
@@ -47,7 +47,7 @@ pnpm build && pnpm smoke
   - 进入短文件夹仍保持吸顶 / 返回父目录恢复滚动位置 / 子目录滚动不影响父目录 / 从顶部进入从第一项开始 / 桌面端短文件夹同样吸顶。
   - 书签提示固定在顶栏上、水平居中，出现和消失都不改变页面高度。
   - 长按拖动文件夹和书签 / 刷新后顺序保持 / 导出下载 / 持久化 / 手动增删。
-  - 视频直链：smoke 内部起一个随机端口的 mock 服务，覆盖保存服务地址与 Token、健康检查、只调用 `/api/direct`、直链视频保存文件、直链图文一键 ZIP、服务离线提示和启动命令；不创建完整下载任务。**不打真实平台。** 完整模式的 App 冒烟在 `apps/app/scripts/smoke.mjs`。
+  - 视频直链：smoke 内部起一个随机端口的 mock 服务，覆盖保存服务地址与 Token、健康检查、只调用 `/api/direct`、直链视频保存文件、直链图文一键 ZIP、服务离线提示和启动命令；不创建完整下载任务。**不打真实平台。** 完整模式的 App 冒烟在 `apps/android/ui/scripts/smoke.mjs`。
   - Service Worker 激活、手机单列无横向溢出、控制台无报错。
 - 截图写到 `/tmp/opencode/`，**不要提交**：
   - `smoke-home.png`、`smoke-home-mobile.png`
@@ -94,7 +94,7 @@ pnpm build && pnpm smoke
 - 安装到主屏幕；断网后重新打开仍可用。
 - 深色模式对比度、iOS 真机字体与安全区。
 - 视频直链真实链接：短链、长链、图文、已删除作品各跑一遍，确认浏览器保存的文件可播放、图文无水印；需要本机解析服务，不放进 smoke。
-- 完整下载真实链接：用 Android App 或 `apps/app` 的流程验证 1080P 合流、抽音频、封面和实况；服务日志出现「分块下载」，下载文件 `ffprobe` 正常。
+- 完整下载真实链接：用 Android App 或 `apps/android/ui` 的流程验证 1080P 合流、抽音频、封面和实况；服务日志出现「分块下载」，下载文件 `ffprobe` 正常。
 - 路径位置、管理工具栏整体吸顶、短文件夹补白、顶栏悬浮提示、三点菜单弹出方向、三列工具栏、搜索结果路径这类视觉细节，以截图或 MCP 交互复现为准。
 
 ## PWA / 部署检查

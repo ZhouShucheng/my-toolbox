@@ -7,7 +7,7 @@
 | 目录                           | 说明                                                            |
 | ------------------------------ | --------------------------------------------------------------- |
 | `apps/web`                     | Web 入口：JSON 格式化、书签管理、视频直链解析；可安装、离线可用 |
-| `apps/app`                     | Android 完整功能前端：解析、任务、下载、历史、设置              |
+| `apps/android/ui`              | Android 完整功能前端：解析、任务、下载、历史、设置              |
 | `apps/android`                 | Android 壳：WebView + 内置 Node + ffmpeg，内部端口 18787        |
 | `apps/ios`                     | iOS 方案占位；后续 SwiftUI + AVFoundation，不嵌入 Node / ffmpeg |
 | `apps/services/media-resolver` | 解析服务，端口 8787，提供直链、计划和完整下载接口               |
@@ -18,7 +18,7 @@ Web 只做**直链**：服务端解析平台 CDN 地址，文件由浏览器直�
 
 服务端 `POST /api/plan` 返回 Web / App 共用的 `MediaPlan`（轨道、请求头、合流标记、文件名），只给地址、不代理媒体。契约在 `packages/contract`，客户端调用封装在 `packages/media-core`。
 
-前端说明见 [`apps/web/README.md`](apps/web/README.md)，App 入口见 [`apps/app/README.md`](apps/app/README.md)，服务说明见 [`apps/services/README.md`](apps/services/README.md)。
+前端说明见 [`apps/web/README.md`](apps/web/README.md)，App 入口见 [`apps/android/ui/README.md`](apps/android/ui/README.md)，服务说明见 [`apps/services/README.md`](apps/services/README.md)。
 
 ## 线上地址
 
@@ -50,10 +50,10 @@ pnpm lint           # ESLint
 pnpm format:check   # Prettier 只检查
 pnpm build          # 构建 Web + App 两个入口
 pnpm build:web      # 只构建 Web
-pnpm build:app      # 只构建 App 前端
+pnpm build:android-ui      # 只构建 App 前端
 pnpm smoke          # Web + App 的 Playwright UI 冒烟（需先 build）
 pnpm smoke:web      # 只跑 Web
-pnpm smoke:app      # 只跑 App
+pnpm smoke:android-ui      # 只跑 App
 ```
 
 本机网络有 IPv6 黑洞，安装依赖卡住时用：

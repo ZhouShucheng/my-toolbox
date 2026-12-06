@@ -25,17 +25,17 @@ App 专用前端入口。Android 的完整功能界面；Web 只做直链，不�
 ## 常用命令
 
 ```bash
-pnpm -C apps/app dev
-pnpm -C apps/app build
-pnpm -C apps/app test
-pnpm -C apps/app smoke
-pnpm -C apps/app type-check
-pnpm -C apps/app lint
+pnpm -C apps/android/ui dev
+pnpm -C apps/android/ui build
+pnpm -C apps/android/ui test
+pnpm -C apps/android/ui smoke
+pnpm -C apps/android/ui type-check
+pnpm -C apps/android/ui lint
 ```
 
 ## 拆分边界
 
 - `apps/web`：直链解析 + App 下载入口，不含完整模式。
-- `apps/app`：完整功能，加载共享核心。
-- Android 构建复制 `apps/app/dist` 到 `assets/web`。
+- `apps/android/ui`：完整功能，加载共享核心。
+- Android 构建复制 `apps/android/ui/dist` 到 `assets/web`。
 - iOS 用原生 SwiftUI，不加载本目录页面。

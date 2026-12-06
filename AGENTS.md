@@ -8,7 +8,7 @@
 
 ```text
 apps/web/                        Web 入口：直链下载 + App 下载入口（Vue 3 + Vite，端口 5173）
-apps/app/                        Android 完整功能前端（Vue 3 + Vite，端口 5174）
+apps/android/ui/                        Android 完整功能前端（Vue 3 + Vite，端口 5174）
 apps/android/                    Android 壳（WebView + 内置 Node 解析服务，内部端口 18787）
 apps/ios/                        iOS 客户端占位（后续 SwiftUI + AVFoundation）
 apps/services/media-resolver/    抖音 / 快手 / B 站视频与图文解析、直链、下载服务（127.0.0.1:8787）
@@ -23,7 +23,7 @@ docs/                            文档索引与长期路线图
 子项目细节见各自的 `AGENTS.md`：
 
 - `apps/web/AGENTS.md`：页面、路由、PWA、书签与 JSON 工具、测试与冒烟
-- `apps/app/AGENTS.md`：App 专用界面、共享核心、构建方式
+- `apps/android/ui/AGENTS.md`：App 专用界面、共享核心、构建方式
 - `apps/android/AGENTS.md`：端口、内置 Node、WebView、APK 构建
 - `apps/ios/AGENTS.md`：SwiftUI、AVFoundation、无 Node / ffmpeg
 - `packages/AGENTS.md`：共享包边界；`contract` 与 `media-core` 子目录各有 AGENTS
@@ -38,7 +38,7 @@ docs/                            文档索引与长期路线图
 - **云端解析**：只返回 `MediaPlan` / 直链，不代理媒体字节；媒体由设备直连平台 CDN。
 - **共享代码**：类型、错误映射、格式化、解析客户端放 `packages/media-core`；UI 不共享页面。
 - **契约**：`POST /api/plan` 返回 `MediaPlan`，是三个客户端的统一下载计划；`/api/direct` 给 Web，`/api/resolve` 给 App / 本机完整下载。
-- **当前状态**：Web 已收窄为直链；Android 加载 `apps/app/dist`；`/api/direct` 尚未改为由 `MediaPlan` 映射。
+- **当前状态**：Web 已收窄为直链；Android 加载 `apps/android/ui/dist`；`/api/direct` 尚未改为由 `MediaPlan` 映射。
 
 ## 维护规则（重要）
 
@@ -69,7 +69,7 @@ docs/                            文档索引与长期路线图
 - 数据只存本机 localStorage；所有读写都包 `try/catch`，隐私模式 / 容量满时不能崩。
 - 用户输入只通过 `{{ }}` 渲染，**禁止 `v-html`**。
 - 加工具必须懒加载（`() => import(...)`），不要把所有工具打进首页主包。
-- 改 `apps/web/public/sw.js` 的应用壳 URL 或缓存策略时，**必须递增 `CACHE_NAME`**（当前 `toolbox-v4`）。`apps/app` 不做 Service Worker。
+- 改 `apps/web/public/sw.js` 的应用壳 URL 或缓存策略时，**必须递增 `CACHE_NAME`**（当前 `toolbox-v4`）。`apps/android/ui` 不做 Service Worker。
 - `apps/web/index.html` 内联主题脚本与 `src/stores/settings.ts` 的键名和判断逻辑**必须一致**，否则首屏会闪。
 - 不引入 UI 组件库；图标优先 lucide，其次内联 SVG。
 - `lucide-vue-next` 在 `package.json` 里用 tarball URL 锁版本；不要随手改回 `^0.468.0` 后不验证安装。
@@ -77,7 +77,7 @@ docs/                            文档索引与长期路线图
 - 改 UI 或使用现代 Web API 前，可按需加载 `modern-web-guidance` skill 查相关指南；指南只是参考，不覆盖本项目约束，落地后仍要跑测试和 UI 冒烟。
 - 新特性以 Baseline Widely available 为底线；不够 Baseline 时必须特性检测或给轻量回退，不引入 polyfill 依赖。
 - 视频解析只调用本机服务或已配置的云端解析服务，不要把链接发给第三方解析 API；去水印只使用平台返回的干净源，不做像素处理。
-- `apps/app` 只放 App 专用界面；通用类型、错误映射、格式化、解析客户端放 `packages/media-core`，不要复制 `apps/web/src/views`。
+- `apps/android/ui` 只放 App 专用界面；通用类型、错误映射、格式化、解析客户端放 `packages/media-core`，不要复制 `apps/web/src/views`。
 - Web / App 都通过 `packages/media-core` 的 `HttpResolverApi` 调用解析服务，不在 view 里拼 `/api/*`；直链仍走 `/api/direct`。
 
 ## 常用命令
@@ -85,12 +85,12 @@ docs/                            文档索引与长期路线图
 ```bash
 pnpm install        # 安装依赖（根目录一次装完所有 workspace）
 pnpm dev:web        # Web 开发服务器（5173）
-pnpm dev:app        # App 前端开发服务器（5174）
+pnpm dev:android-ui        # App 前端开发服务器（5174）
 pnpm dev:api        # 服务开发模式（自动重启）
 pnpm start:api      # 前台运行 media-resolver
 pnpm build          # 构建 Web + App 两个入口
 pnpm build:web      # 只构建 Web
-pnpm build:app      # 只构建 App 前端
+pnpm build:android-ui      # 只构建 App 前端
 pnpm preview        # 预览 Web dist
 pnpm test           # Web + App + 服务端 + 共享包测试
 pnpm typecheck      # 前端 / App / 服务端 / 共享包类型检查
@@ -99,7 +99,7 @@ pnpm format         # Prettier 写入
 pnpm format:check   # Prettier 只检查
 pnpm smoke          # Web + App 的 Playwright UI 冒烟（需先 build）
 pnpm smoke:web      # 只跑 Web
-pnpm smoke:app      # 只跑 App
+pnpm smoke:android-ui      # 只跑 App
 pnpm shot           # 截页面图 / 动效帧
 pnpm icons          # 重新生成 PWA 图标
 ```
@@ -119,12 +119,12 @@ NODE_OPTIONS="--dns-result-order=ipv4first --no-network-family-autoselection" \
 
 ## 客户端入口
 
-| 入口       | 目录           | 说明                                                       |
-| ---------- | -------------- | ---------------------------------------------------------- |
-| Web        | `apps/web`     | 只做直链解析和浏览器下载，另提供 App 下载入口              |
-| App 前端   | `apps/app`     | Android 完整功能界面（解析、任务、下载、历史、设置）       |
-| Android 壳 | `apps/android` | WebView 加载 App 前端，内置 Node 与 ffmpeg，内部端口 18787 |
-| iOS 壳     | `apps/ios`     | 占位，后续 SwiftUI + AVFoundation                          |
+| 入口       | 目录              | 说明                                                       |
+| ---------- | ----------------- | ---------------------------------------------------------- |
+| Web        | `apps/web`        | 只做直链解析和浏览器下载，另提供 App 下载入口              |
+| App 前端   | `apps/android/ui` | Android 完整功能界面（解析、任务、下载、历史、设置）       |
+| Android 壳 | `apps/android`    | WebView 加载 App 前端，内置 Node 与 ffmpeg，内部端口 18787 |
+| iOS 壳     | `apps/ios`        | 占位，后续 SwiftUI + AVFoundation                          |
 
 ## 环境
 

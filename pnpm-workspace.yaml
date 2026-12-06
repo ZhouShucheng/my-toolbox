@@ -1,6 +1,6 @@
 packages:
   - apps/web
-  - apps/app
+  - apps/android/ui
   - apps/services/media-resolver
   - packages/*
 

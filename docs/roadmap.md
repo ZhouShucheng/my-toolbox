@@ -55,7 +55,7 @@
 apps/
   web/                         Web 入口：直链 + JSON / 书签
   app/                         Android 完整功能前端
-  android/                     WebView + 内置 Node，加载 apps/app/dist
+  android/                     WebView + 内置 Node，加载 apps/android/ui/dist
   ios/                         方案占位，无工程
   services/media-resolver/     解析服务
 packages/
@@ -71,7 +71,7 @@ docs/
 apps/
   web/                         Web 入口：只直链 + App 下载 CTA
   app/                         Android 前端入口：完整功能
-  android/                     Android 壳（加载 apps/app）
+  android/                     Android 壳（加载 apps/android/ui）
   ios/                         iOS SwiftUI 客户端
   services/media-resolver/     解析服务（本地 / 云端同一份代码）
 packages/
@@ -143,17 +143,17 @@ docs/
 
 ### P0：结构占位与决策落地（已完成）
 
-- [x] 新建 `apps/app/`，放最小 Vite + Vue 骨架和 README。
+- [x] 新建 `apps/android/ui/`，放最小 Vite + Vue 骨架和 README。
 - [x] 新建 `apps/ios/README.md` 占位，说明后续 SwiftUI 方案。
 - [x] 新建 `packages/contract/README.md` 和 `schema/` 目录占位。
 - [x] 新建 `packages/media-core/README.md` 和 `src/index.ts` 占位。
-- [x] 更新 `pnpm-workspace.yaml`：加入 `apps/app`、`packages/*`。
-- [x] 根 `package.json` 增加 `dev:app`、`build:web`、`build:app`。
+- [x] 更新 `pnpm-workspace.yaml`：加入 `apps/android/ui`、`packages/*`。
+- [x] 根 `package.json` 增加 `dev:android-ui`、`build:web`、`build:android-ui`。
 - [x] 根 `AGENTS.md` 更新目录结构。
-- [x] 新建 `apps/app/AGENTS.md`、`apps/ios/AGENTS.md`、`packages/AGENTS.md`。
+- [x] 新建 `apps/android/ui/AGENTS.md`、`apps/ios/AGENTS.md`、`packages/AGENTS.md`。
 - [x] 新建 `apps/android/AGENTS.md`。
 
-验收：`pnpm install`、`pnpm -C apps/app build`、`pnpm -C packages/media-core typecheck` 通过。
+验收：`pnpm install`、`pnpm -C apps/android/ui build`、`pnpm -C packages/media-core typecheck` 通过。
 
 ### P1：契约与解析接口（进行中）
 
@@ -171,28 +171,28 @@ docs/
 
 - [x] `apps/web` 删除完整模式、`appMode` 分支、Cookie / 第三方 / 模板 / 历史入口。
 - [x] `apps/web` 只保留直链结果、质量设置、App 下载 CTA。
-- [x] `apps/app` 实现 App 专用界面：完整结果、任务进度、历史、Cookie、模板。
+- [x] `apps/android/ui` 实现 App 专用界面：完整结果、任务进度、历史、Cookie、模板。
 - [x] `packages/media-core` 共享类型、错误文案、格式化、平台识别；Web / App 通过 `utils/media.ts` 重导出。
-- [x] `apps/app` 使用 App 专用布局；完整页面从 Web 移出，Web 页面重写为直链版。
-- [x] 构建：`pnpm build:web`、`pnpm build:app`；根 `pnpm build` 构建两者。
-- [x] Android 构建复制 `apps/app/dist` 到 `assets/web`；APK 已重新构建验证。
+- [x] `apps/android/ui` 使用 App 专用布局；完整页面从 Web 移出，Web 页面重写为直链版。
+- [x] 构建：`pnpm build:web`、`pnpm build:android-ui`；根 `pnpm build` 构建两者。
+- [x] Android 构建复制 `apps/android/ui/dist` 到 `assets/web`；APK 已重新构建验证。
 - [x] Web smoke / App smoke 分开；`pnpm smoke` 依次跑两个。
 
-说明：历史、文件名模板、任务事件流和 Blob 保存留在 `apps/app` 内部（只有 App 使用），没有放进 `packages/media-core`。
+说明：历史、文件名模板、任务事件流和 Blob 保存留在 `apps/android/ui` 内部（只有 App 使用），没有放进 `packages/media-core`。
 
 真机已验证：默认 / 自定义模板的文件名与扩展名、音频 `.m4a` MIME、原生流式保存、下载进度通知常驻、点击完成通知直接打开播放器 / 相册。下载文件不走系统下载管理器，避免文件名被改写。
 
-验收：Web 包不含完整模式代码；App 包不含直链 CTA；Android 加载 `apps/app/dist`。
+验收：Web 包不含完整模式代码；App 包不含直链 CTA；Android 加载 `apps/android/ui/dist`。
 
 ### P3：共享解析客户端与云端验证（客户端 / 本机完成）
 
 - [x] `ResolverClient.plan` / `HttpResolver` / `MediaPlan` 类型已在 P1 完成。
 - [x] `packages/media-core` 增加统一 `ResolverApi`：health、config、credentials、third-party、direct、plan、resolve、job、事件流、取消、改名、文件 URL；统一带 Token 和错误映射。
 - [x] `watchJob` / `parseJobStreamLine` 移到 `packages/media-core/src/job-stream.ts`，App 保留重导出。
-- [x] `apps/app/src/views/MediaView.vue` 改用 `HttpResolverApi`，删除页面里的 `apiFetch` 和裸 `/api/*` 路径。
+- [x] `apps/android/ui/src/views/MediaView.vue` 改用 `HttpResolverApi`，删除页面里的 `apiFetch` 和裸 `/api/*` 路径。
 - [x] `apps/web/src/views/MediaView.vue` 改用同一客户端的 `direct` / `config` / `health`。
 - [x] 单测：mock fetch 覆盖鉴权、错误码、接口路径；Web / App smoke 全通过。
-- [x] 验收方式：`grep -R "'/api/" apps/web/src apps/app/src` 无结果（接口路径只留在客户端内部）。
+- [x] 验收方式：`grep -R "'/api/" apps/web/src apps/android/ui/src` 无结果（接口路径只留在客户端内部）。
 - [x] 本机部署 `media-resolver`，默认只监听 `127.0.0.1`。
 - [x] 本机同 IP 验证 B 站 1080P：`verify-bilibili.mjs` 对给定链接的视频 / 音频均返回 206；同时修正了 B 站 CDN 对 `user-agent` 的要求。
 - [x] 云端部署 `media-resolver`：Render Free，`ALLOW_SERVER_DOWNLOAD=0`、Bearer Token、限流、域名白名单。
@@ -281,7 +281,7 @@ docs/
 
 - [x] 根 `AGENTS.md`：目录、服务、云端 / App 边界。
 - [x] `apps/web/AGENTS.md`：只直链，不再提完整模式。
-- [x] `apps/app/AGENTS.md`：App UI 规则、共享 core、构建方式。
+- [x] `apps/android/ui/AGENTS.md`：App UI 规则、共享 core、构建方式。
 - [x] `apps/android/AGENTS.md`：端口、内置 Node、MediaEngine、APK 构建。
 - [x] `apps/ios/AGENTS.md`：SwiftUI、AVFoundation、无 Node / ffmpeg。
 - [x] `packages/AGENTS.md`、`packages/contract/AGENTS.md`、`packages/media-core/AGENTS.md`。

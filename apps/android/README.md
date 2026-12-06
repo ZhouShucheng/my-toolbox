@@ -1,6 +1,6 @@
 # Android 端
 
-Android 端是「工具箱」的完整功能 App：WebView 加载 App 专用前端（`apps/app/dist`），内置 Node.js 服务运行解析、下载、合流和抽音频。
+Android 端是「工具箱」的完整功能 App：WebView 加载 App 专用前端（`apps/android/ui/dist`），内置 Node.js 服务运行解析、下载、合流和抽音频。
 
 ## 结构
 
@@ -26,7 +26,7 @@ scripts/build-apk.sh    手动构建 APK
 
 ```bash
 # 1. 构建 App 前端
-pnpm -C apps/app build
+pnpm -C apps/android/ui build
 
 # 2. 打包解析服务
 esbuild apps/services/media-resolver/server.ts --bundle --platform=node \
@@ -35,7 +35,7 @@ esbuild apps/services/media-resolver/server.ts --bundle --platform=node \
   --outfile=apps/android/app/src/main/assets/server/server.mjs
 
 # 3. 复制前端产物（目录名仍为 assets/web）
-cp -R apps/app/dist apps/android/app/src/main/assets/web
+cp -R apps/android/ui/dist apps/android/app/src/main/assets/web
 
 # 4. 放入 Node / ffmpeg 二进制
 #    app/src/main/jniLibs/arm64-v8a/libnode.so

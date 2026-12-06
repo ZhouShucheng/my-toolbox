@@ -246,7 +246,7 @@ async function ensurePreview() {
 async function main() {
   if (!existsSync(`${SHOT_DIR}`)) mkdirSync(SHOT_DIR, { recursive: true })
   if (!existsSync('dist/index.html'))
-    throw new Error('缺少 dist/index.html，请先运行 pnpm -C apps/app build')
+    throw new Error('缺少 dist/index.html，请先运行 pnpm -C apps/android/ui build')
 
   await startMockServer()
   preview = await ensurePreview()

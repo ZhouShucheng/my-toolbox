@@ -15,7 +15,7 @@
 - 一个自用的**小工具 PWA**：首页用卡片展示工具；手机 / 电脑可用，可安装到主屏幕，离线可用。书签与 JSON 数据只在浏览器里处理。线上地址 `https://my-toolbox-dm8.pages.dev`（Cloudflare Pages）。
 - 现有 **JSON 格式化**、**书签管理** 和 **视频直链** 三个工具；工具注册表在 `src/tools.ts`，路由在 `src/router/index.ts`，工具页全部懒加载。
 - 视频直链由独立服务 `media-resolver` 提供（`apps/services/media-resolver`，端口 8787）；Web 页面负责粘贴、直链结果和浏览器下载，服务不代理媒体字节。服务没启动时页面给出启动命令。
-- Web **只做直链**：调用 `POST /api/direct`。完整下载、任务队列、Cookie、第三方兜底、文件名模板、下载历史全部在 `apps/app`（Android / iOS）里，不在 Web 页面。
+- Web **只做直链**：调用 `POST /api/direct`。完整下载、任务队列、Cookie、第三方兜底、文件名模板、下载历史全部在 `apps/android/ui`（Android / iOS）里，不在 Web 页面。
 - 共享类型、错误映射和格式化在 `packages/media-core`；Web 通过 `src/utils/media.ts` 重导出，不要复制一份。
 - 技术栈：Vue 3 + TypeScript + Vite 6，Vue Router（hash 模式），Pinia（主题 + 解析服务配置），原生 CSS，手写 Service Worker；pnpm 10、Node >= 22.18。详细版本见 `docs/architecture.md`。
 
@@ -38,7 +38,7 @@
 - 新特性以 Baseline Widely available 为底线；不够 Baseline 时必须特性检测或给轻量回退，不引入 polyfill 依赖。
 - 视频直链不要把链接发给第三方解析 API；只调用本机 `127.0.0.1:8787` 或用户配置的云端解析服务。去水印只使用平台返回的干净源，不做像素处理。
 - 直链不代理媒体：只使用服务端返回的 `fetchUrl` / `url`，由浏览器下载；不要新增服务器中转文件的路由。超过 64 MB 的文件改为新标签打开，不进 Blob。
-- 不要在 `apps/web` 里恢复 `/api/resolve`、任务事件流、Cookie、第三方兜底、文件名模板或下载历史；这些属于 `apps/app`。
+- 不要在 `apps/web` 里恢复 `/api/resolve`、任务事件流、Cookie、第三方兜底、文件名模板或下载历史；这些属于 `apps/android/ui`。
 - Web 不要直接拼 `/api/*`；接口统一走 `packages/media-core` 的 `HttpResolverApi`。
 - 抖音 CDN 拒绝任何 Referer，直链的 `fetch` 必须 `referrerPolicy: 'no-referrer'`，`<a>` 必须 `rel="noreferrer"`。
 - 本地服务器只绑定 `127.0.0.1`。

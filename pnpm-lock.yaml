@@ -33,11 +33,11 @@ importers:
         specifier: ^8.46.4
         version: 8.74.0(eslint@9.39.5)(typescript@5.9.3)
 
-  apps/app:
+  apps/android/ui:
     dependencies:
       '@my-toolbox/media-core':
         specifier: workspace:*
-        version: link:../../packages/media-core
+        version: link:../../../packages/media-core
       fflate:
         specifier: ^0.8.3
         version: 0.8.3
