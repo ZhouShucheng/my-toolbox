@@ -223,7 +223,7 @@ const ERROR_HINTS: Record<string, string> = {
   TOO_LARGE: '文件超过大小上限，已停止下载',
   TIMEOUT: '平台响应超时，请稍后重试',
   BUSY: '任务队列已满，请稍等几秒再试',
-  UNAUTHORIZED: 'Token 不正确，请在设置里重新填写',
+  UNAUTHORIZED: 'Token 不正确：只粘贴值本身，不要带 Bearer 前缀或 RESOLVER_TOKEN 字样',
   NOT_FOUND: '任务或文件已过期，请重新解析',
   NOT_READY: '文件还没准备好，请稍等几秒',
   BAD_REQUEST: '请求参数不合法',

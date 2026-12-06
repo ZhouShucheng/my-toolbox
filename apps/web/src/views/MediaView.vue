@@ -354,8 +354,9 @@ onMounted(() => {
           </div>
 
           <p class="media-hint">
-            Token 在 <code>apps/services/data/token.txt</code>，只保存在本机浏览器，不会上传。
-            画质上限只影响主视频，改后需要重新解析；B 站匿名最高 720p。
+            Token 由解析服务提供：本机看 <code>apps/services/data/token.txt</code> ，云端看
+            <code>RESOLVER_TOKEN</code>；只填值本身，不要带 <code>Bearer</code> 前缀或变量名。Token
+            只保存在本机浏览器，不会上传，画质改后需要重新解析。
           </p>
 
           <p v-if="settingsError" class="media-form-error" role="alert">{{ settingsError }}</p>

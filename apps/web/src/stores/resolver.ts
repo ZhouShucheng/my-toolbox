@@ -15,6 +15,15 @@ function normalizeMaxHeight(value: unknown): number {
   return typeof value === 'number' && [2160, 1080, 720].includes(value) ? value : 0
 }
 
+/** 直接粘贴 `RESOLVER_TOKEN：xxx` 或 `Bearer xxx` 时去掉多余前缀。 */
+function normalizeToken(value: string): string {
+  return value
+    .trim()
+    .replace(/^bearer\s+/i, '')
+    .replace(/^(?:resolver_token|token)\s*[:：=]\s*/i, '')
+    .trim()
+}
+
 function readStored(): StoredResolver {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
@@ -22,7 +31,7 @@ function readStored(): StoredResolver {
     const parsed = JSON.parse(raw) as Partial<StoredResolver>
     return {
       baseUrl: normalizeBaseUrl(parsed.baseUrl ?? '') ?? FALLBACK_BASE_URL,
-      token: typeof parsed.token === 'string' ? parsed.token : '',
+      token: typeof parsed.token === 'string' ? normalizeToken(parsed.token) : '',
       maxHeight: normalizeMaxHeight(parsed.maxHeight)
     }
   } catch {
@@ -56,7 +65,7 @@ export const useResolverStore = defineStore('resolver', () => {
 
   function save(next: { baseUrl: string; token: string; maxHeight?: number }) {
     baseUrl.value = normalizeBaseUrl(next.baseUrl) ?? FALLBACK_BASE_URL
-    token.value = next.token.trim()
+    token.value = normalizeToken(next.token)
     maxHeight.value = normalizeMaxHeight(next.maxHeight ?? 0)
     persist()
   }
