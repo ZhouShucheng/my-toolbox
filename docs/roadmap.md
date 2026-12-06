@@ -206,8 +206,9 @@ docs/
 
 - [x] 选定优先方案：Render Free（不绑卡、会休眠）；备选 Koyeb / Oracle。
 - [x] 部署前准备：`RESOLVER_TOKEN` 环境变量、120 秒冷启动超时、Dockerfile、`.dockerignore`、`render.yaml`。
-- [ ] 在 Render 创建 Blueprint / Web Service，设置 `RESOLVER_TOKEN`、`ALLOWED_ORIGINS`、可选 `BILIBILI_COOKIE`。
-- [ ] 部署后从手机访问 `/health`，并跑 `verify-bilibili.mjs` 跨 IP 验证。
+- [x] 在 Render 创建免费 Web Service：`https://my-toolbox-resolver.onrender.com`，`/health` 200。
+- [ ] 从手机跑 `verify-bilibili.mjs` 跨 IP 验证：Render 新加坡 IP 请求 B 站 API 大量返回 412，12 次只有 1 次成功；结论是 B 站云端解析在 Render 上不可靠，B 站继续走 App 本地解析。
+- [ ] 用真实链接验证抖音 / 快手在 Render 上是否稳定；如果也被风控，云端只保留可用平台。
 - [ ] 按 `apps/services/media-resolver/docs/deploy.md` 部署：TLS 反向代理、`ALLOW_SERVER_DOWNLOAD=0`、Bearer Token、`RATE_LIMIT_PER_MINUTE`、`ALLOWED_ORIGINS`。
 - [ ] 在不同公网 IP 的机器上跑 `verify-bilibili.mjs`，记录 B 站签名地址是否绑 IP。
 - [ ] 若绑 IP：云端 `/api/plan` 对 B 站只给匿名 720p，B 站 1080P 走 App 本地解析。

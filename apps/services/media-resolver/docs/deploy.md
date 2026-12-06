@@ -119,6 +119,9 @@ node apps/services/media-resolver/scripts/verify-bilibili.mjs \
 
 ## 当前状态
 
-仓库已推送到 GitHub `ZhouShucheng/my-toolbox` 的 `main`；`HOST` 仍默认 `127.0.0.1`，当前只在本机运行。
+仓库已推送到 GitHub `ZhouShucheng/my-toolbox` 的 `main`。
 
-本机同 IP 验证：`https://bili2233.cn/cjOfdPV`（1080P DASH）的视频和音频轨道均返回 `206`，说明本地解析 + 下载正常。跨公网 IP 是否绑定服务器 IP 仍需要云端部署后再跑一次验证脚本。
+- 本机：`127.0.0.1:8787` 同 IP 验证通过，B 站 1080P DASH 视频 / 音频均返回 206。
+- Render Free：`https://my-toolbox-resolver.onrender.com`，`/health` 返回 200，`ALLOW_SERVER_DOWNLOAD=0`。
+- Render 上 B 站 `/api/plan` 不稳定：连续尝试 12 次只有 1 次成功，其余返回 `502 RESOLVE_FAILED`（B 站接口 412）。本机直接请求 B 站 API 正常，说明是 Render 新加坡机房 IP 被 B 站风控，而不是签名地址绑 IP。
+- 结论：B 站云端解析在 Render 上不可靠；B 站 1080P 继续走 App 本地解析，Web 公网暂不保证 B 站。抖音 / 快手还需用真实链接继续验证。
