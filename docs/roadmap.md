@@ -195,10 +195,8 @@ docs/
 - [x] 验收方式：`grep -R "'/api/" apps/web/src apps/app/src` 无结果（接口路径只留在客户端内部）。
 - [x] 本机部署 `media-resolver`，默认只监听 `127.0.0.1`。
 - [x] 本机同 IP 验证 B 站 1080P：`verify-bilibili.mjs` 对给定链接的视频 / 音频均返回 206；同时修正了 B 站 CDN 对 `user-agent` 的要求。
-- [ ] 云端部署 `media-resolver`：`ALLOW_SERVER_DOWNLOAD=0`、Bearer Token、限流、域名白名单。
-- [ ] 跨公网 IP 验证 B 站签名地址是否绑定解析服务器 IP；本机同 IP 不能证明。
-
-已准备：每 IP 限流 `RATE_LIMIT_PER_MINUTE`、云端部署文档 `docs/deploy.md`、`scripts/verify-bilibili.mjs` 验证脚本；实际部署尚未进行，因为还没有部署目标，且 `HOST` 默认仍是 `127.0.0.1`。
+- [x] 云端部署 `media-resolver`：Render Free，`ALLOW_SERVER_DOWNLOAD=0`、Bearer Token、限流、域名白名单。
+- [x] 跨公网 IP 验证 B 站签名地址：设备与 Render 不同 IP，1080P 视频 / 音频仍 206，未绑定解析服务器 IP。
 
 验收：Web / App 只通过共享客户端访问解析服务；Android 在内置 Node 与云端之间只改 `baseUrl`；B 站风险有明确结论。
 
@@ -208,11 +206,8 @@ docs/
 - [x] 部署前准备：`RESOLVER_TOKEN` 环境变量、120 秒冷启动超时、Dockerfile、`.dockerignore`、`render.yaml`。
 - [x] 在 Render 创建免费 Web Service：`https://my-toolbox-resolver.onrender.com`，`/health` 200。
 - [x] 跨 IP 验证：抖音、快手在 Render 上可用；抖音云端探测失败时下发播放地址，手机跟随 302 后 206；快手视频 / 音频 206。
-- [x] 跨 IP 验证 B 站：412 来自机房 IP 缺少 `buvid` 指纹，补上匿名指纹后连续 5 次 `/api/plan` 均 200，视频 / 音频直链 206；云端匿名上限 480p，1080P 仍需有效 `SESSDATA`，B 站 1080P 继续走 App 本地解析。
-- [ ] 公网 Web 可先支持抖音 / 快手；B 站 Web 暂不保证，等国内服务器或客户端方案。
-- [ ] 按 `apps/services/media-resolver/docs/deploy.md` 部署：TLS 反向代理、`ALLOW_SERVER_DOWNLOAD=0`、Bearer Token、`RATE_LIMIT_PER_MINUTE`、`ALLOWED_ORIGINS`。
-- [ ] 在不同公网 IP 的机器上跑 `verify-bilibili.mjs`，记录 B 站签名地址是否绑 IP。
-- [ ] 若绑 IP：云端 `/api/plan` 对 B 站只给匿名 720p，B 站 1080P 走 App 本地解析。
+- [x] 跨 IP 验证 B 站：412 来自机房 IP 缺少 `buvid` 指纹；补上匿名指纹并原样发送 `SESSDATA` 后，云端返回 1920×1080 DASH，连续 4 次 `/api/plan` 均 200，跨 IP 视频 / 音频 206。Cookie 失效时回落到匿名 480p。
+- [x] 三个平台都能走云端：抖音、快手、B 站 1080P 均验证可用；B 站 1080P 依赖有效 `BILIBILI_COOKIE`，本机 App 不依赖它。
 - [ ] 部署 Web 到 Cloudflare Pages：构建 `apps/web`，输出 `apps/web/dist`。
 - [ ] 验证 HTTPS、PWA 安装、Service Worker、CORS、直链保存与 App 下载 CTA。
 - [ ] Web 设置里填云端解析地址和 Token；不要把 Token 写进前端构建产物。

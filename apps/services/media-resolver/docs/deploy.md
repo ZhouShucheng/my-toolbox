@@ -124,8 +124,8 @@ node apps/services/media-resolver/scripts/verify-bilibili.mjs \
 - 本机：`127.0.0.1:8787` 同 IP 验证通过，B 站 1080P DASH 视频 / 音频均返回 206。
 - Render Free：`https://my-toolbox-resolver.onrender.com`，`/health` 返回 200，`ALLOW_SERVER_DOWNLOAD=0`。
 - Render 上 B 站曾连续返回 `502 RESOLVE_FAILED`（B 站接口 412），原因是机房 IP 缺少浏览器的 `buvid3` / `buvid4` 指纹。`bilibili/api.ts` 现在先取 `/x/frontend/finger/spi` 的匿名指纹并缓存 6 小时，412 时刷新一次重试；改完后跨 IP 连续 5 次 `/api/plan` 均 200，视频 / 音频直链均 206。
-- 带 `SESSDATA` 的 Cookie 必须原样发送：B 站把会话绑定在浏览器自己的 `buvid3` 上，混入匿名指纹会让登录态失效。当前 Render 只返回 480p，说明 `BILIBILI_COOKIE` 里的会话没有被平台接受；需要换一份未过期的 `document.cookie` 原文。匿名同样最多 480p。
+- 带 `SESSDATA` 的 Cookie 必须原样发送：B 站把会话绑定在浏览器自己的 `buvid3` 上，混入匿名指纹会让登录态失效并回落到匿名 480p。换上不挂 VPN 时从 `document.cookie` 复制的原文后，云端返回 1920×1080 DASH，连续 4 次 `/api/plan` 均 200，跨 IP 视频 / 音频 206。
 - Render 上抖音、快手已验证可用：
   - 抖音：`/api/plan` 正常；云端探测 CDN 可能失败，但会返回播放地址，手机端跟随 302 后返回 206。
   - 快手：视频和音频直链从手机探测均返回 206。
-- 结论：Render 免费服务可以承载抖音 / 快手和 B 站匿名 480p；B 站 1080P 继续走 App 本地解析，Web 公网暂不保证 1080P。
+- 结论：Render 免费服务可以承载抖音、快手和 B 站 1080P；B 站 1080P 依赖有效的 `BILIBILI_COOKIE`，Cookie 过期后自动降到匿名 480p。
