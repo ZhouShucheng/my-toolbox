@@ -1,6 +1,6 @@
 # 长期架构与执行计划
 
-- 状态：执行中（P0、P1 完成，P2 完成，P3 待开始）
+- 状态：执行中（P0 / P1 / P2 已完成；Android 真机下载与通知已验证；下一步 P3）
 - 目标：Web 免费直链；Android / iOS 软件提供完整功能；解析只维护一份。
 
 ## 1. 已确认的决策
@@ -169,17 +169,23 @@ docs/
 
 说明：历史、文件名模板、任务事件流和 Blob 保存留在 `apps/app` 内部（只有 App 使用），没有放进 `packages/media-core`。
 
+真机已验证：默认 / 自定义模板的文件名与扩展名、音频 `.m4a` MIME、原生流式保存、下载进度通知常驻、点击完成通知直接打开播放器 / 相册。下载文件不走系统下载管理器，避免文件名被改写。
+
 验收：Web 包不含完整模式代码；App 包不含直链 CTA；Android 加载 `apps/app/dist`。
 
-### P3：解析客户端抽象（2–3 天）
+### P3：共享解析客户端与云端验证（下一步，2–3 天）
 
-- [ ] `ResolverClient`：`plan(text, options) → MediaPlan`。
-- [ ] `HttpResolver`：调用云端 `/api/plan`。
-- [ ] Android 内置 Node 暂时走 `HttpResolver`（baseUrl `127.0.0.1`）。
-- [ ] UI 不直接拼 `/api/resolve`、`/api/direct`、`/api/plan`。
-- [ ] 去掉页面里的服务地址 / Token 手填（App 自动注入）。
+- [x] `ResolverClient.plan` / `HttpResolver` / `MediaPlan` 类型已在 P1 完成。
+- [ ] `packages/media-core` 增加统一 `ResolverApi`：health、config、credentials、third-party、direct、plan、resolve、job、事件流、取消、改名、文件 URL；统一带 Token 和错误映射。
+- [ ] 把 `watchJob` 从 `apps/app/src/utils/job-stream.ts` 移到 `packages/media-core`。
+- [ ] `apps/app/src/views/MediaView.vue` 改用 `ResolverApi`，删除页面里的 `apiFetch` 和裸 `/api/*` 路径。
+- [ ] `apps/web/src/views/MediaView.vue` 改用同一客户端的 `direct` / `config` / `health`。
+- [ ] 单测：mock fetch 覆盖鉴权头、错误码映射、NDJSON 事件流解析；契约测试保持通过。
+- [ ] 验收方式：`grep -R "'/api/" apps/web/src apps/app/src` 应无结果（接口路径只留在客户端内部）。
+- [ ] 云端部署 `media-resolver`：`ALLOW_SERVER_DOWNLOAD=0`、Bearer Token、限流、域名白名单。
+- [ ] 真实验证 B 站 1080P 签名地址是否绑定解析服务器 IP；若绑定，B 站改客户端本地请求，不通过云端解析。
 
-验收：Android 可以在「内置 Node」和「云端」之间切换，只改配置。
+验收：Web / App 只通过共享客户端访问解析服务；Android 在内置 Node 与云端之间只改 `baseUrl`；B 站风险有明确结论。
 
 ### P4：Android 对齐（3–5 天）
 
@@ -224,7 +230,7 @@ docs/
 
 ## 6. 关键风险
 
-1. **B 站签名 URL 绑 IP**：云端解析后设备下载可能 403。P1 必须验证；失败则 B 站改客户端本地请求。
+1. **B 站签名 URL 绑 IP**：云端解析后设备下载可能 403。P3 部署云端后必须真实验证；失败则 B 站改客户端本地请求。
 2. **iOS 合流**：AVFoundation 对 fMP4 的支持要真机验证；不行再考虑 LGPL 动态库，不执行二进制。
 3. **Cookie 隐私**：B 站 1080P / 实况 Cookie 默认留设备；上云必须显式同意且不落盘。
 4. **云端滥用**：解析接口要 Token / 限流；媒体仍然直连。
@@ -258,9 +264,11 @@ docs/
 ## 9. 执行顺序
 
 1. P0 结构占位 + workspace + AGENTS（已完成）。
-2. P1 契约 + `/api/plan`（已完成，B 站云端 IP 绑定待验证）。
-3. P2 前端拆分（已完成）。
-4. P3 解析抽象：让 App 页面通过 `packages/media-core` 的客户端调用，不再散落 `fetch`。
-5. 再决定 Android 是否切云端、是否开始 iOS P5。
+2. P1 契约 + `/api/plan`（已完成）。
+3. P2 前端拆分 + Android 真机下载修复（已完成）。
+4. **P3 共享 API 客户端 + 云端部署 / B 站 IP 验证（下一步）**。
+5. P4 Android 媒体处理引擎与体积优化。
+6. P5 / P6 iOS 可行性验证与 MVP。
+7. P7 发布与 CI。
 
-原则：**先让三个客户端有共同契约，再各自做界面；不要先写 iOS UI。**
+原则：**先把接口调用收敛到共享客户端并验证云端，再谈原生媒体引擎和 iOS；不要先写 iOS UI。**
