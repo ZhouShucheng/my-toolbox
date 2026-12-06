@@ -2,6 +2,10 @@ package com.mytoolbox.app;
 
 import android.Manifest;
 import android.app.DownloadManager;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Context;
@@ -40,11 +44,14 @@ import java.net.URLDecoder;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
+import java.util.concurrent.atomic.AtomicInteger;
 
 public class MainActivity extends android.app.Activity {
     private static final String TAG = "MyToolboxApp";
     private static final int NOTIFICATION_REQUEST = 1;
     private static final String LOCAL_ORIGIN = "http://127.0.0.1:" + NodeService.PORT;
+    private static final String DOWNLOAD_CHANNEL_ID = "toolbox-download";
+    private static final AtomicInteger DOWNLOAD_NOTIFICATION_ID = new AtomicInteger(1000);
 
     private WebView webView;
     private TextView loading;
@@ -53,6 +60,7 @@ public class MainActivity extends android.app.Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        createDownloadChannel();
 
         FrameLayout root = new FrameLayout(this);
         webView = new WebView(this);
@@ -332,6 +340,7 @@ public class MainActivity extends android.app.Activity {
     }
 
     private void saveUrlStream(String url, String fileName) {
+        final int notificationId = DOWNLOAD_NOTIFICATION_ID.incrementAndGet();
         HttpURLConnection connection = null;
         try {
             connection = (HttpURLConnection) new URL(url).openConnection();
@@ -341,21 +350,100 @@ public class MainActivity extends android.app.Activity {
             int status = connection.getResponseCode();
             if (status < 200 || status >= 300) throw new IOException("HTTP " + status);
 
+            long total = connection.getContentLengthLong();
+            showDownloadNotification(notificationId, "正在下载", fileName, true, total, 0);
+
             OutputStream out = openOutput(fileName, mimeForFileName(fileName));
-            if (out == null) return;
+            if (out == null) {
+                showFinalDownloadNotification(notificationId, "下载失败", fileName);
+                return;
+            }
+            long loaded = 0;
+            long lastUpdate = 0;
             try (InputStream in = connection.getInputStream(); OutputStream stream = out) {
                 byte[] buffer = new byte[64 * 1024];
                 int read;
                 while ((read = in.read(buffer)) != -1) {
                     stream.write(buffer, 0, read);
+                    loaded += read;
+                    long now = System.currentTimeMillis();
+                    if (now - lastUpdate > 200) {
+                        showDownloadNotification(
+                                notificationId, "正在下载", fileName, true, total, loaded
+                        );
+                        lastUpdate = now;
+                    }
                 }
             }
+            showFinalDownloadNotification(notificationId, "下载完成", fileName);
             Log.i(TAG, "saved " + fileName);
         } catch (Exception error) {
             Log.e(TAG, "saveUrl failed: " + fileName, error);
+            showFinalDownloadNotification(notificationId, "下载失败", fileName);
         } finally {
             if (connection != null) connection.disconnect();
         }
+    }
+
+    private void createDownloadChannel() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
+        NotificationManager manager = getSystemService(NotificationManager.class);
+        if (manager == null) return;
+        NotificationChannel channel = new NotificationChannel(
+                DOWNLOAD_CHANNEL_ID,
+                "媒体下载",
+                NotificationManager.IMPORTANCE_LOW
+        );
+        channel.setDescription("本机流式保存视频、音频和图片的进度");
+        manager.createNotificationChannel(channel);
+    }
+
+    private Notification buildDownloadNotification(
+            String title, String text, boolean ongoing, long total, long loaded
+    ) {
+        Intent open = new Intent(this, MainActivity.class);
+        open.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        PendingIntent content = PendingIntent.getActivity(
+                this,
+                0,
+                open,
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT
+        );
+        Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                ? new Notification.Builder(this, DOWNLOAD_CHANNEL_ID)
+                : new Notification.Builder(this);
+        builder.setContentTitle(title)
+                .setContentText(text)
+                .setSmallIcon(android.R.drawable.stat_sys_download)
+                .setContentIntent(content)
+                .setOngoing(ongoing);
+        if (ongoing && total > 0) {
+            builder.setProgress(
+                    (int) Math.min(total, Integer.MAX_VALUE),
+                    (int) Math.min(loaded, Integer.MAX_VALUE),
+                    false
+            );
+        } else if (ongoing) {
+            builder.setProgress(0, 0, true);
+        }
+        return builder.build();
+    }
+
+    private void showDownloadNotification(
+            int id, String title, String text, boolean ongoing, long total, long loaded
+    ) {
+        NotificationManager manager = getSystemService(NotificationManager.class);
+        if (manager == null) return;
+        manager.notify(id, buildDownloadNotification(title, text, ongoing, total, loaded));
+    }
+
+    private void showFinalDownloadNotification(int id, String title, String text) {
+        NotificationManager manager = getSystemService(NotificationManager.class);
+        if (manager == null) return;
+        Notification notification = buildDownloadNotification(title, text, false, 0, 0);
+        notification.flags |= Notification.FLAG_AUTO_CANCEL;
+        manager.notify(id, notification);
+        new Handler(Looper.getMainLooper()).postDelayed(() -> manager.cancel(id), 5000);
     }
 
     private void saveBytes(String fileName, String mimeType, byte[] bytes) {
