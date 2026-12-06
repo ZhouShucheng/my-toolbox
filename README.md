@@ -39,7 +39,7 @@ pnpm start:api
 pnpm dev:web
 ```
 
-首次启动服务会打印 Token，并写入 `apps/services/data/token.txt`。打开 Web 的「视频直链 → 设置」，填服务地址 `http://127.0.0.1:8787` 和 Token；Android App 会自动注入，不需要手填。
+首次启动服务会打印 Token，并写入 `apps/services/data/token.txt`。开发服务器会把 `/api` 代理到 `127.0.0.1:8787`，打开 Web 的「视频直链 → 设置」只需填 Token（服务地址保持默认同源）；Android App 会自动注入，不需要手填。
 
 ## 常用命令
 
