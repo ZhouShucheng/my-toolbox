@@ -131,7 +131,8 @@ async function resolveVideo(
   maxHeight?: number,
   direct = false
 ): Promise<ResolvedMedia> {
-  const view = await fetchView(target, signal)
+  const credential = direct ? null : getCredential('bilibili')
+  const view = await fetchView(target, signal, credential?.cookie)
   const pages = view.pages ?? []
   if (pages.length > 0 && target.page > pages.length) {
     throw new AppError('INVALID_URL', '视频没有这个分 P', 400)
@@ -150,7 +151,6 @@ async function resolveVideo(
   let audioItem: MediaSource | null = null
   let qualityFallback = false
   let dashQualityTooLow = false
-  const credential = direct ? null : getCredential('bilibili')
   if (direct) {
     const stream = await resolveBilibiliDirectStream(view.bvid, cid, maxHeight, signal)
     if (stream) {

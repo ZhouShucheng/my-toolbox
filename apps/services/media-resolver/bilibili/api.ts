@@ -14,7 +14,7 @@ interface ApiEnvelope<T> {
 async function getJson<T>(
   path: string,
   signal: AbortSignal,
-  options: { cookie?: string; referer?: string } = {}
+  options: { cookie?: string; referer?: string; origin?: string } = {}
 ): Promise<T> {
   let response: Response
   try {
@@ -23,6 +23,7 @@ async function getJson<T>(
         'user-agent': UA_DESKTOP,
         accept: 'application/json, text/plain, */*',
         referer: options.referer ?? 'https://www.bilibili.com/',
+        origin: options.origin ?? 'https://www.bilibili.com',
         ...(options.cookie ? { cookie: options.cookie } : {})
       },
       signal
@@ -86,12 +87,13 @@ export interface BilibiliView {
 
 export async function fetchView(
   target: Extract<BilibiliTarget, { kind: 'video' }>,
-  signal: AbortSignal
+  signal: AbortSignal,
+  cookie?: string
 ): Promise<BilibiliView> {
   const query = target.bvid
     ? `bvid=${encodeURIComponent(target.bvid)}`
     : `aid=${encodeURIComponent(String(target.aid))}`
-  return getJson<BilibiliView>(`/x/web-interface/view?${query}`, signal)
+  return getJson<BilibiliView>(`/x/web-interface/view?${query}`, signal, { cookie })
 }
 
 export interface ProgressiveSegment {
