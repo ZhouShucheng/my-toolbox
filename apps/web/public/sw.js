@@ -1,5 +1,5 @@
 /* 轻量 service worker：应用壳预缓存 + 页面网络优先 + 静态资源缓存优先 */
-const CACHE_NAME = 'toolbox-v3'
+const CACHE_NAME = 'toolbox-v4'
 
 const APP_SHELL = [
   './',
@@ -38,6 +38,13 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(request.url)
   if (url.origin !== self.location.origin) return
+  if (
+    url.pathname.startsWith('/api/') ||
+    url.pathname === '/health' ||
+    url.pathname === '/bootstrap'
+  ) {
+    return
+  }
 
   if (request.mode === 'navigate') {
     event.respondWith(networkFirst(request))
