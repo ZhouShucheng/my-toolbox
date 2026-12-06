@@ -37,7 +37,7 @@ const directResult = ref<DirectResult | null>(null)
 const directBusy = ref(false)
 const appDownloadUrl = ref('')
 const error = ref<ErrorNotice | null>(null)
-const health = ref<'unknown' | 'checking' | 'online' | 'offline'>('unknown')
+const health = ref<'unknown' | 'checking' | 'online' | 'offline' | 'unauthorized'>('unknown')
 const healthVersion = ref('')
 const settingsDialog = ref<HTMLDialogElement | null>(null)
 const platformDialog = ref<HTMLDialogElement | null>(null)
@@ -62,7 +62,7 @@ const QUALITY_OPTIONS = [
 
 const healthTone = computed(() => {
   if (health.value === 'online') return 'is-online'
-  if (health.value === 'offline') return 'is-offline'
+  if (health.value === 'offline' || health.value === 'unauthorized') return 'is-offline'
   return ''
 })
 
@@ -95,16 +95,27 @@ async function checkHealth() {
   try {
     const data = await api.value.health()
     healthVersion.value = data.version ?? ''
-    health.value = data.ok ? 'online' : 'offline'
-    try {
-      const config = await api.value.config()
-      appDownloadUrl.value = config.appDownloadUrl ?? ''
-    } catch {
-      /* 旧版服务没有 appDownloadUrl 时忽略 */
+    if (!data.ok) {
+      health.value = 'offline'
+      return
     }
   } catch {
     health.value = 'offline'
     healthVersion.value = ''
+    return
+  }
+
+  // /health 是公开接口，只能说明服务可达；用需要鉴权的 /api/config 判断 Token。
+  try {
+    const config = await api.value.config()
+    appDownloadUrl.value = config.appDownloadUrl ?? ''
+    health.value = 'online'
+  } catch (cause) {
+    if (cause instanceof ResolverError && cause.code === 'UNAUTHORIZED') {
+      health.value = 'unauthorized'
+      return
+    }
+    health.value = 'online'
   }
 }
 
@@ -266,6 +277,7 @@ onMounted(() => {
         >解析服务已连接{{ healthVersion ? ` · v${healthVersion}` : '' }}</span
       >
       <span v-else-if="health === 'checking'">正在检查解析服务…</span>
+      <span v-else-if="health === 'unauthorized'">Token 不正确或未填写</span>
       <span v-else-if="health === 'offline'">解析服务未启动</span>
       <span v-else>解析服务状态未知</span>
       <div class="media-service-actions">
