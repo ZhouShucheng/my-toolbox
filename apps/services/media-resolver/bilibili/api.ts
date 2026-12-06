@@ -4,6 +4,25 @@ import type { BilibiliTarget } from './url.ts'
 const API = 'https://api.bilibili.com'
 const UA_DESKTOP =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
+const BUVID_TTL_MS = 6 * 60 * 60 * 1000
+
+/**
+ * 浏览器访问 B 站接口时都会带 buvid3 / buvid4；机房 IP 缺少这两个指纹时
+ * 容易被风控返回 412。这里用官方 finger/spi 接口取匿名指纹并缓存。
+ */
+const BROWSER_HEADERS: Record<string, string> = {
+  'user-agent': UA_DESKTOP,
+  accept: 'application/json, text/plain, */*',
+  'accept-language': 'zh-CN,zh;q=0.9,en;q=0.8',
+  'sec-ch-ua': '"Chromium";v="131", "Not_A Brand";v="24"',
+  'sec-ch-ua-mobile': '?0',
+  'sec-ch-ua-platform': '"Windows"',
+  'sec-fetch-dest': 'empty',
+  'sec-fetch-mode': 'cors',
+  'sec-fetch-site': 'same-site',
+  referer: 'https://www.bilibili.com/',
+  origin: 'https://www.bilibili.com'
+}
 
 interface ApiEnvelope<T> {
   code?: number
@@ -11,26 +30,98 @@ interface ApiEnvelope<T> {
   data?: T
 }
 
-async function getJson<T>(
+let buvidCache: { value: string; expiresAt: number } | null = null
+let buvidLoading: Promise<string | null> | null = null
+
+async function requestBuvidFromSpi(): Promise<string | null> {
+  try {
+    const response = await fetch(`${API}/x/frontend/finger/spi`, {
+      headers: BROWSER_HEADERS,
+      signal: AbortSignal.timeout(8_000)
+    })
+    if (!response.ok) {
+      await response.body?.cancel().catch(() => undefined)
+      return null
+    }
+    const payload = (await response.json()) as { data?: { b_3?: string; b_4?: string } }
+    const buvid3 = payload.data?.b_3
+    if (!buvid3) return null
+    const parts = [`buvid3=${buvid3}`]
+    if (payload.data?.b_4) parts.push(`buvid4=${payload.data.b_4}`)
+    parts.push(`b_nut=${Math.floor(Date.now() / 1000)}`)
+    return parts.join('; ')
+  } catch {
+    return null
+  }
+}
+
+async function requestBuvidFromHomepage(): Promise<string | null> {
+  try {
+    const response = await fetch('https://www.bilibili.com/', {
+      headers: { ...BROWSER_HEADERS, 'sec-fetch-site': 'none', 'sec-fetch-mode': 'navigate' },
+      signal: AbortSignal.timeout(8_000)
+    })
+    await response.body?.cancel().catch(() => undefined)
+    const cookies = (response.headers.getSetCookie?.() ?? [])
+      .map((entry) => entry.split(';')[0]?.trim())
+      .filter((entry): entry is string => Boolean(entry))
+    return cookies.length > 0 ? cookies.join('; ') : null
+  } catch {
+    return null
+  }
+}
+
+async function loadBuvid(): Promise<string | null> {
+  const value = (await requestBuvidFromSpi()) ?? (await requestBuvidFromHomepage())
+  if (value) buvidCache = { value, expiresAt: Date.now() + BUVID_TTL_MS }
+  return value
+}
+
+async function getBuvid(): Promise<string | null> {
+  if (buvidCache && buvidCache.expiresAt > Date.now()) return buvidCache.value
+  buvidLoading ??= loadBuvid().finally(() => {
+    buvidLoading = null
+  })
+  return buvidLoading
+}
+
+function buildCookie(userCookie: string | undefined, buvid: string | null): string | undefined {
+  const merged = [userCookie?.trim(), buvid].filter((entry): entry is string => Boolean(entry))
+  return merged.length > 0 ? merged.join('; ') : undefined
+}
+
+async function sendRequest(
   path: string,
   signal: AbortSignal,
-  options: { cookie?: string; referer?: string; origin?: string } = {}
-): Promise<T> {
-  let response: Response
+  options: { cookie?: string; referer?: string; origin?: string }
+): Promise<Response> {
+  const cookie = buildCookie(options.cookie, await getBuvid())
   try {
-    response = await fetch(`${API}${path}`, {
+    return await fetch(`${API}${path}`, {
       headers: {
-        'user-agent': UA_DESKTOP,
-        accept: 'application/json, text/plain, */*',
-        referer: options.referer ?? 'https://www.bilibili.com/',
-        origin: options.origin ?? 'https://www.bilibili.com',
-        ...(options.cookie ? { cookie: options.cookie } : {})
+        ...BROWSER_HEADERS,
+        ...(options.referer ? { referer: options.referer } : {}),
+        ...(options.origin ? { origin: options.origin } : {}),
+        ...(cookie ? { cookie } : {})
       },
       signal
     })
   } catch (error) {
     if (signal.aborted) throw error
     throw new AppError('RESOLVE_FAILED', 'B 站接口请求失败', 502)
+  }
+}
+
+async function getJson<T>(
+  path: string,
+  signal: AbortSignal,
+  options: { cookie?: string; referer?: string; origin?: string } = {}
+): Promise<T> {
+  let response = await sendRequest(path, signal, options)
+  if (response.status === 412) {
+    await response.body?.cancel().catch(() => undefined)
+    buvidCache = null
+    response = await sendRequest(path, signal, options)
   }
 
   if (!response.ok) {
