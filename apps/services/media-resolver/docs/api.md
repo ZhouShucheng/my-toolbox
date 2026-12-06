@@ -171,6 +171,76 @@ ALLOW_SERVER_DOWNLOAD=0
 
 关闭后 `/api/resolve`、`/api/jobs/*`（包括文件下载）返回 `403 SERVER_DOWNLOAD_DISABLED`，`/api/config` 的 `serverDownload` 为 `false`。
 
+## POST /api/plan
+
+给 Web / Android / iOS 共用的媒体下载计划。请求体与 `/api/direct` 相同：`text` 必填，可选 `maxHeight` 和 `fileNameTemplate`。
+
+与 `/api/direct` 的区别：
+
+- 不建任务、不落盘、不由服务端转发媒体字节。
+- 允许使用已配置的平台凭据：B 站有 `SESSDATA` 时返回 DASH 视频和音频，抖音 / 快手可以做实况探测。
+- 地址和请求头直接给原生客户端；`headers` 里是该资源下载时必须附加的请求头。
+- `ALLOW_SERVER_DOWNLOAD=0` 时仍可用。
+
+响应 `200`：
+
+```json
+{
+  "plan": {
+    "planVersion": 1,
+    "platform": "bilibili",
+    "kind": "video",
+    "title": "示例视频",
+    "author": "示例作者",
+    "format": "dash",
+    "requiresMerge": true,
+    "authRequired": false,
+    "archiveBase": null,
+    "notices": [],
+    "assets": [
+      {
+        "index": 0,
+        "role": "video",
+        "label": "1920×1080",
+        "fileName": "B站_示例作者_示例视频_20261206_1920×1080.mp4",
+        "url": "https://.../video.m4s",
+        "backupUrls": ["https://.../video.m4s"],
+        "headers": { "referer": "https://www.bilibili.com/" },
+        "hasAudio": false
+      },
+      {
+        "index": 1,
+        "role": "audio",
+        "label": "音频（AAC）",
+        "fileName": "B站_示例作者_示例视频_20261206_1920×1080_音频.m4a",
+        "url": "https://.../audio.m4s",
+        "headers": { "referer": "https://www.bilibili.com/" }
+      }
+    ]
+  }
+}
+```
+
+`format`：
+
+- `progressive`：单文件视频，通常自带音轨。
+- `dash`：视频和音频分开，`requiresMerge` 为 `true`；客户端合流后再保存。
+- `image`：图文，`archiveBase` 可用于 ZIP 命名。
+- `live`：实况动图，`assets` 里每个动图是一段视频，后面跟一个抽轨音频项。
+
+`assets[]` 约定：
+
+- `role`：`video` / `audio` / `image`。
+- `url`：可直接下载的地址；需要从视频抽轨的音频为 `null`。
+- `fetchUrl`：只对浏览器有意义，允许跨域 `fetch` 的地址。
+- `backupUrls` / `segmentUrls`：备用地址和需要拼接的分段。
+- `headers`：下载时必须附加的请求头，例如 B 站 / 快手需要 `referer`，抖音必须不带 `referer`。
+- `hasAudio`：视频自带音轨，原生客户端可以直接抽出音频。
+- `extractFromIndex`：音频项来自这个视频项，不单独下载。
+- `unavailableReason`：拿不到地址时的原因，含义与 `/api/direct` 的 `reason` 相同。
+
+完整字段与校验规则见 [`packages/contract/schema/media-plan.schema.json`](../../../../packages/contract/schema/media-plan.schema.json)。客户端统一用 `packages/media-core` 的 `HttpResolver` 调用，不直接拼接口参数。
+
 ## POST /api/resolve
 
 请求：

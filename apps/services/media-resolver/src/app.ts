@@ -27,6 +27,7 @@ import {
   updateJobFileNameTemplate
 } from './jobs.ts'
 import { log } from './logger.ts'
+import { toMediaPlan } from './plan.ts'
 import { registerStatic } from './static.ts'
 import type { PlatformAdapter } from './platform.ts'
 
@@ -266,6 +267,54 @@ export function buildServer(options: ServerOptions): FastifyInstance {
         direct: true
       })
       return { result: toPublicDirectResult(resolved, templates) }
+    }
+  )
+
+  app.post<{
+    Body: {
+      text?: string
+      maxHeight?: number
+      fileNameTemplate?: { video?: string; images?: string; live?: string }
+    }
+  }>(
+    '/api/plan',
+    {
+      schema: {
+        body: {
+          type: 'object',
+          required: ['text'],
+          additionalProperties: false,
+          properties: {
+            text: { type: 'string', minLength: 1, maxLength: 2000 },
+            maxHeight: { type: 'integer', enum: [720, 1080, 2160] },
+            fileNameTemplate: {
+              type: 'object',
+              additionalProperties: false,
+              properties: {
+                video: { type: 'string', maxLength: 200 },
+                images: { type: 'string', maxLength: 200 },
+                live: { type: 'string', maxLength: 200 }
+              }
+            }
+          }
+        }
+      }
+    },
+    async (request) => {
+      const text = request.body.text?.trim() ?? ''
+      if (!text) throw new AppError('BAD_REQUEST', '请粘贴分享文案或链接', 400)
+
+      const adapter = options.adapters.find((candidate) => candidate.match(text))
+      if (!adapter) {
+        throw new AppError('UNSUPPORTED_PLATFORM', '暂不支持该平台或链接格式', 400)
+      }
+
+      const templates = validateFileNameTemplates(request.body.fileNameTemplate)
+      const resolved = await adapter.resolve(text, AbortSignal.timeout(config.directTimeoutMs), {
+        maxHeight: request.body.maxHeight,
+        plan: true
+      })
+      return { plan: toMediaPlan(resolved, templates) }
     }
   )
 

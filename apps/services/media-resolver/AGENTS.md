@@ -33,6 +33,16 @@ test/                单元测试（固定样本，不访问真实平台）
 
 `ALLOW_SERVER_DOWNLOAD=0` 时 `/api/resolve` 和 `/api/jobs/*` 全部返回 `403 SERVER_DOWNLOAD_DISABLED`，用于云上直链部署；默认开启，`/api/config` 暴露 `serverDownload`。直链模式绝不由服务器转发媒体字节。
 
+## 计划模式（`/api/plan`）
+
+`POST /api/plan` 返回 Web / Android / iOS 共用的 `MediaPlan`，请求体与 `/api/direct` 相同。`ResolveOptions.plan` 为 true 时：
+
+- 不建任务、不落盘、不由服务端转发媒体字节；`ALLOW_SERVER_DOWNLOAD=0` 时仍可用。
+- 允许读取平台凭据：B 站有 `SESSDATA` 时返回 DASH 视频 + 音频；抖音 / 快手可以做实况探测。
+- 抖音 / 快手复用直链探测补 `url` 和大小；B 站视频 / 图片给 `referer` 请求头，抖音保持无 Referer。
+- 输出 `assets[]`、`requiresMerge`、`headers`；抽轨音频的 `url` 为 `null`，用 `extractFromIndex` 指向视频项。
+- `src/plan.ts` 负责映射；schema 在 `packages/contract`，客户端统一用 `packages/media-core` 的 `HttpResolver`。
+
 下载只做字节流复制：不转码、不二次有损压缩；文件扩展名只按内容类型命名，不改变内容。平台源本身可能是压缩/转码版本。
 
 `src/http-download.ts` 负责所有平台共用的下载：先 `Range: bytes=0-0` 探测，支持 Range 且文件大于 `DOWNLOAD_CHUNK_MIN_MB` 时按 4 路（可配）分块并发写 `.part`，检查点落 `.part.json`；分段失败从已写 offset 继续，429 / 5xx 退避重试；不支持 Range 或小文件自动回退单流。取消任务会清理 `.part`，服务启动时清理临时目录，因此不保证跨服务重启续传。各平台只提供带域名白名单的 `request` 回调和内容类型校验。

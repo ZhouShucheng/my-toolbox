@@ -1,0 +1,92 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://my-toolbox.local/schema/media-plan.schema.json",
+  "title": "MediaPlan",
+  "description": "解析服务返回给客户端的媒体下载计划。服务端只返回地址，不转发媒体字节。",
+  "type": "object",
+  "required": [
+    "planVersion",
+    "platform",
+    "kind",
+    "title",
+    "format",
+    "requiresMerge",
+    "authRequired",
+    "archiveBase",
+    "notices",
+    "assets"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "planVersion": { "const": 1 },
+    "platform": { "type": "string", "minLength": 1 },
+    "kind": { "enum": ["video", "images", "live"] },
+    "title": { "type": "string" },
+    "desc": { "type": "string" },
+    "author": { "type": "string" },
+    "cover": { "type": "string" },
+    "durationMs": { "type": "number", "minimum": 0 },
+    "publishedAt": { "type": "number", "minimum": 0 },
+    "format": { "enum": ["progressive", "dash", "image", "live"] },
+    "requiresMerge": { "type": "boolean" },
+    "authRequired": { "type": "boolean" },
+    "expiresAt": { "type": "number", "minimum": 0 },
+    "archiveBase": { "type": ["string", "null"] },
+    "notices": { "type": "array", "items": { "type": "string" } },
+    "qualityFallback": { "type": "boolean" },
+    "live": {
+      "type": "object",
+      "required": ["detected", "motionAvailable"],
+      "additionalProperties": false,
+      "properties": {
+        "detected": { "type": "boolean" },
+        "motionAvailable": { "type": "boolean" },
+        "provider": { "enum": ["local", "third-party"] },
+        "reason": {
+          "enum": ["NO_CREDENTIAL", "CREDENTIAL_INVALID", "CAPTCHA_REQUIRED", "MOTION_NOT_FOUND"]
+        }
+      }
+    },
+    "assets": {
+      "type": "array",
+      "items": { "$ref": "#/definitions/asset" }
+    }
+  },
+  "definitions": {
+    "asset": {
+      "type": "object",
+      "required": ["index", "role", "label", "fileName", "url"],
+      "additionalProperties": false,
+      "properties": {
+        "index": { "type": "integer", "minimum": 0 },
+        "role": { "enum": ["video", "audio", "image"] },
+        "label": { "type": "string" },
+        "fileName": { "type": "string", "minLength": 1 },
+        "url": { "type": ["string", "null"] },
+        "fetchUrl": { "type": ["string", "null"] },
+        "backupUrls": { "type": "array", "items": { "type": "string" } },
+        "segmentUrls": { "type": "array", "items": { "type": "string" } },
+        "size": { "type": "number", "minimum": 0 },
+        "width": { "type": "integer", "minimum": 0 },
+        "height": { "type": "integer", "minimum": 0 },
+        "codec": { "type": "string" },
+        "headers": {
+          "type": "object",
+          "additionalProperties": { "type": "string" }
+        },
+        "hasAudio": { "type": "boolean" },
+        "extractFromIndex": { "type": "integer", "minimum": 0 },
+        "unavailableReason": {
+          "enum": [
+            "NO_CORS",
+            "REFERER_REQUIRED",
+            "MERGE_REQUIRED",
+            "LOGIN_REQUIRED",
+            "AUDIO_REQUIRES_FFMPEG",
+            "MOTION_REQUIRES_COOKIE"
+          ]
+        }
+      }
+    }
+  }
+}

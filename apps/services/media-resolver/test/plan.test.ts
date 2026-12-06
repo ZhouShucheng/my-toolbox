@@ -1,0 +1,197 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { DEFAULT_FILE_NAME_TEMPLATES } from '../src/filename.ts'
+import { toMediaPlan } from '../src/plan.ts'
+import type { ResolvedMedia } from '../src/platform.ts'
+
+test('渐进式视频生成视频项和抽轨音频项', () => {
+  const resolved: ResolvedMedia = {
+    platform: 'douyin',
+    kind: 'video',
+    title: '计划视频',
+    author: '作者',
+    publishedAt: Date.UTC(2026, 11, 6),
+    items: [
+      {
+        index: 0,
+        kind: 'video',
+        label: '1080p',
+        fileNameBase: 'base',
+        source: 'video-id',
+        direct: {
+          openUrl: 'https://cdn.example.com/play',
+          fetchUrl: 'https://cdn.example.com/video.mp4',
+          size: 2048
+        }
+      },
+      {
+        index: 1,
+        kind: 'audio',
+        label: '音频（AAC_抽轨）',
+        fileNameBase: 'base_音频',
+        source: 'video-id',
+        extractFromBase: 'base',
+        direct: { reason: 'AUDIO_REQUIRES_FFMPEG' }
+      }
+    ]
+  }
+
+  const plan = toMediaPlan(resolved, DEFAULT_FILE_NAME_TEMPLATES)
+  assert.equal(plan.planVersion, 1)
+  assert.equal(plan.format, 'progressive')
+  assert.equal(plan.requiresMerge, false)
+  assert.equal(plan.assets.length, 2)
+
+  const [video, audio] = plan.assets
+  assert.equal(video?.role, 'video')
+  assert.equal(video?.url, 'https://cdn.example.com/video.mp4')
+  assert.equal(video?.fetchUrl, 'https://cdn.example.com/video.mp4')
+  assert.equal(video?.size, 2048)
+  assert.equal(video?.hasAudio, true)
+  assert.equal(video?.headers, undefined, '抖音不能带 Referer')
+
+  assert.equal(audio?.role, 'audio')
+  assert.equal(audio?.url, null)
+  assert.equal(audio?.extractFromIndex, 0)
+  assert.equal(audio?.unavailableReason, undefined)
+  assert.ok(audio?.fileName.endsWith('_音频.m4a'))
+})
+
+test('DASH 视频和音频分开，标记合流并带 B 站 Referer', () => {
+  const resolved: ResolvedMedia = {
+    platform: 'bilibili',
+    kind: 'video',
+    title: 'DASH 视频',
+    items: [
+      {
+        index: 0,
+        kind: 'video',
+        label: '1920×1080',
+        fileNameBase: 'base',
+        source: 'https://cdn.example.com/video.m4s',
+        fallbackSources: ['https://cdn2.example.com/video.m4s'],
+        audioSource: 'https://cdn.example.com/audio.m4s'
+      },
+      {
+        index: 1,
+        kind: 'audio',
+        label: '音频（AAC）',
+        fileNameBase: 'base_音频',
+        source: 'https://cdn.example.com/audio.m4s',
+        audioDirect: true
+      }
+    ]
+  }
+
+  const plan = toMediaPlan(resolved, DEFAULT_FILE_NAME_TEMPLATES)
+  assert.equal(plan.format, 'dash')
+  assert.equal(plan.requiresMerge, true)
+  assert.equal(plan.authRequired, false)
+
+  const [video, audio] = plan.assets
+  assert.equal(video?.url, 'https://cdn.example.com/video.m4s')
+  assert.deepEqual(video?.backupUrls, ['https://cdn2.example.com/video.m4s'])
+  assert.equal(video?.hasAudio, false)
+  assert.deepEqual(video?.headers, { referer: 'https://www.bilibili.com/' })
+  assert.equal(video?.width, 1920)
+  assert.equal(video?.height, 1080)
+
+  assert.equal(audio?.url, 'https://cdn.example.com/audio.m4s')
+  assert.equal(audio?.extractFromIndex, undefined)
+  assert.deepEqual(audio?.headers, { referer: 'https://www.bilibili.com/' })
+})
+
+test('平台直给音频保留地址，抽轨音频才指向视频', () => {
+  const resolved: ResolvedMedia = {
+    platform: 'kuaishou',
+    kind: 'video',
+    title: '快手视频',
+    items: [
+      {
+        index: 0,
+        kind: 'video',
+        label: '720p',
+        fileNameBase: 'base',
+        source: 'https://cdn.example.com/video.mp4'
+      },
+      {
+        index: 1,
+        kind: 'audio',
+        label: '音频（AAC）',
+        fileNameBase: 'base_音频',
+        source: 'https://cdn.example.com/audio.m4a',
+        audioDirect: true,
+        extractFromBase: 'base'
+      }
+    ]
+  }
+
+  const plan = toMediaPlan(resolved, DEFAULT_FILE_NAME_TEMPLATES)
+  assert.equal(plan.assets[1]?.url, 'https://cdn.example.com/audio.m4a')
+  assert.equal(plan.assets[1]?.extractFromIndex, undefined)
+  assert.deepEqual(plan.assets[0]?.headers, { referer: 'https://www.kuaishou.com/' })
+})
+
+test('图文生成图片项和 archiveBase', () => {
+  const resolved: ResolvedMedia = {
+    platform: 'douyin',
+    kind: 'images',
+    title: '图文作品',
+    items: [1, 2].map((index) => ({
+      index: index - 1,
+      kind: 'image' as const,
+      label: '1080×1920',
+      fileNameBase: `image_${index}`,
+      source: `https://cdn.example.com/${index}.jpg`,
+      direct: {
+        openUrl: `https://cdn.example.com/${index}.jpg`,
+        fetchUrl: `https://cdn.example.com/${index}.jpg`,
+        size: 4096
+      }
+    }))
+  }
+
+  const plan = toMediaPlan(resolved, DEFAULT_FILE_NAME_TEMPLATES)
+  assert.equal(plan.format, 'image')
+  assert.ok(plan.archiveBase)
+  assert.equal(plan.assets.length, 2)
+  assert.equal(plan.assets[0]?.role, 'image')
+  assert.equal(plan.assets[0]?.width, 1080)
+  assert.equal(plan.assets[0]?.height, 1920)
+  assert.equal(plan.assets[0]?.size, 4096)
+  assert.ok(plan.assets[0]?.fileName.startsWith(`${plan.archiveBase}_1`))
+})
+
+test('实况计划保留格式、动图时长和可用性', () => {
+  const resolved: ResolvedMedia = {
+    platform: 'douyin',
+    kind: 'live',
+    title: '实况作品',
+    durationMs: 3000,
+    live: { detected: true, motionAvailable: true, provider: 'local' },
+    items: [
+      {
+        index: 0,
+        kind: 'video',
+        label: '实况动图 1',
+        fileNameBase: 'base_live1',
+        source: 'https://cdn.example.com/live1.mp4',
+        direct: { openUrl: 'https://cdn.example.com/live1.mp4', size: 100 }
+      },
+      {
+        index: 1,
+        kind: 'audio',
+        label: '音频（AAC_抽轨）',
+        fileNameBase: 'base_live1_音频',
+        source: 'https://cdn.example.com/live1.mp4',
+        extractFromBase: 'base_live1'
+      }
+    ]
+  }
+
+  const plan = toMediaPlan(resolved, DEFAULT_FILE_NAME_TEMPLATES)
+  assert.equal(plan.format, 'live')
+  assert.equal(plan.live?.motionAvailable, true)
+  assert.equal(plan.durationMs, 3000)
+  assert.equal(plan.assets[1]?.extractFromIndex, 0)
+})

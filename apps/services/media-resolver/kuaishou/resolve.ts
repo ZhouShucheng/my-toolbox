@@ -95,13 +95,13 @@ async function withLive(
     }
   }
 
-  const origin = options.direct ? null : await getKuaishouOriginCover(id, signal)
+  const origin = options.direct || options.plan ? null : await getKuaishouOriginCover(id, signal)
   const coverBase = `${safeBaseName(resolved.title, `kuaishou_${id}`)}_封面`
   resolved.coverCandidates = buildCoverCandidates(resolved, coverBase, isKuaishouMediaHost, {
     origins: [resolved.cover, origin].filter((url): url is string => Boolean(url))
   })
 
-  if (options.direct) await enrichKuaishouDirect(resolved, signal)
+  if (options.direct || options.plan) await enrichKuaishouDirect(resolved, signal)
 
   return resolved
 }

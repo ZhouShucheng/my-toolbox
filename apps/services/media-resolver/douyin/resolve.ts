@@ -84,16 +84,19 @@ async function withLive(
     }
   }
 
-  const origin = options.direct
-    ? null
-    : await getDouyinOriginCover(id, item.video?.width, item.video?.height, signal)
+  const origin =
+    options.direct || options.plan
+      ? null
+      : await getDouyinOriginCover(id, item.video?.width, item.video?.height, signal)
   const coverBase = `${safeBaseName(resolved.title, `douyin_${id}`)}_封面`
   resolved.coverCandidates = buildCoverCandidates(resolved, coverBase, isDouyinMediaHost, {
     origins: origin ? [origin.url] : [],
     thumb: resolved.cover
   })
 
-  if (options.direct) await enrichDouyinDirect(resolved, options.maxHeight, signal)
+  if (options.direct || options.plan) {
+    await enrichDouyinDirect(resolved, options.maxHeight, signal)
+  }
 
   return resolved
 }

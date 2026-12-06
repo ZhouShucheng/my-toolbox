@@ -37,6 +37,7 @@ docs/                            文档索引与长期路线图
 - **解析**：只维护 `apps/services/media-resolver` 一份适配器；客户端不复制解析逻辑。
 - **云端解析**：只返回 `MediaPlan` / 直链，不代理媒体字节；媒体由设备直连平台 CDN。
 - **共享代码**：类型、错误映射、格式化、解析客户端放 `packages/media-core`；UI 不共享页面。
+- **契约**：`POST /api/plan` 返回 `MediaPlan`，是三个客户端的统一下载计划；`/api/direct` 保留给当前 Web，`/api/resolve` 保留给本机完整下载。
 - **当前过渡期**：`apps/web` 仍含完整模式，Android 仍加载 `apps/web/dist`，拆分按 roadmap P2 执行。
 
 ## 维护规则（重要）

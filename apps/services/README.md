@@ -2,7 +2,7 @@
 
 本仓的 `apps/services/` 是解析服务集合，当前只有 `media-resolver`：抖音 / 快手 / B 站视频与图文解析、直链、下载，供 Web 和 App 调用。本机运行时只监听 `127.0.0.1`；云端部署时仍只返回 JSON / 直链，不代理媒体字节。
 
-`/api/direct` 只解析并返回浏览器可用的直链，`/api/resolve` 建任务完成下载、合流和抽音频；`ALLOW_SERVER_DOWNLOAD=0` 可关闭完整下载，只保留直链。
+`/api/direct` 只解析并返回浏览器可用的直链，`/api/plan` 返回 Web / App 共用的 `MediaPlan`，`/api/resolve` 建任务完成下载、合流和抽音频；`ALLOW_SERVER_DOWNLOAD=0` 可关闭完整下载，只保留直链和计划。
 
 ## 服务
 

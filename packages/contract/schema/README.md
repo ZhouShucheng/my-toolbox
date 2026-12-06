@@ -1,5 +1,5 @@
 # schema
 
-放 `MediaPlan` 的 JSON Schema 或 OpenAPI 定义。P1 阶段创建 `media-plan.schema.json`。
+- `media-plan.schema.json`：`MediaPlan` 的 JSON Schema（draft-07），由 `packages/contract/test` 用 Ajv 校验。
 
-在文件落地前，草案见 [`docs/roadmap.md`](../../../docs/roadmap.md) 第 4 节。
+改字段时同步更新 `packages/media-core/src/types.ts`、服务端 `src/plan.ts` 和 `apps/services/media-resolver/docs/api.md`。

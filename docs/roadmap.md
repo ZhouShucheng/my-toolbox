@@ -1,6 +1,6 @@
 # 长期架构与执行计划
 
-- 状态：执行中（P0 已完成）
+- 状态：执行中（P0 已完成，P1 进行中）
 - 目标：Web 免费直链；Android / iOS 软件提供完整功能；解析只维护一份。
 
 ## 1. 已确认的决策
@@ -145,17 +145,17 @@ docs/
 
 验收：`pnpm install`、`pnpm -C apps/app build`、`pnpm -C packages/media-core typecheck` 通过。
 
-### P1：契约与解析接口（2–3 天）
+### P1：契约与解析接口（进行中）
 
-- [ ] 在 `packages/contract/schema/media-plan.schema.json` 定义 `MediaPlan`。
-- [ ] 在 `packages/media-core` 提供 TS 类型、`ResolverClient` 接口、错误映射。
-- [ ] 服务端新增 `POST /api/plan`，内部复用现有 resolve 结果。
-- [ ] 输出 `assets`、`requiresMerge`、`headers`、`expiresAt`、`fileName`。
-- [ ] `/api/direct` 改成由 `/api/plan` 映射，保持旧字段兼容。
-- [ ] 契约单测：progressive / dash / images / live / authRequired。
-- [ ] 验证云端解析 B 站 1080P 的签名地址是否绑 IP；不通过则记录降级方案。
+- [x] 在 `packages/contract/schema/media-plan.schema.json` 定义 `MediaPlan`。
+- [x] 在 `packages/media-core` 提供 TS 类型、`ResolverClient` 接口、`HttpResolver`、错误映射。
+- [x] 服务端新增 `POST /api/plan`，内部复用现有 resolve 结果。
+- [x] 输出 `assets`、`requiresMerge`、`headers`、`fileName`；`expiresAt` 暂缺省。
+- [ ] `/api/direct` 改成由 `/api/plan` 映射，保持旧字段兼容（推迟到 P2，避免破坏 Web）。
+- [x] 契约单测：progressive / dash / images / live / extractAudio。
+- [ ] 验证云端解析 B 站 1080P 的签名地址是否绑 IP；需要先部署云端服务，未验证前 B 站 1080P 仍视为风险。
 
-验收：Web、Android、iOS 都能只依赖 `MediaPlan` 拿地址；服务端不代理媒体。
+验收：`/api/plan` 可返回 MediaPlan，schema、类型、服务端映射和客户端调用有测试；Web 仍走 `/api/direct`，客户端迁移在 P2 / P3 / P5。
 
 ### P2：前端拆分（2–4 天）
 
@@ -248,7 +248,8 @@ docs/
 - [x] `apps/android/AGENTS.md`：端口、内置 Node、MediaEngine、APK 构建。
 - [x] `apps/ios/AGENTS.md`：SwiftUI、AVFoundation、无 Node / ffmpeg。
 - [x] `packages/AGENTS.md`、`packages/contract/AGENTS.md`、`packages/media-core/AGENTS.md`。
-- [ ] `apps/services/media-resolver/AGENTS.md`：`/api/plan`、云端模式（P1 完成时）。
+- [x] `apps/services/media-resolver/AGENTS.md`：`/api/plan`、计划模式。
+- [x] `packages/contract/README.md`、`packages/media-core/README.md`：实际契约与客户端用法。
 - [x] `docs/roadmap.md`：本计划。
 - [ ] `apps/web/docs/architecture.md`、`media.md`、`testing.md`（P2 完成时）。
 - [x] 根 `README.md`、`apps/services/README.md` 的目录与架构说明。

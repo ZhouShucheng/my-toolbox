@@ -13,6 +13,7 @@
     "format:check": "prettier --check ."
   },
   "dependencies": {
+    "@my-toolbox/media-core": "workspace:*",
     "fastify": "^5.2.0"
   }
 }

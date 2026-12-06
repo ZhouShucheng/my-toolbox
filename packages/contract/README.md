@@ -1,20 +1,33 @@
 # MediaPlan 契约
 
-解析服务与三个客户端（Web、Android、iOS）之间的唯一数据契约。当前为**占位**，`schema/` 还没有正式文件。
+解析服务与三个客户端（Web、Android、iOS）之间的唯一数据契约。服务端只返回 JSON 和直链，不转发媒体字节。
+
+## 文件
+
+```text
+schema/media-plan.schema.json   正式 JSON Schema（draft-07）
+test/media-plan.test.mjs        Ajv 校验与样例
+```
 
 ## 约定
 
-- 服务端只返回 JSON 和直链，不转发媒体字节。
 - 文件名、`archiveBase` 由服务端生成，客户端不再实现模板。
 - 轨道用 `assets[]` 表达：`video` / `audio` / `image`。
 - `format`：`progressive` / `dash` / `image` / `live`。
-- `fetchUrl` 只对浏览器有意义，原生客户端忽略。
-- 签名地址过期时间放 `expiresAt`，客户端据此提示重新解析。
+- `requiresMerge` 为 `true` 时，客户端要把视频和音频合流成一个文件。
+- `fetchUrl` 只对浏览器有意义；原生客户端只读 `url` 和 `headers`。
+- `headers` 是下载时必须附加的请求头；抖音必须不带 `referer`。
+- 抽轨音频的 `url` 为 `null`，用 `extractFromIndex` 指向对应视频项。
+- 签名地址过期时间放 `expiresAt`，缺省表示未知；客户端遇到 403 应重新解析。
 
-## 目录
+## 校验
 
-```text
-schema/      JSON Schema 或 OpenAPI 文件
+```bash
+pnpm -C packages/contract test
 ```
 
-正式 schema 在阶段 P1 落地，见 [`docs/roadmap.md`](../../docs/roadmap.md)。
+## 相关
+
+- 接口说明：`apps/services/media-resolver/docs/api.md`
+- TypeScript 类型：`packages/media-core`
+- 阶段计划：`docs/roadmap.md`

@@ -16,6 +16,8 @@
 
 视频解析页支持两种模式：**直链下载**只由服务端解析，文件由浏览器直接连平台 CDN，服务器不代理媒体；**完整下载**经本机服务下载，支持 1080P 合流、实况动图、抽音频和文件名模板。云上部署可设 `ALLOW_SERVER_DOWNLOAD=0` 关闭完整下载，只保留直链。拆分完成后，Web 只保留直链，完整功能迁到 `apps/app`。
 
+服务端新增 `POST /api/plan`，返回 Web / App 共用的 `MediaPlan`（轨道、请求头、合流标记、文件名），只给地址、不代理媒体。契约在 `packages/contract`，客户端调用封装在 `packages/media-core`。
+
 前端说明见 [`apps/web/README.md`](apps/web/README.md)，App 入口见 [`apps/app/README.md`](apps/app/README.md)，服务说明见 [`apps/services/README.md`](apps/services/README.md)。
 
 ## 快速开始

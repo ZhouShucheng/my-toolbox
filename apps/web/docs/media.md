@@ -137,25 +137,26 @@ Firefox 步骤类似：F12 → 网络 → 主文档请求 → 标头 → 复制 
 
 完整版在 `apps/services/media-resolver/docs/api.md`。前端用到的是：
 
-| 方法   | 路径                               | 说明                               |
-| ------ | ---------------------------------- | ---------------------------------- |
-| GET    | `/health`                          | 判断服务是否启动，不需要 Token     |
-| GET    | `/api/config`                      | 平台、文件上限、`serverDownload`   |
-| POST   | `/api/direct`                      | `{ text }` → `200 { result }` 直链 |
-| POST   | `/api/resolve`                     | `{ text }` → `202 { job }`         |
-| GET    | `/api/credentials`                 | 查询凭据配置状态（不含明文）       |
-| PUT    | `/api/credentials`                 | 保存平台 Cookie                    |
-| DELETE | `/api/credentials/:platform`       | 删除平台 Cookie                    |
-| GET    | `/api/third-party`                 | 查询第三方兜底配置状态             |
-| PUT    | `/api/third-party`                 | 保存第三方地址、密钥和开关         |
-| DELETE | `/api/third-party`                 | 删除第三方配置                     |
-| GET    | `/api/jobs/:id`                    | 任务状态、进度、结果（兜底）       |
-| GET    | `/api/jobs/:id/events`             | NDJSON 任务事件流                  |
-| PUT    | `/api/jobs/:id/file-names`         | 重新应用文件名模板                 |
-| GET    | `/api/jobs/:id/file`               | 下载媒体文件                       |
-| GET    | `/api/jobs/:id/cover`              | 下载封面（视频 / 实况）            |
-| GET    | `/api/jobs/:id/file?index=&token=` | 下载文件，支持 Range               |
-| DELETE | `/api/jobs/:id`                    | 取消并清理                         |
+| 方法   | 路径                               | 说明                                                   |
+| ------ | ---------------------------------- | ------------------------------------------------------ |
+| GET    | `/health`                          | 判断服务是否启动，不需要 Token                         |
+| GET    | `/api/config`                      | 平台、文件上限、`serverDownload`                       |
+| POST   | `/api/direct`                      | `{ text }` → `200 { result }` 直链                     |
+| POST   | `/api/plan`                        | `{ text }` → `200 { plan }` 共享契约（App 客户端使用） |
+| POST   | `/api/resolve`                     | `{ text }` → `202 { job }`                             |
+| GET    | `/api/credentials`                 | 查询凭据配置状态（不含明文）                           |
+| PUT    | `/api/credentials`                 | 保存平台 Cookie                                        |
+| DELETE | `/api/credentials/:platform`       | 删除平台 Cookie                                        |
+| GET    | `/api/third-party`                 | 查询第三方兜底配置状态                                 |
+| PUT    | `/api/third-party`                 | 保存第三方地址、密钥和开关                             |
+| DELETE | `/api/third-party`                 | 删除第三方配置                                         |
+| GET    | `/api/jobs/:id`                    | 任务状态、进度、结果（兜底）                           |
+| GET    | `/api/jobs/:id/events`             | NDJSON 任务事件流                                      |
+| PUT    | `/api/jobs/:id/file-names`         | 重新应用文件名模板                                     |
+| GET    | `/api/jobs/:id/file`               | 下载媒体文件                                           |
+| GET    | `/api/jobs/:id/cover`              | 下载封面（视频 / 实况）                                |
+| GET    | `/api/jobs/:id/file?index=&token=` | 下载文件，支持 Range                                   |
+| DELETE | `/api/jobs/:id`                    | 取消并清理                                             |
 
 任务状态：`queued` / `resolving` / `downloading` / `ready` / `failed` / `canceled`。
 

@@ -72,6 +72,9 @@ importers:
 
   apps/services/media-resolver:
     dependencies:
+      '@my-toolbox/media-core':
+        specifier: workspace:*
+        version: link:../../../packages/media-core
       fastify:
         specifier: ^5.2.0
         version: 5.12.8
@@ -130,6 +133,12 @@ importers:
       vue-tsc:
         specifier: ^2.2.10
         version: 2.2.12(typescript@5.8.3)
+
+  packages/contract:
+    devDependencies:
+      ajv:
+        specifier: ^8.20.0
+        version: 8.20.0
 
   packages/media-core:
     devDependencies:

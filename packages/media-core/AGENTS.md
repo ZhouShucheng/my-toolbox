@@ -15,6 +15,7 @@
 
 ```bash
 pnpm -C packages/media-core typecheck
+pnpm -C packages/media-core test
 ```
 
 ## 文档

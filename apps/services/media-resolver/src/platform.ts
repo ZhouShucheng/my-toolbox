@@ -94,6 +94,11 @@ export interface ResolveOptions {
   maxHeight?: number
   /** 直链模式：匿名解析，填充浏览器可用的直链，不准备下载 */
   direct?: boolean
+  /**
+   * 计划模式：生成客户端可下载的地址，允许使用平台凭据和实况探测，
+   * 但不建任务、不落盘、不由服务端转发媒体字节。
+   */
+  plan?: boolean
 }
 
 export interface PlatformAdapter {

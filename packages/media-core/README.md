@@ -1,11 +1,18 @@
 # media-core
 
-Web 与 App 共用的 TypeScript 核心。当前只有版本常量和类型检查配置，功能在 P1 / P2 逐步加入。
+Web 与 App 共用的 TypeScript 核心。
+
+## 当前导出
+
+- `MediaPlan` / `MediaPlanAsset` / `PlanRequest` 等类型
+- `ResolverClient` 接口
+- `HttpResolver`：调用解析服务 `POST /api/plan`
+- `ResolverError`：统一错误码、`action`、`retryable`、`hint`
 
 ## 放什么
 
 - `MediaPlan` 类型与校验
-- `ResolverClient` 接口和 HTTP 实现
+- 解析客户端接口和 HTTP 实现
 - 错误码到中文文案的映射
 - 文件大小、时长、日期格式化
 - 本地历史记录的数据结构
@@ -14,19 +21,29 @@ Web 与 App 共用的 TypeScript 核心。当前只有版本常量和类型检�
 
 - Vue 组件、页面、路由、样式
 - 平台解析适配器
-- Cookie、Token、下载实现
+- Cookie、Token 存储、下载实现
 - Node / 浏览器专用能力
+
+## 使用
+
+```ts
+import { HttpResolver } from '@my-toolbox/media-core'
+
+const resolver = new HttpResolver({
+  baseUrl: 'http://127.0.0.1:8787',
+  token
+})
+
+const plan = await resolver.plan({ text: '分享文案', maxHeight: 1080 })
+```
+
+`token` 的保存方式由调用方决定：Web 用 localStorage，Android / iOS 由壳注入或存本机安全存储。
 
 ## 命令
 
 ```bash
 pnpm -C packages/media-core typecheck
+pnpm -C packages/media-core test
 ```
 
-## 消费方式
-
-```ts
-import { MEDIA_CORE_VERSION } from '@my-toolbox/media-core'
-```
-
-包直接导出 `src/index.ts`，由 Vite / vue-tsc 消费；当前不需要单独构建产物。
+包直接导出 `src/index.ts`，由 Vite / vue-tsc / 服务端 tsc 消费；当前不需要单独构建产物。
