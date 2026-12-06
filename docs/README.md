@@ -5,7 +5,7 @@
 - [roadmap.md](roadmap.md)：长期架构、阶段任务、风险与验收标准
 - [../packages/contract/README.md](../packages/contract/README.md)：`MediaPlan` 契约
 - [../packages/media-core/README.md](../packages/media-core/README.md)：跨端共享核心
-- [../apps/app/README.md](../apps/app/README.md)：App 专用前端入口
+- [../apps/app/README.md](../apps/app/README.md)：Android 完整功能前端
 - [../apps/ios/README.md](../apps/ios/README.md)：iOS 方案与前置条件
 - [../apps/android/README.md](../apps/android/README.md)：Android 构建与真机安装
 
@@ -14,7 +14,7 @@
 - [architecture.md](../apps/web/docs/architecture.md)：启动流程、路由、加工具、PWA、主题和样式约定
 - [bookmarks.md](../apps/web/docs/bookmarks.md)：书签数据模型、导入导出、排序记忆、拖动和批量操作
 - [json-tool.md](../apps/web/docs/json-tool.md)：JSON 校验器、草稿、动作按钮和状态提示
-- [media.md](../apps/web/docs/media.md)：视频解析页面、服务设置、错误映射、隐私边界
+- [media.md](../apps/web/docs/media.md)：视频直链页面、服务设置、错误映射、隐私边界
 - [testing.md](../apps/web/docs/testing.md)：单元测试、UI 冒烟、截图和验收清单
 
 ## 服务（`apps/services/`）

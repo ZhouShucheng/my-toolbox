@@ -1,6 +1,6 @@
 # AGENTS.md
 
-面向接手本仓库的 AI agent。这是**本机服务集合**（单仓的 `apps/services/`），当前有抖音 / 快手 / B 站媒体解析（`media-resolver`），配套前端在 `apps/web`（PWA 工具箱，纯前端）。
+面向接手本仓库的 AI agent。这是**解析服务集合**（单仓的 `apps/services/`），当前有抖音 / 快手 / B 站媒体解析（`media-resolver`）。配套前端：`apps/web`（Web 直链）和 `apps/app`（Android 完整功能）。
 
 ## 维护规则
 
@@ -61,12 +61,12 @@ NODE_OPTIONS="--dns-result-order=ipv4first --no-network-family-autoselection" \
 
 ## 服务清单
 
-| 服务           | 目录                           | 端口 | 说明                                                                   |
-| -------------- | ------------------------------ | ---- | ---------------------------------------------------------------------- |
-| media-resolver | `apps/services/media-resolver` | 8787 | 抖音 / 快手 / B 站视频与图文解析、直链、下载，供 PWA `/media` 页面调用 |
+| 服务           | 目录                           | 端口 | 说明                                                                  |
+| -------------- | ------------------------------ | ---- | --------------------------------------------------------------------- |
+| media-resolver | `apps/services/media-resolver` | 8787 | 抖音 / 快手 / B 站视频与图文解析、直链、计划、下载，供 Web / App 调用 |
 
 ## 前端对接
 
-- PWA 目录：`apps/web`。
+- Web 目录：`apps/web`；Android App 前端：`apps/app`。
 - 接口契约在 `apps/services/media-resolver/docs/api.md`；前端摘要会同步到 `apps/web/docs/media.md`，改接口时两边一起改。
 - 前端只拿到任务状态和下载链接，不接触平台 Cookie 或临时文件路径。

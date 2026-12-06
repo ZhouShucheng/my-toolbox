@@ -40,10 +40,10 @@ index.html
 
 - `src/tools.ts`：工具注册表，首页卡片的数据源。
 - `src/router/index.ts`：hash 路由；未知路径重定向首页。
-- `src/views/`：首页和三个工具页（JSON、书签、视频解析）。
-- `src/utils/`：JSON 校验、书签解析/导出/树操作、视频解析格式化与错误文案等纯函数。
-- `src/stores/`：书签树 / 回收站、主题、解析服务地址与 Token，以及 localStorage 持久化。
-- `src/components/`：通用弹窗 `AppDialog.vue`，以及书签页的回收站弹窗 `BookmarkTrash.vue`。
+- `src/views/`：首页和三个工具页（JSON、书签、视频直链）。
+- `src/utils/`：JSON 校验、书签解析/导出/树操作、直链下载；`media.ts` 只重导出 `@my-toolbox/media-core`。
+- `src/stores/`：书签树 / 回收站、主题、解析服务地址 / Token / 画质，以及 localStorage 持久化。
+- `src/components/`：通用弹窗 `AppDialog.vue`、直链结果 `DirectMediaPanel.vue`，以及书签页的回收站弹窗 `BookmarkTrash.vue`。
 - `src/styles/main.css`：设计变量、布局、深色模式、响应式。
 - `scripts/`：单元测试、冒烟测试、图标生成。
 - `public/`：manifest、Service Worker、图标等静态资源。
@@ -53,7 +53,7 @@ index.html
 
 - `src/tools.ts` 导出 `tools` 数组：`id`、`name`、`summary`、`to`（hash 路径）、`icon`、`tags`。
 - `HomeView.vue` 遍历注册表渲染卡片，卡片本身是 `RouterLink`；末尾有一张不可点击的「更多工具」占位卡。
-- 路由：`/` → 首页，`/json` → JSON 工具，`/bookmarks` → 书签管理，`/media` → 视频解析；工具页全部用 `() => import(...)` 懒加载。
+- 路由：`/` → 首页，`/json` → JSON 工具，`/bookmarks` → 书签管理，`/media` → 视频直链；工具页全部用 `() => import(...)` 懒加载。
 - 新增工具：写 `src/views/<Tool>View.vue`，在 `src/tools.ts` 加一条，在 `src/router/index.ts` 加路由和 `meta.title`，在 `src/styles/main.css` 补样式。
 - 页面标题由 `router.afterEach` 统一设置：首页为应用名，工具页为「工具名 · 应用名」。
 - 应用名和副标题统一放在 `src/site.ts`，顶栏与路由共用；改名字时同步 `index.html` 和 manifest。
@@ -68,7 +68,7 @@ index.html
   - 只处理同源 `GET`。
 - `src/main.ts` 只在 `import.meta.env.PROD` 注册 SW，开发环境不注册。
 - 改动应用壳 URL 或缓存策略时，**必须递增 `CACHE_NAME`**（当前 `toolbox-v3`）。
-- 视频解析服务在 `127.0.0.1:8787`，属于跨源请求；SW 只处理同源 `GET`，不会缓存解析接口响应。以后若在同源加 API，记得在 `sw.js` 里排除。
+- 视频直链服务在 `127.0.0.1:8787`，属于跨源请求；SW 只处理同源 `GET`，不会缓存解析接口响应。以后若在同源加 API，记得在 `sw.js` 里排除。
 - 当前假设部署在域名根路径 `/`。如果改到子路径：同步改 `index.html` 的 manifest 链接、manifest 的 `start_url`/`scope`、SW 注册的 `BASE_URL`。
 - iOS 限制：必须 Safari「添加到主屏幕」；无后台同步/蓝牙等；存储可能被系统回收。
 
@@ -83,8 +83,8 @@ index.html
 ## 数据与隐私
 
 - 书签树、回收站、JSON 草稿等只写 localStorage，不放服务器。
-- 解析服务配置保存在 localStorage 键 `toolbox:resolver`（`{ baseUrl, token }`），只在浏览器里。
-- 视频解析会把用户粘贴的链接发给本机 `127.0.0.1:8787` 解析。直链模式下文件由浏览器直接连平台 CDN 下载，不经过本机服务；完整模式下才由本机服务下载媒体。不接第三方解析 API（实况兜底是用户主动配置的可选项）。页脚因此改为「书签与 JSON 数据仅在本机处理」，视频页单独说明链接去向。
+- 解析服务配置保存在 localStorage 键 `toolbox:resolver`（`{ baseUrl, token, maxHeight }`），只在浏览器里。
+- 视频直链会把用户粘贴的链接发给本机 `127.0.0.1:8787` 解析。文件由浏览器直接连平台 CDN 下载，不经过本机服务。Web 不提供完整下载、Cookie、第三方兜底或历史；这些在 `apps/app`。页脚因此写「书签与 JSON 数据仅在本机处理」，视频页单独说明链接去向。
 - 去水印只使用平台返回的无水印源，不做像素处理；拿不到干净源时明确失败。
 
 ## 样式与响应式
@@ -94,14 +94,14 @@ index.html
 - 断点：`820px` 以下编辑区 / 状态提示切换为移动布局；`560px` 以下按钮铺满、隐藏次要提示。
 - 使用 `env(safe-area-inset-*)` 适配刘海和底部手势区。
 - 动效遵循 `prefers-reduced-motion`。
-- 书签页的列表行、管理工具栏、路径吸顶和页面布局顺序见 `bookmarks.md`；JSON 编辑区高度和状态提示见 `json-tool.md`；视频解析的进度条、结果卡片和设置表单见 `media.md`。
+- 书签页的列表行、管理工具栏、路径吸顶和页面布局顺序见 `bookmarks.md`；JSON 编辑区高度和状态提示见 `json-tool.md`；视频直链的结果面板、保存文件和设置表单见 `media.md`。
 
 ## 可访问性
 
 - 主题按钮有 `aria-label`，缩进按钮和 JSON 动作按钮有 `aria-pressed`，状态条 `role="status"` + `aria-live="polite"`，关闭提示按钮有 `aria-label`。
 - 首页工具卡片是真实 `RouterLink`，可键盘聚焦；工具页有「全部工具」返回链接。
 - `AppDialog`：`role="dialog"` + `aria-modal`，标题用 `aria-labelledby` 关联可见的 `<h2>`，Esc / 遮罩 / 关闭按钮都能关闭，打开时锁定背景滚动、默认聚焦第一个输入框（`:autofocus-input="false"` 时改为聚焦弹窗本身，回收站用它避免一打开就弹出数字键盘），并做简单 Tab 焦点循环；可选 `tall` 属性给需要大面积的弹窗（如移动目标树、回收站），只改高度上限，宽度不变。多个弹窗可以叠加：模块级栈记录打开顺序，只有最上层响应 Esc 和 Tab，下层设为 `inert` / `aria-hidden`；滚动锁按打开数量计数，全部关闭后才恢复页面滚动。进出动画只在 `prefers-reduced-motion: no-preference` 下启用，手机端的 `tall` 弹窗从底部略微抬起。
-- 视频解析页：进度用原生 `<progress>`（不确定状态省略 `value`，由浏览器播动画），进度文案 `role="status"` + `aria-live="polite"`；设置表单的输入有显式 `<label for>`、`required` 和 `aria-describedby`，出错时 `aria-invalid` + `role="alert"`；结果卡片用 `@starting-style` 做入场过渡，并在 `prefers-reduced-motion: reduce` 下取消位移。
+- 视频直链页：解析进度用原生 `<progress>`（不确定状态省略 `value`），进度文案 `role="status"` + `aria-live="polite"`；设置表单的输入有显式 `<label for>` 和 `required`；结果面板的保存 / 打开按钮带 `aria-label`。
 - 保持 42px 左右的触控目标；不要用 `div` 冒充按钮。
 - 用户输入只通过 `{{ }}` 渲染，**禁止 `v-html`**。
 

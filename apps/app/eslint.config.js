@@ -32,6 +32,15 @@ export default tseslint.config(
     }
   },
   {
+    files: ['scripts/**/*.mjs'],
+    languageOptions: {
+      globals: {
+        ...globals.node,
+        ...globals.browser
+      }
+    }
+  },
+  {
     files: ['**/*.{ts,vue}'],
     rules: {
       'no-undef': 'off'

@@ -1,6 +1,6 @@
 # media-resolver
 
-抖音、快手、B 站视频 / 图文解析与下载服务，供 PWA `/media` 页面调用。两种入口：`POST /api/direct` 只解析并返回浏览器可用的直链，`POST /api/resolve` 建任务完成下载、合流和抽音频。
+抖音、快手、B 站视频 / 图文解析与下载服务。Web 用 `POST /api/direct` 取浏览器可用直链，Android App 用 `POST /api/plan` 取 `MediaPlan`、用 `POST /api/resolve` 建任务完成下载、合流和抽音频。
 
 ## 结构
 
@@ -51,7 +51,7 @@ test/                单元测试（固定样本，不访问真实平台）
 
 `src/resolve-cache.ts` 提供内存短时缓存（默认 5 分钟、最多 50 条），键包含平台、规范化链接、`maxHeight`、平台凭据版本和第三方配置版本。命中返回深拷贝；下载失败（`DOWNLOAD_FAILED` / `URL_EXPIRED` / `RATE_LIMITED` / `FFMPEG_FAILED`）时主动删除对应缓存。缓存不落盘，不记录完整链接。
 
-`src/static.ts` 在 App 内置模式下托管 PWA 静态文件与 `/bootstrap` 启动页；App 通过 `APP_MODE=1`、`WEB_DIR` 和内置 Node 服务运行。
+`src/static.ts` 在 App 内置模式下托管 `apps/app/dist` 的静态文件与 `/bootstrap` 启动页；App 通过 `APP_MODE=1`、`WEB_DIR` 和内置 Node 服务运行。
 
 任务事件：`GET /api/jobs/:id/events` 返回 NDJSON，连接后立即推当前 `job`，进度变化时继续推，终态推最后一条并关闭；每 15 秒心跳。`GET /api/jobs/:id` 保留，作为前端事件流断开后的低频轮询兜底。
 
@@ -158,4 +158,4 @@ pnpm dev      # 自动重启
 pnpm start    # 前台运行
 ```
 
-首次启动会在 `apps/services/data/token.txt` 生成 Token 并打印一次；PWA 需要它才能调用 `/api/*`。
+首次启动会在 `apps/services/data/token.txt` 生成 Token 并打印一次；Web 需要它才能调用 `/api/*`，Android App 由 `/bootstrap` 自动注入。

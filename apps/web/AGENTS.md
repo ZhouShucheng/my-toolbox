@@ -13,9 +13,10 @@
 ## 项目概览
 
 - 一个自用的**本地小工具 PWA**：首页用卡片展示工具；手机 / 电脑可用，可安装到主屏幕，离线可用。书签与 JSON 数据只在浏览器里处理。
-- 现有 **JSON 格式化**、**书签管理** 和 **视频解析** 三个工具；工具注册表在 `src/tools.ts`，路由在 `src/router/index.ts`，工具页全部懒加载。
-- 视频解析由独立的本机服务 `media-resolver` 提供（`apps/services/media-resolver`，端口 8787）；PWA 页面负责粘贴、直链结果、任务事件流、兜底轮询和下载。服务没启动时页面给出启动命令。
-- 页面有两种模式：**直链下载**（`POST /api/direct`，浏览器直接连平台 CDN，服务器零媒体流量）和 **完整下载**（`POST /api/resolve`，经本机服务下载、合流、抽音频）。`/api/config` 的 `serverDownload: false` 时只显示直链模式，云上部署用。
+- 现有 **JSON 格式化**、**书签管理** 和 **视频直链** 三个工具；工具注册表在 `src/tools.ts`，路由在 `src/router/index.ts`，工具页全部懒加载。
+- 视频直链由独立服务 `media-resolver` 提供（`apps/services/media-resolver`，端口 8787）；Web 页面负责粘贴、直链结果和浏览器下载，服务不代理媒体字节。服务没启动时页面给出启动命令。
+- Web **只做直链**：调用 `POST /api/direct`。完整下载、任务队列、Cookie、第三方兜底、文件名模板、下载历史全部在 `apps/app`（Android / iOS）里，不在 Web 页面。
+- 共享类型、错误映射和格式化在 `packages/media-core`；Web 通过 `src/utils/media.ts` 重导出，不要复制一份。
 - 技术栈：Vue 3 + TypeScript + Vite 6，Vue Router（hash 模式），Pinia（主题 + 解析服务配置），原生 CSS，手写 Service Worker；pnpm 10、Node >= 22.18。详细版本见 `docs/architecture.md`。
 
 ## 关键规则
@@ -23,15 +24,17 @@
 - 数据只存本机 localStorage；所有读写都包 `try/catch`，隐私模式 / 容量满时不能崩。
 - 用户输入只通过 `{{ }}` 渲染，**禁止 `v-html`**。
 - 加工具必须懒加载（`() => import(...)`），不要把所有工具打进首页主包。
-- 改 `public/sw.js` 的应用壳 URL 或缓存策略时，**必须递增 `CACHE_NAME`**（当前 `toolbox-v3`）。
+- 改 `public/sw.js` 的应用壳 URL 或缓存策略时，**必须递增 `CACHE_NAME`**（当前 `toolbox-v4`）。
 - `index.html` 内联主题脚本与 `src/stores/settings.ts` 的键名和判断逻辑**必须一致**，否则首屏会闪。
 - 不引入 UI 组件库；图标优先 lucide，其次内联 SVG。
 - `lucide-vue-next` 在 `package.json` 里用 tarball URL 锁版本；不要随手改回 `^0.468.0` 后不验证安装。
 - 不手改 `pnpm-lock.yaml`；新增依赖前先确认必要性。
 - 改 UI 或使用现代 Web API 前，可按需加载 `modern-web-guidance` skill（或 `@modern-web-guidance`）查相关指南；指南只是参考，不覆盖本项目约束，落地后仍要跑测试和 UI 冒烟。
 - 新特性以 Baseline Widely available 为底线；不够 Baseline 时必须特性检测或给轻量回退，不引入 polyfill 依赖。
-- 视频解析不要把链接发给第三方解析 API；只调用本机 `127.0.0.1:8787`。去水印只使用平台返回的干净源，不做像素处理。
-- 直链模式不代理媒体：只使用服务端返回的 `fetchUrl` / `url`，由浏览器下载；不要新增服务器中转文件的路由。超过 64 MB 的文件改为新标签打开，不进 Blob。
+- 视频直链不要把链接发给第三方解析 API；只调用本机 `127.0.0.1:8787` 或用户配置的云端解析服务。去水印只使用平台返回的干净源，不做像素处理。
+- 直链不代理媒体：只使用服务端返回的 `fetchUrl` / `url`，由浏览器下载；不要新增服务器中转文件的路由。超过 64 MB 的文件改为新标签打开，不进 Blob。
+- 不要在 `apps/web` 里恢复 `/api/resolve`、任务事件流、Cookie、第三方兜底、文件名模板或下载历史；这些属于 `apps/app`。
+- Web 不要直接拼 `/api/plan`；需要共享客户端时用 `packages/media-core` 的 `HttpResolver`。
 - 抖音 CDN 拒绝任何 Referer，直链的 `fetch` 必须 `referrerPolicy: 'no-referrer'`，`<a>` 必须 `rel="noreferrer"`。
 - 本地服务器只绑定 `127.0.0.1`。
 
@@ -40,14 +43,14 @@
 ```bash
 pnpm install        # 安装依赖
 pnpm dev            # 开发服务器
-pnpm test           # 单元测试（Node 原生跑 TS）
+pnpm test           # JSON / 书签单元测试
 pnpm lint           # ESLint 检查
 pnpm lint:fix       # ESLint 自动修复
 pnpm format         # Prettier 写入
 pnpm format:check   # Prettier 只检查，不改文件
 pnpm build          # vue-tsc 类型检查 + Vite 构建
 pnpm preview        # 预览 dist
-pnpm smoke          # Playwright UI 冒烟测试（需先 build）
+pnpm smoke          # Web 的 Playwright UI 冒烟测试（需先 build）
 pnpm shot           # 截一张页面图；加 --frames 抓弹窗动效帧
 pnpm icons          # 重新生成 PWA 图标
 ```
@@ -66,7 +69,7 @@ NODE_OPTIONS="--dns-result-order=ipv4first --no-network-family-autoselection" \
 | 启动流程、路由、加工具、PWA、主题、样式 / 响应式 / 可访问性                            | `docs/architecture.md` |
 | 书签导入导出、文件夹、排序记忆、拖动、批量操作、行内菜单、搜索、布局 / 吸顶 / 滚动记忆 | `docs/bookmarks.md`    |
 | JSON 校验器、格式化 / 压缩、草稿与选项、动作按钮和状态提示                             | `docs/json-tool.md`    |
-| 视频解析页面、服务设置、任务事件流与兜底轮询、下载链接、错误映射、隐私边界             | `docs/media.md`        |
+| 视频直链页面、服务设置、直链结果、浏览器保存、错误映射、隐私边界                       | `docs/media.md`        |
 | 单元测试、冒烟、截图、Playwright、验收清单、部署后的 PWA 检查                          | `docs/testing.md`      |
 
 ## 环境与坑
@@ -75,7 +78,8 @@ NODE_OPTIONS="--dns-result-order=ipv4first --no-network-family-autoselection" \
 - 已配置全局 Playwright MCP（headless、390×844 视口、空闲 5 分钟自动关浏览器），交互式看页面 / 点流程优先用它；用完调用 `browser_close` 释放内存。
 - 内存 / CPU 有限：只跑一个 Chromium 实例，不要并行多开，用完关掉本地服务。
 - 不要在手机上跑 Gradle / Android SDK / 大型构建；这个项目只做 Web / PWA。
-- 改 UI 后必须 `pnpm build && pnpm smoke`，光看类型检查不够。smoke 里的视频解析用本地 mock 服务，不访问真实平台。
+- 改 UI 后必须 `pnpm build && pnpm smoke`，光看类型检查不够。smoke 里的视频直链用本地 mock 服务，不访问真实平台。
+- 在仓库根跑 `pnpm smoke` 会依次跑 Web 和 App；只验 Web 用 `pnpm smoke:web`。
 - 本机解析服务需要时手动启动：在仓库根 `cd /root/projects/my-toolbox && pnpm start:api`；Token 在 `apps/services/data/token.txt`。
 
 ## 完成标准

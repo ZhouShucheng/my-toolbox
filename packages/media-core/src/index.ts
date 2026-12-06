@@ -10,6 +10,7 @@
  * 不要放 Vue 组件、平台特定的下载实现或解析适配器。
  */
 
+export * from './media.ts'
 export { HttpResolver, ResolverError } from './client.ts'
 export type { FetchLike, HttpResolverOptions, ResolverClient, ResolverErrorInfo } from './client.ts'
 export type {

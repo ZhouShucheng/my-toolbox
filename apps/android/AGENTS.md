@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Android App 壳：WebView + 内置 Node 解析服务 + 内置 ffmpeg。当前加载 `apps/web/dist`，目标切换到 `apps/app/dist`。
+Android App 壳：WebView + 内置 Node 解析服务 + 内置 ffmpeg。加载 `apps/app/dist`。
 
 ## 结构
 
@@ -25,14 +25,15 @@ scripts/build-apk.sh     aapt2 / d8 / apksigner 手动构建
 ## 构建
 
 ```bash
-pnpm -C apps/web build        # 当前；拆分后改为 pnpm -C apps/app build
+pnpm -C apps/app build
 
 esbuild apps/services/media-resolver/server.ts --bundle --platform=node \
   --format=esm --target=node24 \
   --banner:js="import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" \
   --outfile=apps/android/app/src/main/assets/server/server.mjs
 
-cp -R apps/web/dist apps/android/app/src/main/assets/web
+# 目录名仍为 assets/web，内容是 apps/app/dist
+cp -R apps/app/dist apps/android/app/src/main/assets/web
 
 apps/android/scripts/build-apk.sh
 ```

@@ -19,7 +19,7 @@ pnpm install
 pnpm start:api
 ```
 
-启动后会打印 Token，并写入 `apps/services/data/token.txt`。在 PWA 的视频解析页「设置」里填入地址 `http://127.0.0.1:8787` 和这个 Token。
+启动后会打印 Token，并写入 `apps/services/data/token.txt`。Web 的「视频直链 → 设置」里填入地址 `http://127.0.0.1:8787` 和这个 Token；Android App 由壳自动注入。
 
 常用命令（在仓库根）：
 

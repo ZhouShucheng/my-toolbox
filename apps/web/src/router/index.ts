@@ -25,7 +25,7 @@ const router = createRouter({
       path: '/media',
       name: 'media',
       component: () => import('../views/MediaView.vue'),
-      meta: { title: '视频解析' }
+      meta: { title: '视频直链' }
     },
     {
       path: '/:pathMatch(.*)*',

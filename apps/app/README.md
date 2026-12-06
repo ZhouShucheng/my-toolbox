@@ -1,20 +1,23 @@
 # 工具箱 App 入口
 
-Android / iOS 共用的完整功能前端入口（Vue 3 + Vite）。这里只做软件内的界面和交互，解析、下载与媒体处理由各自平台负责。
+Android 完整功能前端（Vue 3 + Vite），由 WebView 加载。Web 只做直链；iOS 使用原生 SwiftUI，不加载这里的页面。完整下载、任务进度、历史、Cookie、第三方兜底和文件名模板都在这里。
 
-当前状态：**骨架**。只有最小页面，尚未接入媒体解析。
+## 功能
 
-## 计划
-
-- 共享 `packages/media-core` 的类型、错误映射、格式化和解析客户端。
-- 完整功能界面：粘贴解析、任务进度、下载、历史、设置、Cookie。
-- 构建产物由 Android WebView 加载；iOS 使用原生 SwiftUI，不复用这里的页面。
+- 粘贴抖音 / 快手 / B 站分享文案，提交到内置（或已配置的）解析服务。
+- 任务事件流接收进度，断开后自动降级为轮询。
+- 完整结果：标题、作者、封面、实测分辨率、视频 / 音频 / 图片行。
+- 下载视频、图片、封面；图文可多选并打包 ZIP。
+- 下载历史（本机 localStorage）、画质上限、平台 Cookie、第三方兜底、文件名模板。
+- 服务地址和 Token 由壳通过 `/bootstrap` 注入，界面不要求用户手填。
 
 ## 命令
 
 ```bash
 pnpm -C apps/app dev        # 开发服务器，端口 5174
 pnpm -C apps/app build      # 类型检查 + 构建到 dist/
+pnpm -C apps/app test       # 媒体工具函数单元测试
+pnpm -C apps/app smoke      # Playwright UI 冒烟（需先 build）
 pnpm -C apps/app type-check
 pnpm -C apps/app lint
 ```
@@ -24,10 +27,13 @@ pnpm -C apps/app lint
 ```bash
 pnpm dev:app
 pnpm build:app
+pnpm smoke:app
 ```
 
 ## 边界
 
-- 不复制 `apps/web` 的完整页面，Web 入口只保留直链下载。
-- 不直接拼解析服务的 URL，统一走 `packages/media-core` 的客户端接口。
-- 构建产物被 WebView 读取，`vite.config.ts` 使用相对 `base`，不要改成绝对路径。
+- 类型、错误映射和格式化来自 `packages/media-core`；不复制平台解析适配器。
+- 接口统一走页面里的 `apiFetch`；后续 P3 会把任务接口收敛到共享客户端，不再散落裸 `fetch`。
+- 构建产物被 Android WebView 读取，`vite.config.ts` 使用相对 `base`，不要改成绝对路径。
+- iOS 使用原生 SwiftUI，不加载这里的页面；这里主要服务 Android WebView。
+- 用户在 App 内可直接下载文件；WebView 的 Blob 保存交给 `window.ToolboxNative.saveBase64`。

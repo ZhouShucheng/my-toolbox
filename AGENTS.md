@@ -8,15 +8,15 @@
 
 ```text
 apps/web/                        Web 入口：直链下载 + App 下载入口（Vue 3 + Vite，端口 5173）
-apps/app/                        App 专用前端入口：完整功能（Vue 3 + Vite，端口 5174，当前为骨架）
+apps/app/                        Android 完整功能前端（Vue 3 + Vite，端口 5174）
 apps/android/                    Android 壳（WebView + 内置 Node 解析服务，内部端口 18787）
 apps/ios/                        iOS 客户端占位（后续 SwiftUI + AVFoundation）
 apps/services/media-resolver/    抖音 / 快手 / B 站视频与图文解析、直链、下载服务（127.0.0.1:8787）
 apps/services/data/              Token、临时文件、会话状态、平台凭据（不进 git）
 apps/services/.tools/            yt-dlp 等二进制（不进 git）
 apps/services/docs/              端口分配、服务侧文档
-packages/contract/               MediaPlan 契约（当前为占位）
-packages/media-core/             跨 Web / App 的共享类型、错误映射、格式化和解析客户端（当前为占位）
+packages/contract/               MediaPlan JSON Schema 与契约测试
+packages/media-core/             跨 Web / App 的共享类型、错误映射、格式化和解析客户端
 docs/                            文档索引与长期路线图
 ```
 
@@ -37,8 +37,8 @@ docs/                            文档索引与长期路线图
 - **解析**：只维护 `apps/services/media-resolver` 一份适配器；客户端不复制解析逻辑。
 - **云端解析**：只返回 `MediaPlan` / 直链，不代理媒体字节；媒体由设备直连平台 CDN。
 - **共享代码**：类型、错误映射、格式化、解析客户端放 `packages/media-core`；UI 不共享页面。
-- **契约**：`POST /api/plan` 返回 `MediaPlan`，是三个客户端的统一下载计划；`/api/direct` 保留给当前 Web，`/api/resolve` 保留给本机完整下载。
-- **当前过渡期**：`apps/web` 仍含完整模式，Android 仍加载 `apps/web/dist`，拆分按 roadmap P2 执行。
+- **契约**：`POST /api/plan` 返回 `MediaPlan`，是三个客户端的统一下载计划；`/api/direct` 给 Web，`/api/resolve` 给 App / 本机完整下载。
+- **当前状态**：Web 已收窄为直链；Android 加载 `apps/app/dist`；`/api/direct` 尚未改为由 `MediaPlan` 映射。
 
 ## 维护规则（重要）
 
@@ -78,7 +78,7 @@ docs/                            文档索引与长期路线图
 - 新特性以 Baseline Widely available 为底线；不够 Baseline 时必须特性检测或给轻量回退，不引入 polyfill 依赖。
 - 视频解析只调用本机服务或已配置的云端解析服务，不要把链接发给第三方解析 API；去水印只使用平台返回的干净源，不做像素处理。
 - `apps/app` 只放 App 专用界面；通用类型、错误映射、格式化、解析客户端放 `packages/media-core`，不要复制 `apps/web/src/views`。
-- Web 与 App 都不直接拼 `/api/plan`、`/api/direct`、`/api/resolve`；通过共享解析客户端调用。
+- Web 通过 `POST /api/direct` 取直链；App 当前统一走 `apiFetch`，P3 会把任务接口收敛到 `packages/media-core` 的客户端。
 
 ## 常用命令
 
@@ -92,12 +92,14 @@ pnpm build          # 构建 Web + App 两个入口
 pnpm build:web      # 只构建 Web
 pnpm build:app      # 只构建 App 前端
 pnpm preview        # 预览 Web dist
-pnpm test           # 前端 + 服务端单元测试
+pnpm test           # Web + App + 服务端 + 共享包测试
 pnpm typecheck      # 前端 / App / 服务端 / 共享包类型检查
 pnpm lint           # 前端 / App / 服务端 ESLint
 pnpm format         # Prettier 写入
 pnpm format:check   # Prettier 只检查
-pnpm smoke          # Playwright UI 冒烟测试（需先 build）
+pnpm smoke          # Web + App 的 Playwright UI 冒烟（需先 build）
+pnpm smoke:web      # 只跑 Web
+pnpm smoke:app      # 只跑 App
 pnpm shot           # 截页面图 / 动效帧
 pnpm icons          # 重新生成 PWA 图标
 ```
@@ -120,7 +122,7 @@ NODE_OPTIONS="--dns-result-order=ipv4first --no-network-family-autoselection" \
 | 入口       | 目录           | 说明                                                       |
 | ---------- | -------------- | ---------------------------------------------------------- |
 | Web        | `apps/web`     | 只做直链解析和浏览器下载，另提供 App 下载入口              |
-| App 前端   | `apps/app`     | Android / iOS 共用的完整功能界面，当前为骨架               |
+| App 前端   | `apps/app`     | Android 完整功能界面（解析、任务、下载、历史、设置）       |
 | Android 壳 | `apps/android` | WebView 加载 App 前端，内置 Node 与 ffmpeg，内部端口 18787 |
 | iOS 壳     | `apps/ios`     | 占位，后续 SwiftUI + AVFoundation                          |
 

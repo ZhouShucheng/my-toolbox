@@ -35,9 +35,24 @@ importers:
 
   apps/app:
     dependencies:
+      '@my-toolbox/media-core':
+        specifier: workspace:*
+        version: link:../../packages/media-core
+      fflate:
+        specifier: ^0.8.3
+        version: 0.8.3
+      lucide-vue-next:
+        specifier: https://registry.npmjs.org/lucide-vue-next/-/lucide-vue-next-0.468.0.tgz
+        version: 0.468.0(vue@3.5.47(typescript@5.8.3))
+      pinia:
+        specifier: ^3.0.3
+        version: 3.0.4(typescript@5.8.3)(vue@3.5.47(typescript@5.8.3))
       vue:
         specifier: ^3.5.16
         version: 3.5.47(typescript@5.8.3)
+      vue-router:
+        specifier: ^4.5.1
+        version: 4.6.5(vue@3.5.47(typescript@5.8.3))
     devDependencies:
       '@eslint/js':
         specifier: ^10.0.1
@@ -57,6 +72,9 @@ importers:
       globals:
         specifier: ^17.14.0
         version: 17.15.0
+      playwright:
+        specifier: ^1.65.1
+        version: 1.65.2
       typescript:
         specifier: ~5.8.3
         version: 5.8.3
@@ -81,6 +99,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@my-toolbox/media-core':
+        specifier: workspace:*
+        version: link:../../packages/media-core
       fflate:
         specifier: ^0.8.3
         version: 0.8.3

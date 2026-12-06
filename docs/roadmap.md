@@ -1,6 +1,6 @@
 # 长期架构与执行计划
 
-- 状态：执行中（P0 已完成，P1 进行中）
+- 状态：执行中（P0、P1 完成，P2 完成，P3 待开始）
 - 目标：Web 免费直链；Android / iOS 软件提供完整功能；解析只维护一份。
 
 ## 1. 已确认的决策
@@ -42,14 +42,14 @@
 
 ```text
 apps/
-  web/                         PWA，仍含 web / app 共用页面与 appMode 分支
-  app/                         App 专用前端骨架（P2 开始实现）
-  android/                     WebView + 内置 Node
+  web/                         Web 入口：直链 + JSON / 书签
+  app/                         Android 完整功能前端
+  android/                     WebView + 内置 Node，加载 apps/app/dist
   ios/                         方案占位，无工程
   services/media-resolver/     解析服务
 packages/
-  contract/                    MediaPlan 契约占位
-  media-core/                  共享核心占位
+  contract/                    MediaPlan JSON Schema + 契约测试
+  media-core/                  共享类型、错误、格式化、HttpResolver
 docs/
   roadmap.md                   本计划
 ```
@@ -72,12 +72,11 @@ docs/
 
 当前缺口：
 
-- `apps/web` 仍承担 App 完整界面和 `appMode` 分支。
-- Android 加载 `apps/web/dist`，不是 `apps/app/dist`。
-- 没有 `/api/plan`，原生客户端只能消费 `/api/direct` 的浏览器字段。
-- 没有 `ResolverClient` 抽象。
+- App 页面仍通过 `apiFetch` 直连 `/api/resolve` / `/api/jobs`；P3 要收敛到共享客户端。
 - 没有 `MediaEngine` 抽象，ffmpeg 调用仍在服务端。
-- `packages` 仍是占位，没有实际类型和契约。
+- `/api/direct` 还没有改成由 `MediaPlan` 映射。
+- B 站云端 1080P 签名地址是否绑 IP 尚未验证。
+- iOS 只有方案占位，没有工程。
 
 ## 4. MediaPlan 契约（草案）
 
@@ -157,18 +156,20 @@ docs/
 
 验收：`/api/plan` 可返回 MediaPlan，schema、类型、服务端映射和客户端调用有测试；Web 仍走 `/api/direct`，客户端迁移在 P2 / P3 / P5。
 
-### P2：前端拆分（2–4 天）
+### P2：前端拆分（完成）
 
-- [ ] `apps/web` 删除完整模式、`appMode` 分支、Cookie / 第三方 / 模板 / 历史入口。
-- [ ] `apps/web` 只保留直链结果、质量设置、App 下载 CTA。
-- [ ] `apps/app` 实现 App 专用界面：完整结果、任务进度、历史、Cookie、模板。
-- [ ] 共享 `packages/media-core`：类型、错误文案、格式化、历史结构、API 客户端。
-- [ ] `apps/app` 使用 App 专用布局，不复用 Web 页面结构。
-- [ ] 构建：`pnpm build:web`、`pnpm build:app`。
-- [ ] Android 构建改为复制 `apps/app/dist`。
-- [ ] Web smoke / App smoke 分开。
+- [x] `apps/web` 删除完整模式、`appMode` 分支、Cookie / 第三方 / 模板 / 历史入口。
+- [x] `apps/web` 只保留直链结果、质量设置、App 下载 CTA。
+- [x] `apps/app` 实现 App 专用界面：完整结果、任务进度、历史、Cookie、模板。
+- [x] `packages/media-core` 共享类型、错误文案、格式化、平台识别；Web / App 通过 `utils/media.ts` 重导出。
+- [x] `apps/app` 使用 App 专用布局；完整页面从 Web 移出，Web 页面重写为直链版。
+- [x] 构建：`pnpm build:web`、`pnpm build:app`；根 `pnpm build` 构建两者。
+- [x] Android 构建复制 `apps/app/dist` 到 `assets/web`；APK 已重新构建验证。
+- [x] Web smoke / App smoke 分开；`pnpm smoke` 依次跑两个。
 
-验收：Web 包不含完整模式代码；App 包不含直链 CTA。
+说明：历史、文件名模板、任务事件流和 Blob 保存留在 `apps/app` 内部（只有 App 使用），没有放进 `packages/media-core`。
+
+验收：Web 包不含完整模式代码；App 包不含直链 CTA；Android 加载 `apps/app/dist`。
 
 ### P3：解析客户端抽象（2–3 天）
 
@@ -243,7 +244,7 @@ docs/
 ## 8. 文档更新清单
 
 - [x] 根 `AGENTS.md`：目录、服务、云端 / App 边界。
-- [ ] `apps/web/AGENTS.md`：只直链，不再提完整模式（P2 完成时）。
+- [x] `apps/web/AGENTS.md`：只直链，不再提完整模式。
 - [x] `apps/app/AGENTS.md`：App UI 规则、共享 core、构建方式。
 - [x] `apps/android/AGENTS.md`：端口、内置 Node、MediaEngine、APK 构建。
 - [x] `apps/ios/AGENTS.md`：SwiftUI、AVFoundation、无 Node / ffmpeg。
@@ -251,15 +252,15 @@ docs/
 - [x] `apps/services/media-resolver/AGENTS.md`：`/api/plan`、计划模式。
 - [x] `packages/contract/README.md`、`packages/media-core/README.md`：实际契约与客户端用法。
 - [x] `docs/roadmap.md`：本计划。
-- [ ] `apps/web/docs/architecture.md`、`media.md`、`testing.md`（P2 完成时）。
+- [x] `apps/web/docs/architecture.md`、`media.md`、`testing.md`。
 - [x] 根 `README.md`、`apps/services/README.md` 的目录与架构说明。
 
 ## 9. 执行顺序
 
 1. P0 结构占位 + workspace + AGENTS（已完成）。
-2. P1 契约 + `/api/plan`。
-3. P2 前端拆分。
-4. P3 解析抽象。
+2. P1 契约 + `/api/plan`（已完成，B 站云端 IP 绑定待验证）。
+3. P2 前端拆分（已完成）。
+4. P3 解析抽象：让 App 页面通过 `packages/media-core` 的客户端调用，不再散落 `fetch`。
 5. 再决定 Android 是否切云端、是否开始 iOS P5。
 
 原则：**先让三个客户端有共同契约，再各自做界面；不要先写 iOS UI。**
