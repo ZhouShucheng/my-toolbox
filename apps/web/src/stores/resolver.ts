@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
-import { DEFAULT_BASE_URL, normalizeBaseUrl } from '../utils/media'
+import { normalizeBaseUrl } from '../utils/media'
+import { FALLBACK_BASE_URL } from '../utils/resolver-config'
 
 interface StoredResolver {
   baseUrl: string
@@ -17,15 +18,15 @@ function normalizeMaxHeight(value: unknown): number {
 function readStored(): StoredResolver {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
-    if (!raw) return { baseUrl: DEFAULT_BASE_URL, token: '', maxHeight: 0 }
+    if (!raw) return { baseUrl: FALLBACK_BASE_URL, token: '', maxHeight: 0 }
     const parsed = JSON.parse(raw) as Partial<StoredResolver>
     return {
-      baseUrl: normalizeBaseUrl(parsed.baseUrl ?? '') ?? DEFAULT_BASE_URL,
+      baseUrl: normalizeBaseUrl(parsed.baseUrl ?? '') ?? FALLBACK_BASE_URL,
       token: typeof parsed.token === 'string' ? parsed.token : '',
       maxHeight: normalizeMaxHeight(parsed.maxHeight)
     }
   } catch {
-    return { baseUrl: DEFAULT_BASE_URL, token: '', maxHeight: 0 }
+    return { baseUrl: FALLBACK_BASE_URL, token: '', maxHeight: 0 }
   }
 }
 
@@ -54,14 +55,14 @@ export const useResolverStore = defineStore('resolver', () => {
   }
 
   function save(next: { baseUrl: string; token: string; maxHeight?: number }) {
-    baseUrl.value = normalizeBaseUrl(next.baseUrl) ?? DEFAULT_BASE_URL
+    baseUrl.value = normalizeBaseUrl(next.baseUrl) ?? FALLBACK_BASE_URL
     token.value = next.token.trim()
     maxHeight.value = normalizeMaxHeight(next.maxHeight ?? 0)
     persist()
   }
 
   function clear() {
-    baseUrl.value = DEFAULT_BASE_URL
+    baseUrl.value = FALLBACK_BASE_URL
     token.value = ''
     maxHeight.value = 0
     try {

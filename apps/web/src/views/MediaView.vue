@@ -18,17 +18,19 @@ import { HttpResolverApi, ResolverError } from '@my-toolbox/media-core'
 import DirectMediaPanel from '../components/DirectMediaPanel.vue'
 import { useResolverStore } from '../stores/resolver'
 import {
-  DEFAULT_BASE_URL,
   normalizeError,
   type DirectResult,
   type ErrorAction,
   type ErrorNotice
 } from '../utils/media'
+import { FALLBACK_BASE_URL, isLocalServiceUrl } from '../utils/resolver-config'
 
 const resolver = useResolverStore()
 const api = computed(
   () => new HttpResolverApi({ baseUrl: resolver.baseUrl, token: resolver.token })
 )
+/** 只有指向本机时才提示启动命令；云端服务离线时提示没有意义。 */
+const showStartCommand = computed(() => isLocalServiceUrl(resolver.baseUrl))
 
 const input = ref('')
 const directResult = ref<DirectResult | null>(null)
@@ -278,7 +280,7 @@ onMounted(() => {
       </div>
     </div>
 
-    <p v-if="health === 'offline'" class="media-command">
+    <p v-if="health === 'offline' && showStartCommand" class="media-command">
       在终端运行：<code>{{ START_COMMAND }}</code>
     </p>
 
@@ -319,7 +321,7 @@ onMounted(() => {
                 autocapitalize="off"
                 spellcheck="false"
                 required
-                :placeholder="DEFAULT_BASE_URL"
+                :placeholder="FALLBACK_BASE_URL"
               />
             </label>
             <label class="media-field" for="resolver-token">
@@ -461,7 +463,10 @@ onMounted(() => {
       <div class="media-error-body">
         <p class="media-error-message">{{ error.message }}</p>
         <p v-if="error.hint" class="media-error-hint">{{ error.hint }}</p>
-        <code v-if="error.action === 'start-service'" class="media-error-command">
+        <code
+          v-if="error.action === 'start-service' && showStartCommand"
+          class="media-error-command"
+        >
           {{ START_COMMAND }}
         </code>
         <div v-if="errorActionLabel" class="media-error-actions">
