@@ -16,6 +16,7 @@ export const config = {
   maxFileBytes: Number(process.env.MAX_FILE_MB ?? 512) * 1024 * 1024,
   jobTtlMs: Number(process.env.JOB_TTL_MINUTES ?? 60) * 60_000,
   maxQueue: Number(process.env.MAX_QUEUE ?? 20),
+  rateLimitPerMinute: Number(process.env.RATE_LIMIT_PER_MINUTE ?? 0),
   downloadConnections: clamp(Number(process.env.DOWNLOAD_CONNECTIONS ?? 4), 1, 8),
   downloadChunkMinBytes:
     clamp(Number(process.env.DOWNLOAD_CHUNK_MIN_MB ?? 4), 0, 1024) * 1024 * 1024,

@@ -27,6 +27,7 @@ import {
   updateJobFileNameTemplate
 } from './jobs.ts'
 import { log } from './logger.ts'
+import { rateLimit } from './rate-limit.ts'
 import { toMediaPlan } from './plan.ts'
 import { registerStatic } from './static.ts'
 import type { PlatformAdapter } from './platform.ts'
@@ -71,6 +72,16 @@ export function buildServer(options: ServerOptions): FastifyInstance {
     const pathname = (request.url ?? '').split('?')[0]
     if (pathname === '/health') return
     if (!pathname.startsWith('/api/')) return
+    if (config.rateLimitPerMinute > 0) {
+      const limit = rateLimit(request.ip, config.rateLimitPerMinute)
+      if (!limit.allowed) {
+        throw new AppError(
+          'RATE_LIMITED',
+          `请求太频繁，请 ${limit.retryAfterSeconds} 秒后再试`,
+          429
+        )
+      }
+    }
     if (
       !config.allowServerDownload &&
       (pathname === '/api/resolve' || pathname.startsWith('/api/jobs'))

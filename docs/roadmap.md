@@ -185,6 +185,8 @@ docs/
 - [ ] 云端部署 `media-resolver`：`ALLOW_SERVER_DOWNLOAD=0`、Bearer Token、限流、域名白名单。
 - [ ] 真实验证 B 站 1080P 签名地址是否绑定解析服务器 IP；若绑定，B 站改客户端本地请求，不通过云端解析。
 
+已准备：每 IP 限流 `RATE_LIMIT_PER_MINUTE`、云端部署文档 `docs/deploy.md`、`scripts/verify-bilibili.mjs` 验证脚本；实际部署尚未进行，因为还没有部署目标，且 `HOST` 默认仍是 `127.0.0.1`。
+
 验收：Web / App 只通过共享客户端访问解析服务；Android 在内置 Node 与云端之间只改 `baseUrl`；B 站风险有明确结论。
 
 ### P4：Android 对齐（3–5 天）

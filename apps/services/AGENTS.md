@@ -12,7 +12,7 @@
 
 ## 关键规则
 
-- 服务只绑定 `127.0.0.1`；除非用户明确要求并同意加鉴权，不监听局域网。
+- 服务只绑定 `127.0.0.1`；除非用户明确要求并同意加鉴权 / TLS，不监听局域网或公网。云端直链部署见 `apps/services/media-resolver/docs/deploy.md`，需 `ALLOW_SERVER_DOWNLOAD=0`、Token、CORS 白名单和 `RATE_LIMIT_PER_MINUTE`。
 - `apps/services/data/` 存 Token、临时文件、会话状态和用户主动提供的平台凭据，`apps/services/.tools/` 存二进制；两者都不进 git。
 - 日志不打印完整分享链接、Cookie 值、Token。
 - 下载只做字节流复制：不转码、不二次有损压缩；平台源本身可能是压缩/转码版本。

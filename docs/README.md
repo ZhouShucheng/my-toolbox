@@ -21,6 +21,7 @@
 
 - [ports.md](../apps/services/docs/ports.md)：端口分配
 - [media-resolver/docs/api.md](../apps/services/media-resolver/docs/api.md)：解析服务接口契约
+- [media-resolver/docs/deploy.md](../apps/services/media-resolver/docs/deploy.md)：云端部署、限流、CORS 与 B 站 IP 验证
 - [media-resolver/docs/probe-douyin.md](../apps/services/media-resolver/docs/probe-douyin.md)：抖音接口探测记录
 - [media-resolver/docs/probe-kuaishou.md](../apps/services/media-resolver/docs/probe-kuaishou.md)：快手接口探测记录
 - [media-resolver/docs/probe-bilibili.md](../apps/services/media-resolver/docs/probe-bilibili.md)：B 站接口探测记录

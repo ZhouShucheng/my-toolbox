@@ -139,6 +139,7 @@ test/                单元测试（固定样本，不访问真实平台）
 | `DOWNLOAD_RETRIES`          | `2`                     | 单段重试次数                   |
 | `RESOLVE_CACHE_TTL_SECONDS` | `300`                   | 解析缓存 TTL，`0` 关闭         |
 | `RESOLVE_CACHE_MAX`         | `50`                    | 解析缓存最大条目数             |
+| `RATE_LIMIT_PER_MINUTE`     | `0`                     | 每 IP 每分钟请求上限，`0` 关闭 |
 | `DIRECT_TIMEOUT_MS`         | `45000`                 | 直链解析超时                   |
 | `DIRECT_PROBE_ORIGIN`       | `http://127.0.0.1:5173` | 探测 CORS 时发送的 Origin      |
 | `ALLOW_SERVER_DOWNLOAD`     | 开启                    | `0` 关闭完整下载，只留直链     |

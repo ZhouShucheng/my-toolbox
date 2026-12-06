@@ -15,5 +15,14 @@ export default tseslint.config(
       globals: globals.node
     }
   },
+  {
+    files: ['**/*.mjs'],
+    languageOptions: {
+      globals: {
+        ...globals.node,
+        ...globals.browser
+      }
+    }
+  },
   prettier
 )
