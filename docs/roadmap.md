@@ -183,7 +183,7 @@ docs/
 - [x] 单测：mock fetch 覆盖鉴权、错误码、接口路径；Web / App smoke 全通过。
 - [x] 验收方式：`grep -R "'/api/" apps/web/src apps/app/src` 无结果（接口路径只留在客户端内部）。
 - [ ] 云端部署 `media-resolver`：`ALLOW_SERVER_DOWNLOAD=0`、Bearer Token、限流、域名白名单。
-- [ ] 真实验证 B 站 1080P 签名地址是否绑定解析服务器 IP；若绑定，B 站改客户端本地请求，不通过云端解析。
+- [ ] 真实验证 B 站 1080P 签名地址是否绑定解析服务器 IP。本机同 IP 已用 `verify-bilibili.mjs` 验证 1080P DASH 视频 + 音频均返回 206；跨公网 IP 仍待云端部署。
 
 已准备：每 IP 限流 `RATE_LIMIT_PER_MINUTE`、云端部署文档 `docs/deploy.md`、`scripts/verify-bilibili.mjs` 验证脚本；实际部署尚未进行，因为还没有部署目标，且 `HOST` 默认仍是 `127.0.0.1`。
 

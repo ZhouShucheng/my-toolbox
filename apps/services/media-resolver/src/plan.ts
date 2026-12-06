@@ -4,12 +4,19 @@ import type {
   MediaPlanFormat,
   MediaPlanLive
 } from '@my-toolbox/media-core'
+import { config } from './config.ts'
 import { toPublicDirectResult } from './direct.ts'
 import type { FileNameTemplates } from './filename.ts'
 import type { MediaSource, ResolvedMedia } from './platform.ts'
 
-const BILIBILI_HEADERS = { referer: 'https://www.bilibili.com/' }
-const KUAISHOU_HEADERS = { referer: 'https://www.kuaishou.com/' }
+const BILIBILI_HEADERS = {
+  referer: 'https://www.bilibili.com/',
+  'user-agent': config.bilibiliUserAgent
+}
+const KUAISHOU_HEADERS = {
+  referer: 'https://www.kuaishou.com/',
+  'user-agent': config.userAgent
+}
 
 function isHttp(value: string | undefined): value is string {
   return Boolean(value && /^https?:\/\//i.test(value))

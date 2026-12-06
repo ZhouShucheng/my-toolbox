@@ -205,7 +205,10 @@ ALLOW_SERVER_DOWNLOAD=0
         "fileName": "B站_示例作者_示例视频_20261206_1920×1080.mp4",
         "url": "https://.../video.m4s",
         "backupUrls": ["https://.../video.m4s"],
-        "headers": { "referer": "https://www.bilibili.com/" },
+        "headers": {
+          "referer": "https://www.bilibili.com/",
+          "user-agent": "Mozilla/5.0 ... Chrome/131.0.0.0 Safari/537.36"
+        },
         "hasAudio": false
       },
       {
@@ -214,7 +217,10 @@ ALLOW_SERVER_DOWNLOAD=0
         "label": "音频（AAC）",
         "fileName": "B站_示例作者_示例视频_20261206_1920×1080_音频.m4a",
         "url": "https://.../audio.m4s",
-        "headers": { "referer": "https://www.bilibili.com/" }
+        "headers": {
+          "referer": "https://www.bilibili.com/",
+          "user-agent": "Mozilla/5.0 ... Chrome/131.0.0.0 Safari/537.36"
+        }
       }
     ]
   }
@@ -234,7 +240,7 @@ ALLOW_SERVER_DOWNLOAD=0
 - `url`：可直接下载的地址；需要从视频抽轨的音频为 `null`。
 - `fetchUrl`：只对浏览器有意义，允许跨域 `fetch` 的地址。
 - `backupUrls` / `segmentUrls`：备用地址和需要拼接的分段。
-- `headers`：下载时必须附加的请求头，例如 B 站 / 快手需要 `referer`，抖音必须不带 `referer`。
+- `headers`：下载时必须附加的请求头。B 站需要 `referer` + 桌面 `user-agent`（缺 UA 会 403）；快手需要 `referer` + UA；抖音必须不带 `referer`。
 - `hasAudio`：视频自带音轨，原生客户端可以直接抽出音频。
 - `extractFromIndex`：音频项来自这个视频项，不单独下载。
 - `unavailableReason`：拿不到地址时的原因，含义与 `/api/direct` 的 `reason` 相同。

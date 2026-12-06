@@ -26,6 +26,8 @@ if (!input) {
 }
 
 const base = (process.env.RESOLVER_BASE ?? 'http://127.0.0.1:8787').replace(/\/+$/, '')
+const DEFAULT_UA =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
 
 let token = process.env.RESOLVER_TOKEN ?? ''
 if (!token) {
@@ -71,10 +73,9 @@ for (const asset of plan.assets ?? []) {
   try {
     const probe = await fetch(asset.url, {
       headers: {
+        'user-agent': DEFAULT_UA,
         ...(asset.headers ?? {}),
-        range: 'bytes=0-0',
-        'user-agent':
-          'Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/131 Mobile Safari/537.36'
+        range: 'bytes=0-0'
       },
       signal: AbortSignal.timeout(20_000)
     })

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { config } from '../src/config.ts'
 import { DEFAULT_FILE_NAME_TEMPLATES } from '../src/filename.ts'
 import { toMediaPlan } from '../src/plan.ts'
 import type { ResolvedMedia } from '../src/platform.ts'
@@ -92,13 +93,19 @@ test('DASH 视频和音频分开，标记合流并带 B 站 Referer', () => {
   assert.equal(video?.url, 'https://cdn.example.com/video.m4s')
   assert.deepEqual(video?.backupUrls, ['https://cdn2.example.com/video.m4s'])
   assert.equal(video?.hasAudio, false)
-  assert.deepEqual(video?.headers, { referer: 'https://www.bilibili.com/' })
+  assert.deepEqual(video?.headers, {
+    referer: 'https://www.bilibili.com/',
+    'user-agent': config.bilibiliUserAgent
+  })
   assert.equal(video?.width, 1920)
   assert.equal(video?.height, 1080)
 
   assert.equal(audio?.url, 'https://cdn.example.com/audio.m4s')
   assert.equal(audio?.extractFromIndex, undefined)
-  assert.deepEqual(audio?.headers, { referer: 'https://www.bilibili.com/' })
+  assert.deepEqual(audio?.headers, {
+    referer: 'https://www.bilibili.com/',
+    'user-agent': config.bilibiliUserAgent
+  })
 })
 
 test('平台直给音频保留地址，抽轨音频才指向视频', () => {
@@ -129,7 +136,10 @@ test('平台直给音频保留地址，抽轨音频才指向视频', () => {
   const plan = toMediaPlan(resolved, DEFAULT_FILE_NAME_TEMPLATES)
   assert.equal(plan.assets[1]?.url, 'https://cdn.example.com/audio.m4a')
   assert.equal(plan.assets[1]?.extractFromIndex, undefined)
-  assert.deepEqual(plan.assets[0]?.headers, { referer: 'https://www.kuaishou.com/' })
+  assert.deepEqual(plan.assets[0]?.headers, {
+    referer: 'https://www.kuaishou.com/',
+    'user-agent': config.userAgent
+  })
 })
 
 test('图文生成图片项和 archiveBase', () => {

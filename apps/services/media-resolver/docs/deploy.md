@@ -72,4 +72,6 @@ node apps/services/media-resolver/scripts/verify-bilibili.mjs \
 
 ## 当前状态
 
-仓库尚未配置远程部署目标；`HOST` 仍默认 `127.0.0.1`。需要先确定部署平台并取得用户对公网监听的确认，才能实际部署和完成 B 站验证。
+仓库已推送到 GitHub `ZhouShucheng/my-toolbox` 的 `main`；`HOST` 仍默认 `127.0.0.1`，当前只在本机运行。
+
+本机同 IP 验证：`https://bili2233.cn/cjOfdPV`（1080P DASH）的视频和音频轨道均返回 `206`，说明本地解析 + 下载正常。跨公网 IP 是否绑定服务器 IP 仍需要云端部署后再跑一次验证脚本。

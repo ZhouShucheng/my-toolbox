@@ -14,11 +14,8 @@ import { isBilibiliImageHost, isBilibiliVideoHost } from './url.ts'
 
 const execFileAsync = promisify(execFile)
 
-const UA =
-  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
-
 const HEADERS = {
-  'user-agent': UA,
+  'user-agent': config.bilibiliUserAgent,
   'accept-encoding': 'identity',
   referer: 'https://www.bilibili.com/',
   accept: '*/*'
