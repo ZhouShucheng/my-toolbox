@@ -1,7 +1,18 @@
 # 长期架构与执行计划
 
-- 状态：执行中（P0 / P1 / P2 已完成；P3 共享客户端已完成，云端验证待做）
+- 状态：执行中（P0 / P1 / P2 完成；P3 客户端与本机验证完成，云端待定）
 - 目标：Web 免费直链；Android / iOS 软件提供完整功能；解析只维护一份。
+
+## 0. 当前建议顺序
+
+1. **回归验证新 APK**：共享客户端迁移后的真机回归（默认模板下载、音频、通知、直接打开、历史、B 站 1080P）。
+2. **云端解析**：选 VPS / 容器 / Cloudflare Tunnel，部署 `ALLOW_SERVER_DOWNLOAD=0` 服务，用不同公网 IP 跑 `verify-bilibili.mjs`。
+3. **公网 Web**：把 `apps/web/dist` 部署到 Cloudflare Pages，验证 HTTPS、PWA、CORS 和直链保存。
+4. **Android 瘦身**：P4 的 `MediaEngine`，评估云端解析 + 原生合流，减少 Node / ffmpeg 依赖。
+5. **iOS**：先用 SwiftUI 验证 `/api/plan` + AVFoundation 合流，再决定 MVP。
+6. **发布与 CI**：GitHub Actions、Release APK、TestFlight。
+
+原则：云端解析和公网 Web 先落地，再投入 Android 瘦身与 iOS；不要同时开三条战线。
 
 ## 1. 已确认的决策
 
@@ -173,7 +184,7 @@ docs/
 
 验收：Web 包不含完整模式代码；App 包不含直链 CTA；Android 加载 `apps/app/dist`。
 
-### P3：共享解析客户端与云端验证（客户端部分已完成）
+### P3：共享解析客户端与云端验证（客户端 / 本机完成）
 
 - [x] `ResolverClient.plan` / `HttpResolver` / `MediaPlan` 类型已在 P1 完成。
 - [x] `packages/media-core` 增加统一 `ResolverApi`：health、config、credentials、third-party、direct、plan、resolve、job、事件流、取消、改名、文件 URL；统一带 Token 和错误映射。
@@ -182,12 +193,26 @@ docs/
 - [x] `apps/web/src/views/MediaView.vue` 改用同一客户端的 `direct` / `config` / `health`。
 - [x] 单测：mock fetch 覆盖鉴权、错误码、接口路径；Web / App smoke 全通过。
 - [x] 验收方式：`grep -R "'/api/" apps/web/src apps/app/src` 无结果（接口路径只留在客户端内部）。
+- [x] 本机部署 `media-resolver`，默认只监听 `127.0.0.1`。
+- [x] 本机同 IP 验证 B 站 1080P：`verify-bilibili.mjs` 对给定链接的视频 / 音频均返回 206；同时修正了 B 站 CDN 对 `user-agent` 的要求。
 - [ ] 云端部署 `media-resolver`：`ALLOW_SERVER_DOWNLOAD=0`、Bearer Token、限流、域名白名单。
-- [ ] 真实验证 B 站 1080P 签名地址是否绑定解析服务器 IP。本机同 IP 已用 `verify-bilibili.mjs` 验证 1080P DASH 视频 + 音频均返回 206；跨公网 IP 仍待云端部署。
+- [ ] 跨公网 IP 验证 B 站签名地址是否绑定解析服务器 IP；本机同 IP 不能证明。
 
 已准备：每 IP 限流 `RATE_LIMIT_PER_MINUTE`、云端部署文档 `docs/deploy.md`、`scripts/verify-bilibili.mjs` 验证脚本；实际部署尚未进行，因为还没有部署目标，且 `HOST` 默认仍是 `127.0.0.1`。
 
 验收：Web / App 只通过共享客户端访问解析服务；Android 在内置 Node 与云端之间只改 `baseUrl`；B 站风险有明确结论。
+
+### P3.5：云端解析与公网 Web（2–3 天，取决于部署条件）
+
+- [ ] 选定部署方式：VPS / 容器主机 / Cloudflare Tunnel（Workers 需要适配，暂不优先）。
+- [ ] 按 `apps/services/media-resolver/docs/deploy.md` 部署：TLS 反向代理、`ALLOW_SERVER_DOWNLOAD=0`、Bearer Token、`RATE_LIMIT_PER_MINUTE`、`ALLOWED_ORIGINS`。
+- [ ] 在不同公网 IP 的机器上跑 `verify-bilibili.mjs`，记录 B 站签名地址是否绑 IP。
+- [ ] 若绑 IP：云端 `/api/plan` 对 B 站只给匿名 720p，B 站 1080P 走 App 本地解析。
+- [ ] 部署 Web 到 Cloudflare Pages：构建 `apps/web`，输出 `apps/web/dist`。
+- [ ] 验证 HTTPS、PWA 安装、Service Worker、CORS、直链保存与 App 下载 CTA。
+- [ ] Web 设置里填云端解析地址和 Token；不要把 Token 写进前端构建产物。
+
+验收：公网 Web 能直链下载；云端解析服务只返回地址、不代理媒体；B 站风险有跨 IP 结论。
 
 ### P4：Android 对齐（3–5 天）
 
@@ -201,6 +226,7 @@ docs/
 
 ### P5：iOS 可行性验证（3–5 天）
 
+- [ ] 确认 Apple Developer 账号 / 真机签名方式（TestFlight 必需）。
 - [ ] `apps/ios` 建 SwiftUI 最小工程。
 - [ ] URLSession 调 `/api/plan`。
 - [ ] AVAssetWriter / AVAssetExportSession 合流 B 站 DASH。
@@ -223,7 +249,7 @@ docs/
 
 ### P7：发布与 CI（持续）
 
-- [ ] GitHub Actions：web、app、android。
+- [ ] GitHub Actions：format / lint / typecheck / test / build；Web 部署；Android APK 构建。
 - [ ] 解析服务部署（限流、鉴权、`ALLOW_SERVER_DOWNLOAD=0`）。
 - [ ] Android Release APK / GitHub Releases。
 - [ ] iOS TestFlight。
@@ -268,9 +294,10 @@ docs/
 1. P0 结构占位 + workspace + AGENTS（已完成）。
 2. P1 契约 + `/api/plan`（已完成）。
 3. P2 前端拆分 + Android 真机下载修复（已完成）。
-4. P3 共享 API 客户端（已完成）；下一步：云端部署 + B 站 IP 验证。
-5. P4 Android 媒体处理引擎与体积优化。
-6. P5 / P6 iOS 可行性验证与 MVP。
-7. P7 发布与 CI。
+4. P3 共享 API 客户端 + 本机部署与 B 站同 IP 验证（已完成）。
+5. P3.5 云端解析 + 公网 Web（下一步，取决于部署条件）。
+6. P4 Android 媒体处理引擎与体积优化。
+7. P5 / P6 iOS 可行性验证与 MVP。
+8. P7 发布与 CI。
 
 原则：**先把接口调用收敛到共享客户端并验证云端，再谈原生媒体引擎和 iOS；不要先写 iOS UI。**
