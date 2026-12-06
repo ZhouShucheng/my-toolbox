@@ -31,6 +31,8 @@ import android.widget.TextView;
 
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -309,10 +311,11 @@ public class MainActivity extends android.app.Activity {
 
     /** Blob downloads cannot go through DownloadManager; the ZIP path uses this. */
     private final class NativeBridge {
-        /** Media rows call this so DownloadManager uses the exact server-generated filename. */
+        /** Stream the local media URL straight to Downloads with the exact server filename. */
         @JavascriptInterface
         public void saveUrl(String url, String fileName) {
-            enqueueDownload(url, null, null, null, fileName);
+            final String safeName = sanitizeFileName(fileName);
+            new Thread(() -> saveUrlStream(url, safeName)).start();
         }
 
         @JavascriptInterface
@@ -328,7 +331,44 @@ public class MainActivity extends android.app.Activity {
         }
     }
 
+    private void saveUrlStream(String url, String fileName) {
+        HttpURLConnection connection = null;
+        try {
+            connection = (HttpURLConnection) new URL(url).openConnection();
+            connection.setConnectTimeout(15_000);
+            connection.setReadTimeout(30_000);
+            connection.setInstanceFollowRedirects(true);
+            int status = connection.getResponseCode();
+            if (status < 200 || status >= 300) throw new IOException("HTTP " + status);
+
+            OutputStream out = openOutput(fileName, mimeForFileName(fileName));
+            if (out == null) return;
+            try (InputStream in = connection.getInputStream(); OutputStream stream = out) {
+                byte[] buffer = new byte[64 * 1024];
+                int read;
+                while ((read = in.read(buffer)) != -1) {
+                    stream.write(buffer, 0, read);
+                }
+            }
+            Log.i(TAG, "saved " + fileName);
+        } catch (Exception error) {
+            Log.e(TAG, "saveUrl failed: " + fileName, error);
+        } finally {
+            if (connection != null) connection.disconnect();
+        }
+    }
+
     private void saveBytes(String fileName, String mimeType, byte[] bytes) {
+        OutputStream out = openOutput(fileName, mimeType);
+        if (out == null) return;
+        try (OutputStream stream = out) {
+            stream.write(bytes);
+        } catch (Exception error) {
+            Log.e(TAG, "write downloads failed", error);
+        }
+    }
+
+    private OutputStream openOutput(String fileName, String mimeType) {
         if (Build.VERSION.SDK_INT >= 29) {
             ContentValues values = new ContentValues();
             values.put(MediaStore.MediaColumns.DISPLAY_NAME, fileName);
@@ -336,20 +376,34 @@ public class MainActivity extends android.app.Activity {
             values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
             ContentResolver resolver = getContentResolver();
             Uri uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
-            if (uri == null) return;
-            try (OutputStream out = resolver.openOutputStream(uri)) {
-                if (out != null) out.write(bytes);
+            if (uri == null) return null;
+            try {
+                return resolver.openOutputStream(uri);
             } catch (Exception error) {
-                Log.e(TAG, "write media store failed", error);
+                Log.e(TAG, "open media store output failed", error);
+                return null;
             }
-            return;
         }
         File dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
         if (!dir.isDirectory()) dir.mkdirs();
-        try (OutputStream out = new FileOutputStream(new File(dir, fileName))) {
-            out.write(bytes);
+        try {
+            return new FileOutputStream(new File(dir, fileName));
         } catch (Exception error) {
-            Log.e(TAG, "write downloads failed", error);
+            Log.e(TAG, "open downloads output failed", error);
+            return null;
         }
+    }
+
+    private static String mimeForFileName(String fileName) {
+        String lower = fileName.toLowerCase(Locale.ROOT);
+        if (lower.endsWith(".mp4")) return "video/mp4";
+        if (lower.endsWith(".m4a")) return "audio/mp4";
+        if (lower.endsWith(".aac")) return "audio/aac";
+        if (lower.endsWith(".mp3")) return "audio/mpeg";
+        if (lower.endsWith(".webp")) return "image/webp";
+        if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
+        if (lower.endsWith(".png")) return "image/png";
+        if (lower.endsWith(".zip")) return "application/zip";
+        return "application/octet-stream";
     }
 }
