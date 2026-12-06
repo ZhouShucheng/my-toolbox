@@ -66,6 +66,28 @@ ALLOWED_ORIGINS=https://web.example.com,https://www.example.com
 - 客户端冷启动超时：Render / Koyeb 休眠后首个请求可能要 30–60 秒，`HttpResolverApi` 需要给 health / direct / resolve 更长超时。
 - 固定 B 站凭据：临时磁盘不保留 `credentials.json`，B 站 1080P 用 `BILIBILI_COOKIE` 环境变量。
 
+## Render Free 部署步骤
+
+仓库根已有 `render.yaml` 和 `apps/services/media-resolver/Dockerfile`。
+
+1. 把仓库推到 GitHub。
+2. Render Dashboard → **New** → **Blueprint**，选择仓库；或 **New → Web Service → Docker**。
+   - Dockerfile：`apps/services/media-resolver/Dockerfile`
+   - Docker context：仓库根
+   - Plan：Free
+   - Health check：`/health`
+3. 在环境变量里填：
+   - `RESOLVER_TOKEN`：自己生成，例如 `openssl rand -base64 32`
+   - `ALLOWED_ORIGINS`：Web 的 HTTPS 域名；还没部署 Web 时先留空或填本地预览地址
+   - `DIRECT_PROBE_ORIGIN`：Web 的 HTTPS 域名，用于直链 CORS 探测
+   - `BILIBILI_COOKIE`：可选，B 站 1080P 需要含 `SESSDATA`
+4. 首次部署完成后访问 `https://<服务名>.onrender.com/health`。
+5. Render Free 15 分钟无请求会休眠，下次请求约 1 分钟冷启动；客户端已把默认超时放到 120 秒。
+6. 在另一台公网 IP 的机器上跑 `verify-bilibili.mjs` 验证 B 站签名地址。
+7. Android / Web 把解析地址改成 `https://<服务名>.onrender.com`，Token 用 `RESOLVER_TOKEN`。
+
+注意：Render 免费实例的磁盘是临时的，`credentials.json` 会丢；B 站 Cookie 用 `BILIBILI_COOKIE` 环境变量，不要依赖文件。
+
 ## 反向代理
 
 - 必须 HTTPS（PWA Service Worker 和浏览器安全策略要求）。

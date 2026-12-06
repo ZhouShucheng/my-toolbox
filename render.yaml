@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: my-toolbox-resolver
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./apps/services/media-resolver/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: ALLOW_SERVER_DOWNLOAD
+        value: '0'
+      - key: RATE_LIMIT_PER_MINUTE
+        value: '60'
+      - key: RESOLVER_TOKEN
+        sync: false
+      - key: ALLOWED_ORIGINS
+        sync: false
+      - key: DIRECT_PROBE_ORIGIN
+        sync: false
+      - key: BILIBILI_COOKIE
+        sync: false

@@ -63,6 +63,8 @@ export function ensureDirs() {
 }
 
 export function loadOrCreateToken() {
+  const fromEnv = process.env.RESOLVER_TOKEN?.trim()
+  if (fromEnv) return fromEnv
   ensureDirs()
   if (existsSync(paths.token)) {
     const existing = readFileSync(paths.token, 'utf8').trim()

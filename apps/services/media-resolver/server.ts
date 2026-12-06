@@ -17,7 +17,7 @@ await app.listen({ host: config.host, port: config.port })
 
 log.info(`media-resolver v${config.version} 已启动：http://${config.host}:${config.port}`)
 log.info(`数据目录：${config.dataDir}`)
-console.log(`Token: ${token}`)
+if (!process.env.RESOLVER_TOKEN?.trim()) console.log(`Token: ${token}`)
 
 let closing = false
 

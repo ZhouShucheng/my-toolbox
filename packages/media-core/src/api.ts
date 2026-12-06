@@ -14,6 +14,8 @@ export interface ResolverApiOptions {
   baseUrl: string
   token?: string
   fetch?: FetchLike
+  /** 单次请求超时，默认 120 秒，兼容 Render / Koyeb 冷启动 */
+  timeoutMs?: number
 }
 
 export interface HealthInfo {
@@ -91,18 +93,20 @@ export class HttpResolverApi implements ResolverApi {
   private readonly baseUrl: string
   private readonly token?: string
   private readonly fetchImpl: FetchLike
+  private readonly timeoutMs: number
 
   constructor(options: ResolverApiOptions) {
     this.baseUrl = options.baseUrl.trim().replace(/\/+$/, '')
     this.token = options.token?.trim() || undefined
     this.fetchImpl = options.fetch ?? ((input, init) => fetch(input, init))
+    this.timeoutMs = options.timeoutMs ?? 120_000
   }
 
   private async request<T>(
     path: string,
     init: RequestInit = {},
     signal?: AbortSignal,
-    timeoutMs = 10_000
+    timeoutMs = this.timeoutMs
   ): Promise<T> {
     if (!this.baseUrl) {
       throw new ResolverError({ code: 'BAD_CONFIG', message: '没有配置解析服务地址', status: 0 })
@@ -137,7 +141,7 @@ export class HttpResolverApi implements ResolverApi {
   }
 
   health(signal?: AbortSignal): Promise<HealthInfo> {
-    return this.request<HealthInfo>('/health', {}, signal, 4_000)
+    return this.request<HealthInfo>('/health', {}, signal, Math.min(this.timeoutMs, 90_000))
   }
 
   config(signal?: AbortSignal): Promise<ServerConfig> {
