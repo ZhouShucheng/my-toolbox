@@ -18,7 +18,7 @@
    启动时会打印 Token，并写入 `apps/services/data/token.txt`。
 
 2. 打开「视频直链」，点状态条右侧的「设置」，填服务地址和 Token，保存。Token 只填值本身；误带 `Bearer` 前缀或 `RESOLVER_TOKEN：` 字样时会自动去掉。
-3. 状态条显示「解析服务已连接」即就绪。服务没启动时页面给出启动命令。
+3. 状态条显示「解析服务已连接」即就绪。判断依据是带鉴权的 `/api/config`，不是公开的 `/health`；Token 缺失或不匹配会显示「Token 不正确或未填写」。服务没启动时页面给出启动命令。
 
 设置里只有服务地址、Token 和画质上限。Token 只保存在本机浏览器 localStorage（键 `toolbox:resolver`），不会上传。画质只影响主视频，改后需要重新解析；B 站匿名最高 720p。
 
