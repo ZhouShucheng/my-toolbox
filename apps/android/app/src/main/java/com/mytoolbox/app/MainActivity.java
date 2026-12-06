@@ -328,19 +328,31 @@ public class MainActivity extends android.app.Activity {
 
         @JavascriptInterface
         public void saveBase64(String fileName, String mimeType, String data) {
+            final int notificationId = DOWNLOAD_NOTIFICATION_ID.incrementAndGet();
             try {
                 int comma = data.indexOf(',');
                 String payload = comma >= 0 ? data.substring(comma + 1) : data;
                 byte[] bytes = Base64.decode(payload, Base64.DEFAULT);
-                saveBytes(fileName, mimeType, bytes);
+                Uri uri = saveBytes(fileName, mimeType, bytes);
+                if (uri != null) {
+                    showFinalDownloadNotification(
+                            notificationId, "下载完成", fileName, uri, mimeType
+                    );
+                } else {
+                    showFinalDownloadNotification(
+                            notificationId, "下载失败", fileName, null, null
+                    );
+                }
             } catch (Exception error) {
                 Log.e(TAG, "saveBase64 failed", error);
+                showFinalDownloadNotification(notificationId, "下载失败", fileName, null, null);
             }
         }
     }
 
     private void saveUrlStream(String url, String fileName) {
         final int notificationId = DOWNLOAD_NOTIFICATION_ID.incrementAndGet();
+        final String mimeType = mimeForFileName(fileName);
         HttpURLConnection connection = null;
         try {
             connection = (HttpURLConnection) new URL(url).openConnection();
@@ -351,11 +363,12 @@ public class MainActivity extends android.app.Activity {
             if (status < 200 || status >= 300) throw new IOException("HTTP " + status);
 
             long total = connection.getContentLengthLong();
-            showDownloadNotification(notificationId, "正在下载", fileName, true, total, 0);
+            showDownloadNotification(notificationId, fileName, total, 0);
 
-            OutputStream out = openOutput(fileName, mimeForFileName(fileName));
+            Uri uri = createOutput(fileName, mimeType);
+            OutputStream out = uri == null ? null : openOutput(uri);
             if (out == null) {
-                showFinalDownloadNotification(notificationId, "下载失败", fileName);
+                showFinalDownloadNotification(notificationId, "下载失败", fileName, null, null);
                 return;
             }
             long loaded = 0;
@@ -368,18 +381,16 @@ public class MainActivity extends android.app.Activity {
                     loaded += read;
                     long now = System.currentTimeMillis();
                     if (now - lastUpdate > 200) {
-                        showDownloadNotification(
-                                notificationId, "正在下载", fileName, true, total, loaded
-                        );
+                        showDownloadNotification(notificationId, fileName, total, loaded);
                         lastUpdate = now;
                     }
                 }
             }
-            showFinalDownloadNotification(notificationId, "下载完成", fileName);
+            showFinalDownloadNotification(notificationId, "下载完成", fileName, uri, mimeType);
             Log.i(TAG, "saved " + fileName);
         } catch (Exception error) {
             Log.e(TAG, "saveUrl failed: " + fileName, error);
-            showFinalDownloadNotification(notificationId, "下载失败", fileName);
+            showFinalDownloadNotification(notificationId, "下载失败", fileName, null, null);
         } finally {
             if (connection != null) connection.disconnect();
         }
@@ -398,73 +409,122 @@ public class MainActivity extends android.app.Activity {
         manager.createNotificationChannel(channel);
     }
 
-    private Notification buildDownloadNotification(
-            String title, String text, boolean ongoing, long total, long loaded
-    ) {
-        Intent open = new Intent(this, MainActivity.class);
-        open.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        PendingIntent content = PendingIntent.getActivity(
-                this,
-                0,
-                open,
-                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT
-        );
+    private Notification.Builder baseNotificationBuilder(String title, String text) {
         Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                 ? new Notification.Builder(this, DOWNLOAD_CHANNEL_ID)
                 : new Notification.Builder(this);
-        builder.setContentTitle(title)
+        return builder.setContentTitle(title)
                 .setContentText(text)
                 .setSmallIcon(android.R.drawable.stat_sys_download)
-                .setContentIntent(content)
-                .setOngoing(ongoing);
-        if (ongoing && total > 0) {
+                .setOngoing(false);
+    }
+
+    private void showDownloadNotification(int id, String fileName, long total, long loaded) {
+        NotificationManager manager = getSystemService(NotificationManager.class);
+        if (manager == null) return;
+        Notification.Builder builder = baseNotificationBuilder("正在下载", fileName)
+                .setContentIntent(openAppIntent(id * 2));
+        if (total > 0) {
             builder.setProgress(
                     (int) Math.min(total, Integer.MAX_VALUE),
                     (int) Math.min(loaded, Integer.MAX_VALUE),
                     false
             );
-        } else if (ongoing) {
+        } else {
             builder.setProgress(0, 0, true);
         }
-        return builder.build();
+        manager.notify(id, builder.build());
     }
 
-    private void showDownloadNotification(
-            int id, String title, String text, boolean ongoing, long total, long loaded
+    /** Completion notification stays until the user swipes it away. */
+    private void showFinalDownloadNotification(
+            int id, String title, String fileName, Uri uri, String mimeType
     ) {
         NotificationManager manager = getSystemService(NotificationManager.class);
         if (manager == null) return;
-        manager.notify(id, buildDownloadNotification(title, text, ongoing, total, loaded));
+        Notification.Builder builder = baseNotificationBuilder(title, fileName);
+        if (uri != null) {
+            builder.setContentIntent(openFileIntent(id * 2, uri, mimeType));
+            builder.addAction(
+                    android.R.drawable.stat_sys_download,
+                    "下载目录",
+                    downloadsIntent(id * 2 + 1)
+            );
+        } else {
+            builder.setContentIntent(openAppIntent(id * 2));
+        }
+        manager.notify(id, builder.build());
     }
 
-    private void showFinalDownloadNotification(int id, String title, String text) {
-        NotificationManager manager = getSystemService(NotificationManager.class);
-        if (manager == null) return;
-        Notification notification = buildDownloadNotification(title, text, false, 0, 0);
-        notification.flags |= Notification.FLAG_AUTO_CANCEL;
-        manager.notify(id, notification);
-        new Handler(Looper.getMainLooper()).postDelayed(() -> manager.cancel(id), 5000);
+    private int pendingFlags() {
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            flags |= PendingIntent.FLAG_MUTABLE;
+        }
+        return flags;
     }
 
-    private void saveBytes(String fileName, String mimeType, byte[] bytes) {
-        OutputStream out = openOutput(fileName, mimeType);
-        if (out == null) return;
+    private PendingIntent openAppIntent(int requestCode) {
+        Intent open = new Intent(this, MainActivity.class);
+        open.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        return PendingIntent.getActivity(this, requestCode, open, pendingFlags());
+    }
+
+    private PendingIntent downloadsIntent(int requestCode) {
+        Intent folder = new Intent(DownloadManager.ACTION_VIEW_DOWNLOADS);
+        folder.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        return PendingIntent.getActivity(this, requestCode, folder, pendingFlags());
+    }
+
+    /** Media files open directly in the player / gallery; other files open the Downloads list. */
+    private PendingIntent openFileIntent(int requestCode, Uri uri, String mimeType) {
+        Intent open;
+        if (mimeType != null && (mimeType.startsWith("video/")
+                || mimeType.startsWith("audio/")
+                || mimeType.startsWith("image/"))) {
+            open = new Intent(Intent.ACTION_VIEW);
+            open.setDataAndType(uri, mimeType);
+            open.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+        } else {
+            open = new Intent(DownloadManager.ACTION_VIEW_DOWNLOADS);
+            open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        }
+        return PendingIntent.getActivity(this, requestCode, open, pendingFlags());
+    }
+
+    private Uri saveBytes(String fileName, String mimeType, byte[] bytes) {
+        Uri uri = createOutput(fileName, mimeType);
+        if (uri == null) return null;
+        OutputStream out = openOutput(uri);
+        if (out == null) return null;
         try (OutputStream stream = out) {
             stream.write(bytes);
+            return uri;
         } catch (Exception error) {
             Log.e(TAG, "write downloads failed", error);
+            return null;
         }
     }
 
-    private OutputStream openOutput(String fileName, String mimeType) {
+    private Uri createOutput(String fileName, String mimeType) {
         if (Build.VERSION.SDK_INT >= 29) {
             ContentValues values = new ContentValues();
             values.put(MediaStore.MediaColumns.DISPLAY_NAME, fileName);
             values.put(MediaStore.MediaColumns.MIME_TYPE, mimeType);
             values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
             ContentResolver resolver = getContentResolver();
-            Uri uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
-            if (uri == null) return null;
+            if (resolver == null) return null;
+            return resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+        }
+        File dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+        if (!dir.isDirectory()) dir.mkdirs();
+        return Uri.fromFile(new File(dir, fileName));
+    }
+
+    private OutputStream openOutput(Uri uri) {
+        if (Build.VERSION.SDK_INT >= 29) {
+            ContentResolver resolver = getContentResolver();
+            if (resolver == null) return null;
             try {
                 return resolver.openOutputStream(uri);
             } catch (Exception error) {
@@ -472,10 +532,8 @@ public class MainActivity extends android.app.Activity {
                 return null;
             }
         }
-        File dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
-        if (!dir.isDirectory()) dir.mkdirs();
         try {
-            return new FileOutputStream(new File(dir, fileName));
+            return new FileOutputStream(new File(uri.getPath()));
         } catch (Exception error) {
             Log.e(TAG, "open downloads output failed", error);
             return null;
