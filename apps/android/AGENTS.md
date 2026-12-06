@@ -1,0 +1,59 @@
+# AGENTS.md
+
+Android App 壳：WebView + 内置 Node 解析服务 + 内置 ffmpeg。当前加载 `apps/web/dist`，目标切换到 `apps/app/dist`。
+
+## 结构
+
+```text
+app/src/main/java/com/mytoolbox/app/
+  MainActivity.java      WebView、健康检查、下载 / Blob 保存桥
+  NodeService.java       前台服务，启动内置 Node，端口 18787
+  NodeRunner.java        JNI bridge
+app/src/main/assets/     构建产物（web / server），不进 git
+app/src/main/jniLibs/    Node、ffmpeg 二进制，不进 git
+cpp/                     JNI bridge 与 Node 的 C++ 源码
+scripts/build-apk.sh     aapt2 / d8 / apksigner 手动构建
+```
+
+## 运行参数
+
+- 内部端口 `18787`，避免与仓库根的 `8787` 冲突。
+- 环境：`APP_MODE=1`、`WEB_DIR=<assets/web>`、`DATA_DIR=<应用数据目录>`、`PORT=18787`、`FFMPEG_PATH=<nativeLibDir>/libffmpeg.so`。
+- WebView 打开 `http://127.0.0.1:18787`，通过 `/bootstrap?token=` 注入 Token；用户不手填服务地址。
+- Token 写在 App 数据目录的 `token.txt`，`NodeService` 负责生成和读取。
+
+## 构建
+
+```bash
+pnpm -C apps/web build        # 当前；拆分后改为 pnpm -C apps/app build
+
+esbuild apps/services/media-resolver/server.ts --bundle --platform=node \
+  --format=esm --target=node24 \
+  --banner:js="import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" \
+  --outfile=apps/android/app/src/main/assets/server/server.mjs
+
+cp -R apps/web/dist apps/android/app/src/main/assets/web
+
+apps/android/scripts/build-apk.sh
+```
+
+产物：`apps/android/build/my-toolbox.apk`，debug 签名。`build/`、`assets/`、`jniLibs/` 都不进 git。
+
+## 环境
+
+- JDK 17、Android SDK platform 35、build-tools 35.0.0、NDK。
+- aarch64 宿主机通过 `qemu-x86_64-static` + `libc6-amd64-cross` 运行 x86_64 的 aapt2 / zipalign。
+- 内存有限，构建一次只跑一个；不要并行 Gradle / Chromium。
+
+## 约束
+
+- 只监听 `127.0.0.1`，不暴露局域网。
+- 不把 Node、ffmpeg 可执行文件打进 iOS；iOS 走 AVFoundation。
+- 引导页和 Token 注入只由壳负责，前端不要求用户手填。
+- 下载交给系统下载管理器；大于 64 MB 的 Blob 不进内存。
+- 改 WebView 加载目录时同步改构建脚本和 `apps/android/README.md`。
+
+## 文档
+
+- 构建前提与真机安装：`apps/android/README.md`
+- 阶段计划：`docs/roadmap.md`

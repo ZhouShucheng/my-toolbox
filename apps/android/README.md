@@ -1,6 +1,6 @@
 # Android 端
 
-Android 端是「工具箱」的完整功能 App：WebView 加载同一份 PWA，内置 Node.js 服务运行解析、下载、合流和抽音频。
+Android 端是「工具箱」的完整功能 App：WebView 加载 App 专用前端，内置 Node.js 服务运行解析、下载、合流和抽音频。当前仍加载 `apps/web/dist`，拆分完成后改为 `apps/app/dist`。
 
 ## 结构
 
@@ -56,7 +56,7 @@ App 首次启动会：
 
 1. 生成访问 Token；
 2. 启动前台服务，在 `127.0.0.1:18787` 跑内置 Node；
-3. 用 WebView 打开 `http://127.0.0.1:8787`。
+3. 用 WebView 打开 `http://127.0.0.1:18787`，并通过 `/bootstrap?token=` 注入 Token。
 
 用户不接触终端，也不需要单独安装解析服务。
 
