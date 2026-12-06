@@ -7,6 +7,9 @@ import { AppError } from './errors.ts'
 const MIME: Record<string, string> = {
   mp4: 'video/mp4',
   webm: 'video/webm',
+  m4a: 'audio/mp4',
+  aac: 'audio/aac',
+  mp3: 'audio/mpeg',
   webp: 'image/webp',
   jpg: 'image/jpeg',
   jpeg: 'image/jpeg',

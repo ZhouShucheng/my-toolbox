@@ -34,8 +34,10 @@ import java.io.FileOutputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.net.URLDecoder;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.Locale;
 
 public class MainActivity extends android.app.Activity {
     private static final String TAG = "MyToolboxApp";
@@ -136,7 +138,7 @@ public class MainActivity extends android.app.Activity {
             return;
         }
         try {
-            String fileName = URLUtil.guessFileName(url, contentDisposition, mimeType);
+            String fileName = downloadFileName(url, contentDisposition, mimeType);
             DownloadManager.Request request = new DownloadManager.Request(Uri.parse(url));
             request.setMimeType(mimeType);
             request.setTitle(fileName);
@@ -153,6 +155,68 @@ public class MainActivity extends android.app.Activity {
         } catch (Exception error) {
             Log.e(TAG, "download failed", error);
         }
+    }
+
+    /** Prefer the server's RFC 5987 filename* so localized names survive WebView downloads. */
+    private static String downloadFileName(String url, String disposition, String mimeType) {
+        String fromHeader = fileNameFromDisposition(disposition);
+        if (fromHeader == null) return URLUtil.guessFileName(url, disposition, mimeType);
+        return sanitizeFileName(fromHeader);
+    }
+
+    private static String fileNameFromDisposition(String disposition) {
+        if (disposition == null || disposition.isEmpty()) return null;
+        String lower = disposition.toLowerCase(Locale.ROOT);
+
+        int star = lower.indexOf("filename*=");
+        if (star >= 0) {
+            int start = star + "filename*=".length();
+            while (start < disposition.length() && Character.isWhitespace(disposition.charAt(start))) {
+                start += 1;
+            }
+            int marker = disposition.indexOf("''", start);
+            if (marker >= 0) {
+                int end = marker + 2;
+                while (end < disposition.length() && disposition.charAt(end) != ';') {
+                    end += 1;
+                }
+                String encoded = disposition.substring(marker + 2, end).trim().replace("+", "%2B");
+                try {
+                    return URLDecoder.decode(encoded, "UTF-8");
+                } catch (Exception ignored) {
+                    /* fall through to plain filename */
+                }
+            }
+        }
+
+        int plain = lower.indexOf("filename=");
+        if (plain >= 0) {
+            int start = plain + "filename=".length();
+            while (start < disposition.length() && Character.isWhitespace(disposition.charAt(start))) {
+                start += 1;
+            }
+            int end = disposition.length();
+            if (start < disposition.length() && disposition.charAt(start) == '"') {
+                start += 1;
+                int quote = disposition.indexOf('"', start);
+                if (quote >= 0) end = quote;
+            } else {
+                int semicolon = disposition.indexOf(';', start);
+                if (semicolon >= 0) end = semicolon;
+            }
+            String value = disposition.substring(start, end).trim();
+            if (!value.isEmpty()) return value;
+        }
+        return null;
+    }
+
+    private static String sanitizeFileName(String name) {
+        String base = name.replace('\\', '/');
+        base = new File(base).getName();
+        base = base.replaceAll("[\\/:*?\"<>|\r\n\t]", "_").replaceAll("\\s+", " ").trim();
+        if (base.isEmpty() || base.equals(".") || base.equals("..")) return "download";
+        if (base.length() > 200) base = base.substring(0, 200);
+        return base;
     }
 
     private void waitForServer() {
