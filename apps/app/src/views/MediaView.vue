@@ -825,6 +825,7 @@ function triggerDownload(item: MediaItem) {
   const bridge = window.ToolboxNative
   if (bridge?.saveUrl) {
     bridge.saveUrl(url, item.fileName)
+    showToast(`保存：${item.fileName}`)
     return
   }
   const link = document.createElement('a')
