@@ -86,6 +86,9 @@ async function getBuvid(): Promise<string | null> {
 }
 
 function buildCookie(userCookie: string | undefined, buvid: string | null): string | undefined {
+  // B 站的 SESSDATA 与浏览器自己的 buvid3 绑定；混入匿名指纹反而会让会话失效，
+  // 所以带登录态的用户 Cookie 原样发送，只有匿名请求才补 buvid。
+  if (userCookie && /sessdata=/i.test(userCookie)) return userCookie.trim()
   const merged = [userCookie?.trim(), buvid].filter((entry): entry is string => Boolean(entry))
   return merged.length > 0 ? merged.join('; ') : undefined
 }
@@ -95,7 +98,8 @@ async function sendRequest(
   signal: AbortSignal,
   options: { cookie?: string; referer?: string; origin?: string }
 ): Promise<Response> {
-  const cookie = buildCookie(options.cookie, await getBuvid())
+  const hasSession = Boolean(options.cookie && /sessdata=/i.test(options.cookie))
+  const cookie = buildCookie(options.cookie, hasSession ? null : await getBuvid())
   try {
     return await fetch(`${API}${path}`, {
       headers: {

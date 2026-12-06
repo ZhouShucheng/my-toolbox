@@ -38,3 +38,31 @@ test('B 站首次 412 时刷新 buvid 并重试一次', async () => {
     globalThis.fetch = originalFetch
   }
 })
+
+test('带 SESSDATA 的 Cookie 原样发送，不混入匿名 buvid', async () => {
+  const originalFetch = globalThis.fetch
+  let seenCookie = ''
+
+  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = String(input)
+    if (url.includes('/x/web-interface/view')) {
+      seenCookie = new Headers(init?.headers).get('cookie') ?? ''
+      return Response.json({
+        code: 0,
+        data: { bvid: 'BV1test', aid: 1, title: '测试', pic: '', duration: 1 }
+      })
+    }
+    throw new Error(`unexpected fetch: ${url}`)
+  }) as typeof fetch
+
+  try {
+    await fetchView(
+      { kind: 'video', bvid: 'BV1test' } as never,
+      AbortSignal.timeout(5_000),
+      'SESSDATA=abc; buvid3=user-b3'
+    )
+    assert.equal(seenCookie, 'SESSDATA=abc; buvid3=user-b3')
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
