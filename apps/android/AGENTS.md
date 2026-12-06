@@ -52,7 +52,7 @@ apps/android/scripts/build-apk.sh
 - 不把 Node、ffmpeg 可执行文件打进 iOS；iOS 走 AVFoundation。
 - 引导页和 Token 注入只由壳负责，前端不要求用户手填。
 - 媒体行下载走 `ToolboxNative.saveUrl(url, fileName)`：原生流式写入 Downloads，直接使用 App 传来的文件名，不经过系统下载管理器。大于 64 MB 也不进内存。
-- 媒体下载用独立通知渠道 `toolbox-download` 显示进度；完成后改为「下载完成」并常驻，由用户划掉，失败显示「下载失败」。点击完成通知：视频 / 音频 / 图片直接用 `ACTION_VIEW` 打开播放或查看，其他类型打开下载目录；通知上另有「下载目录」动作按钮。
+- 媒体下载用独立通知渠道 `toolbox-download` 显示进度；完成后改为「下载完成」并常驻，由用户划掉，失败显示「下载失败」。点击完成通知：视频 / 音频 / 图片优先用 `ACTION_VIEW` 打开播放或查看，构建该 Intent 失败时退回下载目录，其他类型直接打开下载目录；通知上另有「下载目录」动作按钮。所有 PendingIntent 用 FLAG_IMMUTABLE。
 - 通知构建失败只记日志并降级为简单通知，不能把已成功保存的文件误报为「下载失败」。
 - ZIP 走 `ToolboxNative.saveBase64`；没有桥接时（如浏览器冒烟）才回退到 `<a download>`。
 - 系统下载管理器只用于 WebView 自己触发的下载（例如直链 `<a>`）；此时文件名优先取 URL 的 `name` 查询参数，其次解析 `Content-Disposition` 的 `filename*` / `filename`，都要清洗后再用。不要只用 `URLUtil.guessFileName`（本地文件接口没有扩展名，会变成 `file.bin` 或丢掉后缀）。

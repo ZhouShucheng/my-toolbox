@@ -476,25 +476,41 @@ public class MainActivity extends android.app.Activity {
         NotificationManager manager = getSystemService(NotificationManager.class);
         if (manager == null) return;
         Notification.Builder builder = baseNotificationBuilder(title, fileName);
+
+        PendingIntent content = null;
         if (uri != null) {
-            builder.setContentIntent(openFileIntent(id * 2, uri, mimeType));
-            builder.addAction(
-                    android.R.drawable.stat_sys_download,
-                    "下载目录",
-                    downloadsIntent(id * 2 + 1)
-            );
-        } else {
-            builder.setContentIntent(openAppIntent(id * 2));
+            try {
+                content = openFileIntent(id * 2, uri, mimeType);
+            } catch (Exception error) {
+                Log.w(TAG, "open-file intent failed", error);
+            }
+        }
+        if (content == null) {
+            try {
+                content = downloadsIntent(id * 2);
+            } catch (Exception error) {
+                Log.w(TAG, "downloads intent failed", error);
+                content = openAppIntent(id * 2);
+            }
+        }
+        builder.setContentIntent(content);
+
+        if (uri != null) {
+            try {
+                builder.addAction(
+                        android.R.drawable.stat_sys_download,
+                        "下载目录",
+                        downloadsIntent(id * 2 + 1)
+                );
+            } catch (Exception error) {
+                Log.w(TAG, "downloads action failed", error);
+            }
         }
         manager.notify(id, builder.build());
     }
 
     private int pendingFlags() {
-        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            flags |= PendingIntent.FLAG_MUTABLE;
-        }
-        return flags;
+        return PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT;
     }
 
     private PendingIntent openAppIntent(int requestCode) {
