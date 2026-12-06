@@ -21,6 +21,7 @@ import {
   saveBlob,
   saveDirectImagesZip
 } from '../utils/direct-download'
+import { canResolveEdge, resolveEdgeDirectUrl } from '../utils/edge-redirect'
 import {
   formatBytes,
   formatDuration,
@@ -118,6 +119,8 @@ function reasonText(reason: DirectReason | undefined) {
 
 function actionFor(item: DirectItem): 'save' | 'open' | 'none' {
   if (canFetchDirect(item)) return 'save'
+  // 抖音播放地址可由同源边缘函数代跟 302，换取浏览器可直接保存的 CDN 地址
+  if (item.kind === 'video' && canResolveEdge(item.url)) return 'save'
   if (item.url || item.fetchUrl) return 'open'
   return 'none'
 }
@@ -145,18 +148,37 @@ function openItem(item: DirectItem) {
 }
 
 async function saveItem(item: DirectItem) {
-  if (!canFetchDirect(item)) {
-    openItem(item)
-    return
-  }
   const abort = new AbortController()
   controller = abort
   busyKey.value = `media-${item.index}`
   progress.value = { loaded: 0, total: item.size ?? 0 }
   try {
+    let fetchUrl = item.fetchUrl
+    let size = item.size
+
+    if (!canFetchDirect(item)) {
+      if (!item.url || !canResolveEdge(item.url)) {
+        openItem(item)
+        return
+      }
+      const edge = await resolveEdgeDirectUrl(item.url, abort.signal)
+      if (!edge) {
+        flash('云端拿不到可保存的直链，已改为打开')
+        openItem(item)
+        return
+      }
+      if (edge.size && edge.size > DIRECT_FETCH_MAX_BYTES) {
+        flashForLarge({ ...item, size: edge.size })
+        openItem(item)
+        return
+      }
+      fetchUrl = edge.url
+      size = edge.size
+    }
+
     const blob = await fetchDirectBlob(
-      item.fetchUrl!,
-      item.size,
+      fetchUrl!,
+      size,
       (value) => {
         progress.value = { loaded: value.loaded, total: value.total }
       },

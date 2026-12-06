@@ -27,7 +27,7 @@ test/                单元测试（固定样本，不访问真实平台）
 
 平台细节：
 
-- 抖音：`play` 接口的 302 没有 CORS，`douyin/direct.ts` 在服务端跟到最终 CDN；最终地址拒绝任何 Referer，前端必须用 `no-referrer`。媒体白名单包含 `bdcgslb.com`。云端机房 IP 探测 CDN 可能失败，此时仍返回 302 播放地址（没有 `fetchUrl`），由设备跟随跳转。
+- 抖音：`play` 接口的 302 没有 CORS，`douyin/direct.ts` 在服务端跟到最终 CDN；最终地址拒绝任何 Referer，前端必须用 `no-referrer`。媒体白名单包含 `bdcgslb.com`。云端机房 IP 探测 CDN 可能失败：只要已经跟到 CDN，仍把 CDN 地址作为 `fetchUrl` 交给设备直接下载；连第一跳都失败时只给播放地址，由设备跟随跳转（Web 另有同源边缘函数代跟 302）。
 - 快手：CDN 地址可直接打开和 fetch；图片节点 `p6 / p17 / p24` 可能没有 CORS，`kuaishou/direct.ts` 会改用 `p3 / p2 / p1`。
 - B 站：`bilibili/direct.ts` 用 `fnval=1&platform=html5&high_quality=1` 取匿名 720P，节点轮换且只有部分带 CORS，最多重试 4 次；1080P DASH 不返回，只给 `notices`。
 

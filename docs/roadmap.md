@@ -212,6 +212,7 @@ docs/
 - [x] 验证 HTTPS、PWA、Service Worker、CORS 和三个平台直链：抖音 1080p、快手、B 站 720p 都可解析；断网重载仍能打开视频直链页。
 - [x] Render 的 `ALLOWED_ORIGINS` / `DIRECT_PROBE_ORIGIN` 已设为该域名；Token 只存浏览器 localStorage，不进构建产物。
 - [x] Web 自动部署：push `main` 后 GitHub Actions 构建并上传 Cloudflare Pages；Render 侧仍由 `render.yaml` 自动部署。
+- [x] 云端抖音下载：Render 探测不到播放接口时，由 Pages 边缘函数 `/api/edge-redirect` 代跟 302，Web 恢复「保存文件」；媒体字节仍由设备直连 CDN。
 
 验收：公网 Web 能直链下载；云端解析服务只返回地址、不代理媒体；B 站风险有跨 IP 结论。
 

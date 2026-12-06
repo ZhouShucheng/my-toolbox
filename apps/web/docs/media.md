@@ -60,10 +60,17 @@
 
 ## 平台差异
 
-- **抖音**：服务端把 `play` 接口的 302 跟到最终 CDN；最终地址带 CORS 且拒绝 Referer。
+- **抖音**：服务端把 `play` 接口的 302 跟到最终 CDN；最终地址带 CORS 且拒绝 Referer。云端机房访问不到播放接口时，页面会调用同源边缘函数 `/api/edge-redirect` 代跟 302，拿到 CDN 地址后仍由设备直接下载。
 - **快手**：CDN 地址可直接打开和 fetch；图片节点 `p6 / p17 / p24` 可能没有 CORS，服务端会改用 `p3 / p2 / p1`。
 - **B 站**：`fnval=1&platform=html5&high_quality=1` 取匿名 720P；节点轮换且只有部分带 CORS，服务端最多重试 4 次；1080P DASH 不返回，只给 `notices`。
 - **图片**：返回原图地址；`fetchUrl` 仅在该节点允许跨域时出现。
+
+## 下载按钮：保存文件 / 打开
+
+- 「保存文件」：浏览器 `fetch` 读取字节，转 Blob 保存，可控制文件名；要求 CDN 带 `Access-Control-Allow-Origin`。
+- 「打开」：直接导航到 CDN，由浏览器播放或下载；跨域时 `<a download>` 会被忽略，这是唯一可用的兜底，不是多余步骤。
+- 抖音播放接口第一跳 302 没有 CORS，浏览器不能直接 fetch。`public/_worker.js`（Cloudflare Pages 高级模式）提供 `/api/edge-redirect`：只允许抖音播放域名，最多跟 5 跳，返回最终 CDN 地址与大小，**不代理媒体字节**。解析服务没给 `fetchUrl` 时，前端调用它换取可保存地址；本地开发没有这个函数，会回落到「打开」。
+- 超过 64 MB 仍然改为打开，不放进内存。
 
 ## 隐私边界
 

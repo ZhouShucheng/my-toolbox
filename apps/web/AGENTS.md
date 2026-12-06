@@ -28,6 +28,7 @@
 - 线上构建用 `VITE_RESOLVER_BASE_URL` 指定默认解析地址（当前 `https://my-toolbox-resolver.onrender.com`）；改部署地址时同步改 Render 的 `ALLOWED_ORIGINS` / `DIRECT_PROBE_ORIGIN`。
 - `vite.config.ts` 的 `build.manifest` 生成 `dist/manifest.json`，SW 依赖它预缓存懒加载分块；不要关掉。
 - `public/_headers` 是 Cloudflare Pages 缓存头配置（`sw.js` / `index.html` 不缓存，`/assets/*` 长缓存）。
+- `public/_worker.js` 是 Pages 高级模式边缘函数：`/api/edge-redirect` 只允许抖音播放域名，跟 302 后返回 CDN 地址和大小，不代理媒体字节；静态请求交给 `env.ASSETS.fetch`。前端 `src/utils/edge-redirect.ts` 只在解析结果缺 `fetchUrl` 时调用。
 - Web 自动部署在 `.github/workflows/deploy-web.yml`：push `main` 且改动 `apps/web` / `packages` 时构建并上传到 Cloudflare Pages；凭据用仓库 Secrets `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID`，不要写进仓库。
 - `index.html` 内联主题脚本与 `src/stores/settings.ts` 的键名和判断逻辑**必须一致**，否则首屏会闪。
 - 不引入 UI 组件库；图标优先 lucide，其次内联 SVG。
