@@ -335,17 +335,17 @@ public class MainActivity extends android.app.Activity {
                 byte[] bytes = Base64.decode(payload, Base64.DEFAULT);
                 Uri uri = saveBytes(fileName, mimeType, bytes);
                 if (uri != null) {
-                    showFinalDownloadNotification(
+                    notifyFinal(
                             notificationId, "下载完成", fileName, uri, mimeType
                     );
                 } else {
-                    showFinalDownloadNotification(
+                    notifyFinal(
                             notificationId, "下载失败", fileName, null, null
                     );
                 }
             } catch (Exception error) {
                 Log.e(TAG, "saveBase64 failed", error);
-                showFinalDownloadNotification(notificationId, "下载失败", fileName, null, null);
+                notifyFinal(notificationId, "下载失败", fileName, null, null);
             }
         }
     }
@@ -354,6 +354,7 @@ public class MainActivity extends android.app.Activity {
         final int notificationId = DOWNLOAD_NOTIFICATION_ID.incrementAndGet();
         final String mimeType = mimeForFileName(fileName);
         HttpURLConnection connection = null;
+        boolean saved = false;
         try {
             connection = (HttpURLConnection) new URL(url).openConnection();
             connection.setConnectTimeout(15_000);
@@ -363,12 +364,12 @@ public class MainActivity extends android.app.Activity {
             if (status < 200 || status >= 300) throw new IOException("HTTP " + status);
 
             long total = connection.getContentLengthLong();
-            showDownloadNotification(notificationId, fileName, total, 0);
+            notifyProgress(notificationId, fileName, total, 0);
 
             Uri uri = createOutput(fileName, mimeType);
             OutputStream out = uri == null ? null : openOutput(uri);
             if (out == null) {
-                showFinalDownloadNotification(notificationId, "下载失败", fileName, null, null);
+                notifyFinal(notificationId, "下载失败", fileName, null, null);
                 return;
             }
             long loaded = 0;
@@ -381,16 +382,17 @@ public class MainActivity extends android.app.Activity {
                     loaded += read;
                     long now = System.currentTimeMillis();
                     if (now - lastUpdate > 200) {
-                        showDownloadNotification(notificationId, fileName, total, loaded);
+                        notifyProgress(notificationId, fileName, total, loaded);
                         lastUpdate = now;
                     }
                 }
             }
-            showFinalDownloadNotification(notificationId, "下载完成", fileName, uri, mimeType);
+            saved = true;
+            notifyFinal(notificationId, "下载完成", fileName, uri, mimeType);
             Log.i(TAG, "saved " + fileName);
         } catch (Exception error) {
             Log.e(TAG, "saveUrl failed: " + fileName, error);
-            showFinalDownloadNotification(notificationId, "下载失败", fileName, null, null);
+            if (!saved) notifyFinal(notificationId, "下载失败", fileName, null, null);
         } finally {
             if (connection != null) connection.disconnect();
         }
@@ -434,6 +436,37 @@ public class MainActivity extends android.app.Activity {
             builder.setProgress(0, 0, true);
         }
         manager.notify(id, builder.build());
+    }
+
+    private void notifyProgress(int id, String fileName, long total, long loaded) {
+        try {
+            showDownloadNotification(id, fileName, total, loaded);
+        } catch (Exception error) {
+            Log.w(TAG, "progress notification failed", error);
+        }
+    }
+
+    /** Notification failures must never turn a saved file into a failure report. */
+    private void notifyFinal(int id, String title, String fileName, Uri uri, String mimeType) {
+        try {
+            showFinalDownloadNotification(id, title, fileName, uri, mimeType);
+            return;
+        } catch (Exception error) {
+            Log.e(TAG, "completion notification failed", error);
+        }
+        try {
+            NotificationManager manager = getSystemService(NotificationManager.class);
+            if (manager != null) {
+                manager.notify(
+                        id,
+                        baseNotificationBuilder(title, fileName)
+                                .setContentIntent(openAppIntent(id * 2))
+                                .build()
+                );
+            }
+        } catch (Exception ignored) {
+            /* best effort */
+        }
     }
 
     /** Completion notification stays until the user swipes it away. */
