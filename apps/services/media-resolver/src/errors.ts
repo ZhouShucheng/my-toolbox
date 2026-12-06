@@ -16,6 +16,11 @@ export type ErrorCode =
   | 'TIMEOUT'
   | 'BUSY'
   | 'UNAUTHORIZED'
+  | 'AUTH_DISABLED'
+  | 'EMAIL_TAKEN'
+  | 'INVITE_INVALID'
+  | 'SYNC_CONFLICT'
+  | 'PAYLOAD_TOO_LARGE'
   | 'SERVER_DOWNLOAD_DISABLED'
   | 'NOT_FOUND'
   | 'NOT_READY'
@@ -127,7 +132,32 @@ const ERROR_META: Record<ErrorCode, ErrorMeta> = {
   UNAUTHORIZED: {
     action: 'open-settings',
     retryable: false,
-    hint: '在设置里重新填写服务 Token。'
+    hint: '请先登录，或重新填写服务 Token。'
+  },
+  AUTH_DISABLED: {
+    action: 'open-settings',
+    retryable: false,
+    hint: '当前服务未开启账号功能。'
+  },
+  EMAIL_TAKEN: {
+    action: 'none',
+    retryable: false,
+    hint: '换一个邮箱，或直接登录。'
+  },
+  INVITE_INVALID: {
+    action: 'none',
+    retryable: false,
+    hint: '检查邀请码是否正确、是否已经被使用。'
+  },
+  SYNC_CONFLICT: {
+    action: 'none',
+    retryable: false,
+    hint: '另一台设备有更新，选择用本机或云端覆盖。'
+  },
+  PAYLOAD_TOO_LARGE: {
+    action: 'none',
+    retryable: false,
+    hint: '数据超过上限，清理后再试。'
   },
   SERVER_DOWNLOAD_DISABLED: {
     action: 'none',

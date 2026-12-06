@@ -36,6 +36,29 @@ export interface ResolveRequest {
   fileNameTemplate?: FileNameTemplateInput
 }
 
+export interface AuthUser {
+  id: string
+  email: string
+  scope?: 'web' | 'app'
+}
+
+export interface AuthSession {
+  user: AuthUser
+  token?: string
+  expiresAt?: number
+}
+
+export interface SyncEnvelope<T> {
+  rev: number
+  data: T | null
+  updatedAt: number
+}
+
+export interface SyncWriteResult {
+  rev: number
+  updatedAt: number
+}
+
 export interface ResolverApi {
   health(signal?: AbortSignal): Promise<HealthInfo>
   config(signal?: AbortSignal): Promise<ServerConfig>
@@ -64,6 +87,23 @@ export interface ResolverApi {
   ): Promise<ResolveJob>
   mediaUrl(path: string | undefined | null, fileName?: string): string
   watchJob(id: string, options: WatchJobOptions): WatchHandle
+  register(input: {
+    email: string
+    password: string
+    inviteCode: string
+    client?: 'web' | 'app'
+  }): Promise<AuthSession>
+  login(input: { email: string; password: string; client?: 'web' | 'app' }): Promise<AuthSession>
+  logout(): Promise<void>
+  me(): Promise<AuthUser>
+  syncBookmarks(): Promise<SyncEnvelope<unknown>>
+  saveBookmarks(input: { baseRev: number; data: unknown }): Promise<SyncWriteResult>
+  syncCredentials(): Promise<SyncEnvelope<Record<string, string>>>
+  saveCredentials(input: {
+    baseRev: number
+    data: Record<string, string>
+  }): Promise<SyncWriteResult>
+  clearCredentials(): Promise<void>
 }
 
 interface ErrorPayload {
@@ -117,6 +157,7 @@ export class HttpResolverApi implements ResolverApi {
       response = await this.fetchImpl(`${this.baseUrl}${path}`, {
         ...init,
         signal: signal ?? AbortSignal.timeout(timeoutMs),
+        credentials: 'include',
         headers: {
           'content-type': 'application/json',
           ...(this.token ? { authorization: `Bearer ${this.token}` } : {}),
@@ -243,6 +284,77 @@ export class HttpResolverApi implements ResolverApi {
       { method: 'PUT', body: JSON.stringify({ fileNameTemplate }) },
       signal
     ).then((payload) => payload.job)
+  }
+
+  register(input: {
+    email: string
+    password: string
+    inviteCode: string
+    client?: 'web' | 'app'
+  }): Promise<AuthSession> {
+    return this.request<AuthSession>(
+      '/api/auth/register',
+      { method: 'POST', body: JSON.stringify(input) },
+      undefined,
+      30_000
+    )
+  }
+
+  login(input: { email: string; password: string; client?: 'web' | 'app' }): Promise<AuthSession> {
+    return this.request<AuthSession>(
+      '/api/auth/login',
+      { method: 'POST', body: JSON.stringify(input) },
+      undefined,
+      30_000
+    )
+  }
+
+  logout(): Promise<void> {
+    return this.request<void>('/api/auth/logout', { method: 'POST' }, undefined, 30_000)
+  }
+
+  me(): Promise<AuthUser> {
+    return this.request<{ user: AuthUser }>('/api/auth/me', {}, undefined, 30_000).then(
+      (payload) => payload.user
+    )
+  }
+
+  syncBookmarks(): Promise<SyncEnvelope<unknown>> {
+    return this.request<SyncEnvelope<unknown>>('/api/sync/bookmarks', {}, undefined, 30_000)
+  }
+
+  saveBookmarks(input: { baseRev: number; data: unknown }): Promise<SyncWriteResult> {
+    return this.request<SyncWriteResult>(
+      '/api/sync/bookmarks',
+      { method: 'PUT', body: JSON.stringify(input) },
+      undefined,
+      30_000
+    )
+  }
+
+  syncCredentials(): Promise<SyncEnvelope<Record<string, string>>> {
+    return this.request<SyncEnvelope<Record<string, string>>>(
+      '/api/sync/credentials',
+      {},
+      undefined,
+      30_000
+    )
+  }
+
+  saveCredentials(input: {
+    baseRev: number
+    data: Record<string, string>
+  }): Promise<SyncWriteResult> {
+    return this.request<SyncWriteResult>(
+      '/api/sync/credentials',
+      { method: 'PUT', body: JSON.stringify(input) },
+      undefined,
+      30_000
+    )
+  }
+
+  clearCredentials(): Promise<void> {
+    return this.request<void>('/api/sync/credentials', { method: 'DELETE' }, undefined, 30_000)
   }
 
   mediaUrl(path: string | undefined | null, fileName?: string): string {

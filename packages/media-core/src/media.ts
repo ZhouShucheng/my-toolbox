@@ -103,6 +103,7 @@ export interface ServerConfig {
   serverDownload: boolean
   appMode: boolean
   appDownloadUrl: string
+  authEnabled?: boolean
   version: string
 }
 

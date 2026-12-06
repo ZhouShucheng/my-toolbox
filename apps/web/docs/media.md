@@ -4,7 +4,7 @@
 
 - Web 只做**直链下载**：粘贴分享文案，服务端解析平台 CDN 地址，文件由浏览器直接下载，服务器不代理媒体字节。
 - 完整下载、任务队列、1080P 合流、实况动图、抽音频、下载历史、Cookie、第三方兜底和文件名模板都在 `apps/android/ui`（Android）。Web 的「下载完整版」按钮只做导流。
-- 解析服务：`apps/services/media-resolver`，默认 `http://127.0.0.1:8787`。
+- 解析服务：`apps/services/media-resolver`。Web 默认**同源**访问：线上由 Cloudflare Worker 转发 `/api/*` 到 Render，开发时 Vite 代理到 `http://127.0.0.1:8787`。
 
 ## 使用前
 
@@ -25,10 +25,10 @@
 ## 公网部署
 
 - 线上地址：<https://my-toolbox-dm8.pages.dev>，Cloudflare Pages 项目 `my-toolbox`，纯静态。
-- 构建时用 `VITE_RESOLVER_BASE_URL` 写入默认解析地址；线上构建已指向 `https://my-toolbox-resolver.onrender.com`，用户只需要在设置里填 Token：
+- 默认走同源代理，不再需要 `VITE_RESOLVER_BASE_URL`；只有把 Web 指到别的解析服务时才用：
 
   ```bash
-  VITE_RESOLVER_BASE_URL=https://my-toolbox-resolver.onrender.com pnpm build:web
+  VITE_RESOLVER_BASE_URL=https://<other-resolver> pnpm build:web
   ```
 
 - 自动化：`.github/workflows/deploy-web.yml` 在 push 到 `main` 且改动 `apps/web` / `packages` 时，安装依赖、`pnpm build:web`、再部署到 Pages。仓库 Secrets 里存 `CLOUDFLARE_API_TOKEN` 和 `CLOUDFLARE_ACCOUNT_ID`，不写进代码。
@@ -41,6 +41,7 @@
 
 - Render 侧需要把 `ALLOWED_ORIGINS` 和 `DIRECT_PROBE_ORIGIN` 设为 `https://my-toolbox-dm8.pages.dev`，否则浏览器跨源请求和直链探测都会被拦。
 - 云端 B 站解析需要有效 `BILIBILI_COOKIE`；匿名只有 480p，Web 直链走 html5 接口最高 720p，1080P 合流只在 App 里。
+- 账号：`authEnabled` 为真时右上角出现登录 / 注册；书签和 Cookie 的同步属于账号功能（书签 Web 端，Cookie 仅 App）。
 - 页面离线可用：Service Worker 安装时按构建清单 `manifest.json` 预缓存首页和所有懒加载分块。
 
 ## 交互流程

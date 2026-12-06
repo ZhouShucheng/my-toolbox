@@ -2,6 +2,7 @@ import { setDefaultResultOrder } from 'node:dns'
 import { adapters } from './src/adapters.ts'
 import { buildServer } from './src/app.ts'
 import { config, ensureDirs, loadOrCreateToken } from './src/config.ts'
+import { migrate } from './src/db.ts'
 import { cleanupTmpOnStartup, shutdownJobs, startSweeper } from './src/jobs.ts'
 import { log } from './src/logger.ts'
 
@@ -9,6 +10,7 @@ setDefaultResultOrder('ipv4first')
 
 ensureDirs()
 const token = loadOrCreateToken()
+if (config.authEnabled) await migrate()
 await cleanupTmpOnStartup()
 startSweeper()
 

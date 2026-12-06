@@ -130,3 +130,22 @@ node apps/services/media-resolver/scripts/verify-bilibili.mjs \
   - 快手：视频和音频直链从手机探测均返回 206。
 - 结论：Render 免费服务可以承载抖音、快手和 B 站 1080P；B 站 1080P 依赖有效的 `BILIBILI_COOKIE`，Cookie 过期后自动降到匿名 480p。
 - 公网 Web 已部署到 Cloudflare Pages：`https://my-toolbox-dm8.pages.dev`。Render 的 `ALLOWED_ORIGINS` 与 `DIRECT_PROBE_ORIGIN` 均为该域名，CORS 预检返回 `access-control-allow-origin`；改环境变量后需要触发一次部署才会生效。
+
+## 账号与同步（`AUTH_ENABLED`）
+
+未开启时行为与本机模式一致；开启需要外部 Turso 数据库：
+
+```text
+AUTH_ENABLED=1
+TURSO_DATABASE_URL=libsql://...
+TURSO_AUTH_TOKEN=...
+INVITE_CODES=邀请码1,邀请码2
+SYNC_ENCRYPTION_KEY=<openssl rand -base64 32>
+TRUST_PROXY=1
+LOGIN_RATE_LIMIT_PER_MINUTE=10
+```
+
+- 启动时幂等建表（`users` / `sessions` / `invites` / `user_data`），并把邀请码补进库。
+- Web 走 Pages Worker 同源代理，会话是 `toolbox_sid` Cookie；App 用 `client: "app"` 登录拿 Bearer。
+- 改环境变量后仍要手动触发一次部署才会生效。
+- 当前状态：后端与 Web 已实现并有单测；Render 尚未开启 `AUTH_ENABLED`，等 Turso 凭据。

@@ -267,8 +267,15 @@ function mockMediaJob() {
 
 async function startMediaMock() {
   const server = createServer(async (request, response) => {
+    const origin = request.headers.origin
     const cors = {
-      'access-control-allow-origin': '*',
+      ...(origin
+        ? {
+            'access-control-allow-origin': origin,
+            'access-control-allow-credentials': 'true',
+            vary: 'origin'
+          }
+        : {}),
       'access-control-allow-headers': 'authorization, content-type',
       'access-control-allow-methods': 'GET, POST, PUT, DELETE, OPTIONS'
     }

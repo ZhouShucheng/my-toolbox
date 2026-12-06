@@ -2,8 +2,23 @@ import { timingSafeEqual } from 'node:crypto'
 import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import Fastify from 'fastify'
-import type { FastifyError, FastifyInstance } from 'fastify'
+import type { FastifyError, FastifyInstance, FastifyReply } from 'fastify'
 import { allowedOrigins, config } from './config.ts'
+import {
+  authenticateRequest,
+  bearerOf,
+  clearedSessionCookie,
+  cookieValue,
+  createSession,
+  deleteSession,
+  loginUser,
+  registerUser,
+  requireUser,
+  sessionCookie
+} from './auth/index.ts'
+import { clientIp } from './client-ip.ts'
+import { decryptJson, encryptJson } from './sync/crypto.ts'
+import { deleteDocument, readDocument, SYNC_LIMITS, writeDocument } from './sync/store.ts'
 import {
   isCredentialPlatform,
   listCredentials,
@@ -43,11 +58,6 @@ function safeEqual(a: string, b: string) {
   return left.length === right.length && timingSafeEqual(left, right)
 }
 
-function bearerOf(header: string | undefined) {
-  if (!header?.startsWith('Bearer ')) return ''
-  return header.slice(7).trim()
-}
-
 export function buildServer(options: ServerOptions): FastifyInstance {
   const app = Fastify({ logger: false, bodyLimit: 32 * 1024 })
   const startedAt = Date.now()
@@ -63,6 +73,7 @@ export function buildServer(options: ServerOptions): FastifyInstance {
         'access-control-expose-headers',
         'content-disposition, content-length, accept-ranges, content-range'
       )
+      reply.header('access-control-allow-credentials', 'true')
     }
     if (request.method === 'OPTIONS') return reply.code(204).send()
   })
@@ -73,7 +84,7 @@ export function buildServer(options: ServerOptions): FastifyInstance {
     if (pathname === '/health') return
     if (!pathname.startsWith('/api/')) return
     if (config.rateLimitPerMinute > 0) {
-      const limit = rateLimit(request.ip, config.rateLimitPerMinute)
+      const limit = rateLimit(clientIp(request.headers, request.ip), config.rateLimitPerMinute)
       if (!limit.allowed) {
         throw new AppError(
           'RATE_LIMITED',
@@ -93,6 +104,19 @@ export function buildServer(options: ServerOptions): FastifyInstance {
       )
     }
     if (/^\/api\/jobs\/[^/]+\/(?:file|cover)$/.test(pathname)) return
+    if (pathname === '/api/config' || pathname.startsWith('/api/auth/')) return
+
+    if (config.authEnabled) {
+      const user = await authenticateRequest(request)
+      if (user) {
+        request.user = user
+        return
+      }
+      // 迁移期保留机器 Token，方便脚本和旧客户端；同步接口仍要求登录。
+      if (safeEqual(bearerOf(request.headers.authorization), options.token)) return
+      return reply.code(401).send({ error: { code: 'UNAUTHORIZED', message: '请先登录' } })
+    }
+
     if (safeEqual(bearerOf(request.headers.authorization), options.token)) return
     return reply.code(401).send({ error: { code: 'UNAUTHORIZED', message: '缺少或错误的 Token' } })
   })
@@ -101,6 +125,18 @@ export function buildServer(options: ServerOptions): FastifyInstance {
     if (error.validation) {
       const info = toPublicError(new AppError('BAD_REQUEST', '请求参数不合法', 400))
       return reply.code(400).send({
+        error: {
+          code: info.code,
+          message: info.message,
+          action: info.action,
+          retryable: info.retryable,
+          ...(info.hint ? { hint: info.hint } : {})
+        }
+      })
+    }
+    if (error.statusCode === 413 || error.code === 'FST_ERR_CTP_BODY_TOO_LARGE') {
+      const info = toPublicError(new AppError('PAYLOAD_TOO_LARGE', '请求体过大', 413))
+      return reply.code(413).send({
         error: {
           code: info.code,
           message: info.message,
@@ -137,8 +173,234 @@ export function buildServer(options: ServerOptions): FastifyInstance {
     serverDownload: config.allowServerDownload,
     appMode: config.appMode,
     appDownloadUrl: config.appDownloadUrl,
+    authEnabled: config.authEnabled,
     version: config.version
   }))
+
+  function assertAuthEnabled() {
+    if (!config.authEnabled) {
+      throw new AppError('AUTH_DISABLED', '当前服务未开启账号功能', 403)
+    }
+  }
+
+  function limitLoginAttempts(key: string) {
+    if (config.loginRateLimitPerMinute <= 0) return
+    const limit = rateLimit(key, config.loginRateLimitPerMinute)
+    if (!limit.allowed) {
+      throw new AppError('RATE_LIMITED', `尝试太频繁，请 ${limit.retryAfterSeconds} 秒后再试`, 429)
+    }
+  }
+
+  async function startSession(
+    user: { id: string; email: string },
+    userAgent: string | undefined,
+    reply: FastifyReply,
+    scope: 'web' | 'app'
+  ) {
+    const session = await createSession(user.id, userAgent, scope)
+    if (scope === 'web') reply.header('set-cookie', sessionCookie(session.token))
+    return { user: { ...user, scope }, token: session.token, expiresAt: session.expiresAt }
+  }
+
+  app.post<{ Body: { email: string; password: string; inviteCode: string; client?: string } }>(
+    '/api/auth/register',
+    {
+      schema: {
+        body: {
+          type: 'object',
+          required: ['email', 'password', 'inviteCode'],
+          additionalProperties: false,
+          properties: {
+            email: { type: 'string', maxLength: 254 },
+            password: { type: 'string', minLength: 8, maxLength: 200 },
+            inviteCode: { type: 'string', minLength: 1, maxLength: 200 },
+            client: { type: 'string', enum: ['web', 'app'] }
+          }
+        }
+      }
+    },
+    async (request, reply) => {
+      assertAuthEnabled()
+      limitLoginAttempts(`register:${clientIp(request.headers, request.ip)}`)
+      const user = await registerUser({
+        email: request.body.email,
+        password: request.body.password,
+        inviteCode: request.body.inviteCode
+      })
+      const scope = request.body.client === 'app' ? 'app' : 'web'
+      return startSession(user, request.headers['user-agent'], reply, scope)
+    }
+  )
+
+  app.post<{ Body: { email: string; password: string; client?: string } }>(
+    '/api/auth/login',
+    {
+      schema: {
+        body: {
+          type: 'object',
+          required: ['email', 'password'],
+          additionalProperties: false,
+          properties: {
+            email: { type: 'string', maxLength: 254 },
+            password: { type: 'string', maxLength: 200 },
+            client: { type: 'string', enum: ['web', 'app'] }
+          }
+        }
+      }
+    },
+    async (request, reply) => {
+      assertAuthEnabled()
+      limitLoginAttempts(`login:${clientIp(request.headers, request.ip)}`)
+      const user = await loginUser(request.body.email, request.body.password)
+      if (!user) {
+        throw new AppError('UNAUTHORIZED', '邮箱或密码不正确', 401)
+      }
+      const scope = request.body.client === 'app' ? 'app' : 'web'
+      return startSession(user, request.headers['user-agent'], reply, scope)
+    }
+  )
+
+  app.post('/api/auth/logout', async (request, reply) => {
+    const token =
+      bearerOf(request.headers.authorization) ||
+      cookieValue(request.headers.cookie, config.sessionCookie)
+    if (config.authEnabled && token) await deleteSession(token)
+    reply.header('set-cookie', clearedSessionCookie())
+    return reply.code(204).send()
+  })
+
+  app.get('/api/auth/me', async (request) => {
+    assertAuthEnabled()
+    const user = await authenticateRequest(request)
+    if (!user) throw new AppError('UNAUTHORIZED', '请先登录', 401)
+    return { user }
+  })
+
+  function syncConflict(reply: FastifyReply, rev: number) {
+    return reply.code(409).send({
+      error: {
+        code: 'SYNC_CONFLICT',
+        message: '另一台设备有更新',
+        action: 'none',
+        retryable: false
+      },
+      rev
+    })
+  }
+
+  function requireAppUser(request: Parameters<typeof requireUser>[0]) {
+    const user = requireUser(request)
+    if (user.scope !== 'app') {
+      throw new AppError('UNAUTHORIZED', '该接口仅对 App 开放', 403)
+    }
+    return user
+  }
+
+  app.get('/api/sync/bookmarks', async (request) => {
+    assertAuthEnabled()
+    const user = requireUser(request)
+    const doc = await readDocument(user.id, 'bookmarks')
+    if (!doc) return { rev: 0, data: null, updatedAt: 0 }
+    return { rev: doc.rev, data: JSON.parse(doc.payload) as unknown, updatedAt: doc.updatedAt }
+  })
+
+  app.put<{ Body: { baseRev: number; data: unknown } }>(
+    '/api/sync/bookmarks',
+    {
+      bodyLimit: SYNC_LIMITS.bookmarks + 4096,
+      schema: {
+        body: {
+          type: 'object',
+          required: ['baseRev', 'data'],
+          additionalProperties: false,
+          properties: {
+            baseRev: { type: 'integer', minimum: 0 },
+            data: {}
+          }
+        }
+      }
+    },
+    async (request, reply) => {
+      assertAuthEnabled()
+      const user = requireUser(request)
+      const size = Buffer.byteLength(JSON.stringify(request.body.data))
+      if (size > SYNC_LIMITS.bookmarks) {
+        throw new AppError('PAYLOAD_TOO_LARGE', '书签数据超过 1 MB', 413)
+      }
+      const result = await writeDocument(
+        user.id,
+        'bookmarks',
+        JSON.stringify(request.body.data),
+        request.body.baseRev
+      )
+      if (!result.ok) return syncConflict(reply, result.rev)
+      return { rev: result.rev, updatedAt: result.updatedAt }
+    }
+  )
+
+  app.get('/api/sync/credentials', async (request) => {
+    assertAuthEnabled()
+    const user = requireAppUser(request)
+    const doc = await readDocument(user.id, 'credentials')
+    if (!doc) return { rev: 0, data: null, updatedAt: 0 }
+    return {
+      rev: doc.rev,
+      data: decryptJson<unknown>(doc.payload),
+      updatedAt: doc.updatedAt
+    }
+  })
+
+  app.put<{ Body: { baseRev: number; data: Record<string, string> } }>(
+    '/api/sync/credentials',
+    {
+      bodyLimit: SYNC_LIMITS.credentials + 4096,
+      schema: {
+        body: {
+          type: 'object',
+          required: ['baseRev', 'data'],
+          additionalProperties: false,
+          properties: {
+            baseRev: { type: 'integer', minimum: 0 },
+            data: {
+              type: 'object',
+              additionalProperties: false,
+              properties: {
+                douyin: { type: 'string', maxLength: 16_384 },
+                kuaishou: { type: 'string', maxLength: 16_384 },
+                bilibili: { type: 'string', maxLength: 16_384 }
+              }
+            }
+          }
+        }
+      }
+    },
+    async (request, reply) => {
+      assertAuthEnabled()
+      const user = requireAppUser(request)
+      const data = Object.fromEntries(
+        Object.entries(request.body.data).filter(([, value]) => typeof value === 'string' && value)
+      )
+      const size = Buffer.byteLength(JSON.stringify(data))
+      if (size > SYNC_LIMITS.credentials) {
+        throw new AppError('PAYLOAD_TOO_LARGE', 'Cookie 数据超过 64 KB', 413)
+      }
+      const result = await writeDocument(
+        user.id,
+        'credentials',
+        encryptJson(data),
+        request.body.baseRev
+      )
+      if (!result.ok) return syncConflict(reply, result.rev)
+      return { rev: result.rev, updatedAt: result.updatedAt }
+    }
+  )
+
+  app.delete('/api/sync/credentials', async (request, reply) => {
+    assertAuthEnabled()
+    const user = requireAppUser(request)
+    await deleteDocument(user.id, 'credentials')
+    return reply.code(204).send()
+  })
 
   app.get('/api/credentials', async () => ({ credentials: listCredentials() }))
 

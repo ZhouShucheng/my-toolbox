@@ -25,10 +25,11 @@
 - 用户输入只通过 `{{ }}` 渲染，**禁止 `v-html`**。
 - 加工具必须懒加载（`() => import(...)`），不要把所有工具打进首页主包。
 - 改 `public/sw.js` 的应用壳 URL 或缓存策略时，**必须递增 `CACHE_NAME`**（当前 `toolbox-v6`）。
-- 线上构建用 `VITE_RESOLVER_BASE_URL` 指定默认解析地址（当前 `https://my-toolbox-resolver.onrender.com`）；改部署地址时同步改 Render 的 `ALLOWED_ORIGINS` / `DIRECT_PROBE_ORIGIN`。
+- 默认解析地址是**同源**（`location.origin`）：线上由 `public/_worker.js` 把 `/api/*`、`/health` 转发到 Render，Cookie 会话才是第一方；开发时 Vite 代理到 `127.0.0.1:8787`。要指到别的服务才用 `VITE_RESOLVER_BASE_URL`。
+- 账号：`src/stores/auth.ts` 用 Cookie 会话；`App.vue` 的账号弹窗负责注册 / 登录 / 退出。后端 `AUTH_ENABLED` 关闭时按钮自动隐藏。
 - `vite.config.ts` 的 `build.manifest` 生成 `dist/manifest.json`，SW 依赖它预缓存懒加载分块；不要关掉。
 - `public/_headers` 是 Cloudflare Pages 缓存头配置（`sw.js` / `index.html` 不缓存，`/assets/*` 长缓存）。
-- `public/_worker.js` 是 Pages 高级模式边缘函数：`/api/edge-redirect` 只允许抖音播放域名，跟 302 后返回 CDN 地址和大小，不代理媒体字节；静态请求交给 `env.ASSETS.fetch`。前端 `src/utils/edge-redirect.ts` 只在解析结果缺 `fetchUrl` 时调用。
+- `public/_worker.js` 是 Pages 高级模式边缘函数：`/api/edge-redirect` 只允许抖音播放域名，跟 302 后返回 CDN 地址和大小，不代理媒体字节；`/api/*` 与 `/health` 同源转发到 `RESOLVER_BASE_URL`（默认 Render），保留 `Authorization`、`Cookie` 和 `Set-Cookie`；静态请求交给 `env.ASSETS.fetch`。前端 `src/utils/edge-redirect.ts` 只在解析结果缺 `fetchUrl` 时调用。
 - Web 自动部署在 `.github/workflows/deploy-web.yml`：push `main` 且改动 `apps/web` / `packages` 时构建并上传到 Cloudflare Pages；凭据用仓库 Secrets `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID`，不要写进仓库。
 - `index.html` 内联主题脚本与 `src/stores/settings.ts` 的键名和判断逻辑**必须一致**，否则首屏会闪。
 - 不引入 UI 组件库；图标优先 lucide，其次内联 SVG。

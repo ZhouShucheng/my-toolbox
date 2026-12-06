@@ -220,10 +220,11 @@ docs/
 
 小规模多用户：邀请码注册、会话登录、书签与平台 Cookie 同步，继续用免费额度。
 
-- [ ] 第一层：Turso + `users` / `sessions` / `invites`，`/api/auth/*`，Web 同源代理，App Bearer。
-- [ ] 第二层：书签整份同步（`rev` + 冲突 409），Web 设置里可选开启。
-- [ ] 第三层：平台 Cookie 加密同步，仅 App，显式授权 + 删除云端副本。
-- [ ] 部署：`AUTH_ENABLED=1`、`TURSO_*`、`INVITE_CODES`、`SYNC_ENCRYPTION_KEY`；CORS 追加 `http://127.0.0.1:18787`。
+- [x] 后端骨架：`users` / `sessions` / `invites` / `user_data`、scrypt 密码、会话 Cookie / Bearer、邀请码、登录限流、`/api/auth/*`、书签与 Cookie 同步接口；`file:` 数据库单测通过。
+- [x] Web：默认解析地址改同源，`_worker.js` 转发 `/api/*` 并透传 `Set-Cookie`；账号弹窗（登录 / 注册 / 退出）。
+- [ ] 云端启用：创建 Turso 库，配置 `AUTH_ENABLED`、`TURSO_*`、`INVITE_CODES`、`SYNC_ENCRYPTION_KEY`、`TRUST_PROXY=1`，验证登录与同步。
+- [ ] App：登录 / 注册入口，Bearer 存储；书签与 Cookie 同步 UI。
+- [ ] 安全收尾：登录限流联调、CORS 追加 `http://127.0.0.1:18787`、删除账号。
 
 本机模式保持无登录；不拆网关 / BFF；不做端到端加密和 CRDT。细节见 [`accounts-sync.md`](accounts-sync.md)。
 

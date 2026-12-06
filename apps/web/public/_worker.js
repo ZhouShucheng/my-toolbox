@@ -1,4 +1,4 @@
-/* global fetch, Response, AbortSignal, URL */
+/* global fetch, Headers, Response, AbortSignal, URL */
 /**
  * Cloudflare Pages 边缘函数（高级模式）。
  *
@@ -95,6 +95,41 @@ async function resolve(target) {
   return { ok: false, reason: 'TOO_MANY_REDIRECTS' }
 }
 
+const RESOLVER_FALLBACK = 'https://my-toolbox-resolver.onrender.com'
+
+/**
+ * 同源代理：浏览器只访问 pages.dev，Cookie 是第一方；Worker 把 /api/* 和
+ * /health 转发到解析服务。静态资源仍由 env.ASSETS 提供。
+ */
+async function proxyToResolver(request, env) {
+  const incoming = new URL(request.url)
+  const target = new URL(env.RESOLVER_BASE_URL || RESOLVER_FALLBACK)
+  target.pathname = incoming.pathname
+  target.search = incoming.search
+
+  const clientIp = request.headers.get('cf-connecting-ip')
+  const headers = new Headers(request.headers)
+  headers.delete('host')
+  if (clientIp) headers.set('x-forwarded-for', clientIp)
+
+  const init = {
+    method: request.method,
+    headers,
+    redirect: 'manual'
+  }
+  if (request.method !== 'GET' && request.method !== 'HEAD') init.body = request.body
+
+  const upstream = await fetch(target.toString(), init)
+  const out = new Headers()
+  for (const [key, value] of upstream.headers) {
+    if (key.toLowerCase() !== 'set-cookie') out.set(key, value)
+  }
+  for (const cookie of upstream.headers.getSetCookie()) {
+    out.append('set-cookie', cookie)
+  }
+  return new Response(upstream.body, { status: upstream.status, headers: out })
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url)
@@ -115,6 +150,10 @@ export default {
       }
 
       return json(await resolve(target.toString()))
+    }
+
+    if (url.pathname.startsWith('/api/') || url.pathname === '/health') {
+      return proxyToResolver(request, env)
     }
 
     return env.ASSETS.fetch(request)

@@ -4,6 +4,12 @@
 - 目标：支持小规模多用户注册登录；Web 与 Android 共用账号；同步**书签**和**平台 Cookie**；继续跑在免费额度上。
 - 相关：[roadmap.md](roadmap.md)、[../apps/services/media-resolver/docs/deploy.md](../apps/services/media-resolver/docs/deploy.md)、[../packages/media-core/README.md](../packages/media-core/README.md)
 
+## 当前进度
+
+- **后端**：账号与同步接口已实现，`file:` 数据库单测覆盖注册、登录、会话、邀请码、书签、加密 Cookie、冲突与超大请求。
+- **Web**：`_worker.js` 同源代理与账号弹窗已上线构建；`AUTH_ENABLED` 关闭时登录按钮自动隐藏。
+- **待办**：创建 Turso 库并在 Render 开启 `AUTH_ENABLED`；App 登录与同步 UI；书签同步的界面开关与冲突提示。
+
 ## 1. 已确认的决策
 
 1. **注册用邀请码**，不开放公开注册；邀请码通过环境变量配置，数量少、可撤销。

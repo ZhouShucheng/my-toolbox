@@ -16,11 +16,15 @@ export { HttpResolver, ResolverError } from './client.ts'
 export type { FetchLike, HttpResolverOptions, ResolverClient, ResolverErrorInfo } from './client.ts'
 export { HttpResolverApi } from './api.ts'
 export type {
+  AuthSession,
+  AuthUser,
   DirectRequest,
   HealthInfo,
   ResolveRequest,
   ResolverApi,
-  ResolverApiOptions
+  ResolverApiOptions,
+  SyncEnvelope,
+  SyncWriteResult
 } from './api.ts'
 export type {
   CredentialInfo,

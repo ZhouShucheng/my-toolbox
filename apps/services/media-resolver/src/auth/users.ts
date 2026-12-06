@@ -1,0 +1,91 @@
+import { randomUUID } from 'node:crypto'
+import { config } from '../config.ts'
+import { database } from '../db.ts'
+import { AppError } from '../errors.ts'
+import type { UserIdentity } from './session.ts'
+import { hashPassword, verifyPassword } from './password.ts'
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+const DUMMY_HASH =
+  'scrypt$32768$8$1$AAAAAAAAAAAAAAAAAAAAAA==$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='
+
+export function normalizeEmail(value: string): string {
+  return value.trim().toLowerCase()
+}
+
+export async function registerUser(input: {
+  email: string
+  password: string
+  inviteCode: string
+}): Promise<UserIdentity> {
+  const email = normalizeEmail(input.email)
+  if (!EMAIL_RE.test(email) || email.length > 254) {
+    throw new AppError('BAD_REQUEST', '邮箱格式不合法', 400)
+  }
+  if (input.password.length < 8 || input.password.length > 200) {
+    throw new AppError('BAD_REQUEST', '密码长度需要 8–200 位', 400)
+  }
+  if (config.inviteCodes.length === 0) {
+    throw new AppError('INVITE_INVALID', '当前未开放注册', 403)
+  }
+
+  const inviteCode = input.inviteCode.trim()
+  const passwordHash = await hashPassword(input.password)
+  const db = await database()
+  const tx = await db.transaction('write')
+  try {
+    const invite = await tx.execute({
+      sql: 'SELECT used_by FROM invites WHERE code = ?',
+      args: [inviteCode]
+    })
+    const inviteRow = invite.rows[0]
+    if (!inviteRow || inviteRow.used_by != null) {
+      throw new AppError('INVITE_INVALID', '邀请码无效或已被使用', 403)
+    }
+
+    const existing = await tx.execute({
+      sql: 'SELECT id FROM users WHERE email = ?',
+      args: [email]
+    })
+    if (existing.rows[0]) {
+      throw new AppError('EMAIL_TAKEN', '邮箱已注册', 409)
+    }
+
+    const userId = randomUUID()
+    await tx.execute({
+      sql: `INSERT INTO users (id, email, password_hash, created_at, disabled)
+            VALUES (?, ?, ?, ?, 0)`,
+      args: [userId, email, passwordHash, Date.now()]
+    })
+    await tx.execute({
+      sql: 'UPDATE invites SET used_by = ?, used_at = ? WHERE code = ?',
+      args: [userId, Date.now(), inviteCode]
+    })
+    await tx.commit()
+    return { id: userId, email }
+  } catch (error) {
+    await tx.rollback().catch(() => undefined)
+    throw error
+  }
+}
+
+export async function loginUser(
+  emailInput: string,
+  password: string
+): Promise<UserIdentity | null> {
+  const email = normalizeEmail(emailInput)
+  const db = await database()
+  const result = await db.execute({
+    sql: 'SELECT id, email, password_hash, disabled FROM users WHERE email = ?',
+    args: [email]
+  })
+  const row = result.rows[0]
+  if (!row || Number(row.disabled) === 1) {
+    // 仍跑一次同等成本的校验，避免从响应时间判断邮箱是否存在
+    await verifyPassword(password, DUMMY_HASH)
+    return null
+  }
+  const ok = await verifyPassword(password, String(row.password_hash))
+  if (!ok) return null
+  return { id: String(row.id), email: String(row.email) }
+}

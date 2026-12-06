@@ -29,6 +29,19 @@ export const config = {
   allowServerDownload:
     process.env.ALLOW_SERVER_DOWNLOAD !== '0' && process.env.ALLOW_SERVER_DOWNLOAD !== 'false',
   appMode: process.env.APP_MODE === '1' || process.env.APP_MODE === 'true',
+  authEnabled: process.env.AUTH_ENABLED === '1' || process.env.AUTH_ENABLED === 'true',
+  tursoUrl: process.env.TURSO_DATABASE_URL?.trim() ?? '',
+  tursoToken: process.env.TURSO_AUTH_TOKEN?.trim() ?? '',
+  inviteCodes: (process.env.INVITE_CODES ?? '')
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean),
+  sessionTtlMs: clamp(Number(process.env.SESSION_TTL_DAYS ?? 30), 1, 365) * 24 * 60 * 60 * 1000,
+  sessionCookie: process.env.SESSION_COOKIE?.trim() || 'toolbox_sid',
+  cookieSecure: process.env.COOKIE_SECURE !== '0' && process.env.COOKIE_SECURE !== 'false',
+  loginRateLimitPerMinute: clamp(Number(process.env.LOGIN_RATE_LIMIT_PER_MINUTE ?? 10), 0, 1000),
+  trustProxy: process.env.TRUST_PROXY === '1' || process.env.TRUST_PROXY === 'true',
+  syncEncryptionKey: process.env.SYNC_ENCRYPTION_KEY?.trim() ?? '',
   appDownloadUrl: process.env.APP_DOWNLOAD_URL ?? '',
   webDir: process.env.WEB_DIR ?? '',
   ffmpegPath: process.env.FFMPEG_PATH ?? 'ffmpeg',

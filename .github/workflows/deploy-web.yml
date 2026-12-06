@@ -37,9 +37,8 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Build Web
+        # 默认同源：/api/* 由 Pages Worker 转发，Cookie 是第一方
         run: pnpm build:web
-        env:
-          VITE_RESOLVER_BASE_URL: https://my-toolbox-resolver.onrender.com
 
       - name: Deploy to Cloudflare Pages
         working-directory: apps/web
