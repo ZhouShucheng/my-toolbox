@@ -60,7 +60,7 @@ function readStored(): StoredResolver {
   }
 }
 
-/** App 的解析服务地址与 Token 由壳通过 /bootstrap 注入，界面只改画质和模板。 */
+/** App 的解析地址与占位 Token 由 local-api.js 在启动时写入，界面只改画质和模板。 */
 export const useResolverStore = defineStore('resolver', () => {
   const initial = readStored()
   const baseUrl = ref(initial.baseUrl)

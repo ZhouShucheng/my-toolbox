@@ -6,7 +6,9 @@
 
 ```text
 server.ts            启动入口：建目录、读 Token、起队列、监听 8787
-src/                 与平台无关的核心：配置、凭据、错误、任务队列、HTTP 路由、分块下载、解析缓存、直链探测（direct.ts）、命名映射（naming.ts，直链与计划共用）、标签映射（labels.ts）
+src/                 与平台无关的核心：配置、凭据、错误、任务队列、HTTP 路由、分块下载、解析缓存、直链探测（direct.ts）、命名映射（naming.ts）、宿主接口（host.ts / host-node.ts）
+src/parse-entry.ts   可移植解析入口；esbuild 打成 IIFE 后在 Android WebView 里运行
+src/parsers.ts       纯解析器注册表（不含下载）
 src/db.ts            账号数据库（libsql / Turso），只在 AUTH_ENABLED 时加载
 src/auth/            注册、登录、scrypt 密码、会话 Cookie / Bearer
 src/sync/            书签与平台 Cookie 同步、AES-256-GCM 加密
@@ -17,7 +19,7 @@ docs/                接口契约、探测记录
 test/                单元测试（固定样本，不访问真实平台）
 ```
 
-新增平台时在 `apps/services/media-resolver/<platform>/` 下写适配器，并在 `src/adapters.ts` 注册；不改 `src/` 里的队列和路由。
+新增平台时在 `apps/services/media-resolver/<platform>/` 下写解析器与下载器，并在 `src/parsers.ts`（解析）和 `src/adapters.ts`（下载）注册；不改 `src/` 里的队列和路由。
 
 ## 直链模式
 
@@ -54,7 +56,7 @@ test/                单元测试（固定样本，不访问真实平台）
 
 `src/resolve-cache.ts` 提供内存短时缓存（默认 5 分钟、最多 50 条），键包含平台、规范化链接、`maxHeight`、平台凭据版本和第三方配置版本。命中返回深拷贝；下载失败（`DOWNLOAD_FAILED` / `URL_EXPIRED` / `RATE_LIMITED` / `FFMPEG_FAILED`）时主动删除对应缓存。缓存不落盘，不记录完整链接。
 
-`src/static.ts` 在 App 内置模式下托管 `apps/android/ui/dist` 的静态文件与 `/bootstrap` 启动页；App 通过 `APP_MODE=1`、`WEB_DIR` 和内置 Node 服务运行。
+解析代码通过 `MediaHost` 访问网络、哈希、状态与凭据；Node 宿主在 `src/host-node.ts`，Android 宿主在 App 的 `NativeHost.java` + `local-api.js`。`pnpm build:parse` 产出 ESM 与 IIFE 两份 bundle，并检查产物不含 `node:` / `require(` / `process.`。
 
 任务事件：`GET /api/jobs/:id/events` 返回 NDJSON，连接后立即推当前 `job`，进度变化时继续推，终态推最后一条并关闭；每 15 秒心跳。`GET /api/jobs/:id` 保留，作为前端事件流断开后的低频轮询兜底。
 
@@ -117,7 +119,7 @@ test/                单元测试（固定样本，不访问真实平台）
 
 ## 平台凭据
 
-- 三种提供方式：`apps/services/data/state/credentials.json`（600）、`DOUYIN_COOKIE` / `KUAISHOU_COOKIE` / `BILIBILI_COOKIE` 环境变量、`/api/credentials` 本机 API（需 Bearer Token）。
+- 三种 Node 侧提供方式：`apps/services/data/state/credentials.json`（600）、`DOUYIN_COOKIE` / `KUAISHOU_COOKIE` / `BILIBILI_COOKIE` 环境变量、`/api/credentials` 本机 API（需 Bearer Token）。Android 本地模式存 `toolbox-native` SharedPreferences，由 `local-api.js` 提供同一组 `/api/credentials`。
 - `GET /api/credentials` 只返回配置状态，不返回 Cookie 明文；`PUT` / `DELETE` 写入或删除文件。
 - 凭据只用于读取用户本人可见的公开作品；不要用于私密、付费或 DRM 内容，不写日志，不回传前端。
 - 凭据缺失、失效或被风控时保留静态图，并在 `result.live` 里给出原因。
@@ -137,7 +139,7 @@ test/                单元测试（固定样本，不访问真实平台）
 | `HOST`                        | `127.0.0.1`                          | 本机默认；云端容器按 `docs/deploy.md` 配 `0.0.0.0`  |
 | `PORT`                        | `8787`                               |                                                     |
 | `RESOLVER_TOKEN`              | 空                                   | 固定 Bearer Token，优先于 `token.txt`；云端机器调用 |
-| `AUTH_ENABLED`                | 关                                   | `1` 开启账号；本机 / App 内置服务保持关闭           |
+| `AUTH_ENABLED`                | 关                                   | `1` 开启账号；本机 / App 本地模式保持关闭           |
 | `TURSO_DATABASE_URL`          | 空                                   | `libsql://...` 或测试用 `file:`                     |
 | `TURSO_AUTH_TOKEN`            | 空                                   | Turso 访问令牌                                      |
 | `INVITE_CODES`                | 空                                   | 逗号分隔的注册邀请码                                |
@@ -162,9 +164,7 @@ test/                单元测试（固定样本，不访问真实平台）
 | `DOWNLOAD_TIMEOUT_MS`         | `600000`                             | 单次媒体下载超时                                    |
 | `DIRECT_PROBE_ORIGIN`         | `http://127.0.0.1:5173`              | 探测 CORS 时发送的 Origin                           |
 | `ALLOW_SERVER_DOWNLOAD`       | 开启                                 | `0` 关闭完整下载，只留直链                          |
-| `APP_MODE`                    | 关                                   | `1` 时托管 `apps/android/ui/dist` 与 `/bootstrap`   |
-| `WEB_DIR`                     | 空                                   | App 内置模式的静态目录                              |
-| `FFMPEG_PATH`                 | `ffmpeg`                             | App 内置模式指向 `libffmpeg.so`                     |
+| `FFMPEG_PATH`                 | `ffmpeg`                             | Node 宿主使用的 ffmpeg 路径                         |
 | `FFPROBE_PATH`                | `ffprobe`                            | 读取实际分辨率                                      |
 | `APP_DOWNLOAD_URL`            | 空                                   | Web「下载完整版 App」按钮链接                       |
 | `ALLOWED_ORIGINS`             | 4173 / 4174 / 5173 / 5174 的本地地址 | CORS 白名单；App WebView 为 18787                   |
@@ -183,4 +183,4 @@ pnpm dev      # 自动重启
 pnpm start    # 前台运行
 ```
 
-首次启动会在 `apps/services/data/token.txt` 生成 Token 并打印一次；Web 需要它才能调用 `/api/*`，Android App 由 `/bootstrap` 自动注入。
+首次启动会在 `apps/services/data/token.txt` 生成 Token 并打印一次；Web 需要它才能调用 `/api/*`。

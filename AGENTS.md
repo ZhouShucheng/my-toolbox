@@ -9,7 +9,7 @@
 ```text
 apps/web/                        Web 入口：直链下载 + App 下载入口（Vue 3 + Vite，端口 5173）
 apps/android/ui/                        Android 完整功能前端（Vue 3 + Vite，端口 5174）
-apps/android/                    Android 壳（WebView + 内置 Node 解析服务，内部端口 18787）
+apps/android/                    Android 壳（WebView + 同进程解析 bundle + ffmpeg，本地静态服务 18787）
 apps/ios/                        iOS 客户端占位（后续 SwiftUI + AVFoundation）
 apps/services/media-resolver/    抖音 / 快手 / B 站视频与图文解析、直链、下载服务（127.0.0.1:8787）
 apps/services/data/              Token、临时文件、会话状态、平台凭据（不进 git）
@@ -25,7 +25,7 @@ docs/                            文档索引与长期路线图
 
 - `apps/web/AGENTS.md`：页面、路由、PWA、书签与 JSON 工具、测试与冒烟
 - `apps/android/ui/AGENTS.md`：App 专用界面、共享核心、构建方式
-- `apps/android/AGENTS.md`：端口、内置 Node、WebView、APK 构建
+- `apps/android/AGENTS.md`：本地解析、Java 原语、WebView、APK 构建
 - `apps/ios/AGENTS.md`：SwiftUI、AVFoundation、无 Node / ffmpeg
 - `packages/AGENTS.md`：共享包边界；`contract`、`media-core` 与 `toolbox-core` 子目录各有说明
 - `apps/services/AGENTS.md`：服务集合约定、凭据、第三方兜底
@@ -35,7 +35,7 @@ docs/                            文档索引与长期路线图
 
 - **Web**：只做直链解析和浏览器下载；不提供完整下载、Cookie、任务队列、历史等完整功能。
 - **Android / iOS**：软件内提供完整功能（下载、合流、抽音频、实况、历史、设置）。
-- **解析**：只维护 `apps/services/media-resolver` 一份 TypeScript 适配器；客户端不复制解析逻辑。云端 / 本机用 Node 运行，Android 内置 Node 在设备本地运行；P4 计划换成 QuickJS / JSC 宿主，仍跑同一份 bundle。
+- **解析**：只维护 `apps/services/media-resolver` 一份 TypeScript 适配器；客户端不复制解析逻辑。云端 / 本机用 Node 运行，Android 在 WebView 里跑同一份 parse bundle（Java 提供网络、文件和 ffmpeg 原语）；iOS 计划用 JSC，仍跑同一份 bundle。
 - **云端解析**：只返回 `MediaPlan` / 直链，不代理媒体字节；媒体由设备直连平台 CDN。
 - **共享代码**：类型、错误映射、格式化、解析客户端放 `packages/media-core`；书签 / 回收站 / JSON 纯函数放 `packages/toolbox-core`；UI 不共享页面。
 - **契约**：`POST /api/plan` 返回 `MediaPlan`，是三个客户端的统一下载计划；`/api/direct` 给 Web，`/api/resolve` 给 App / 本机完整下载。
@@ -125,7 +125,7 @@ NODE_OPTIONS="--dns-result-order=ipv4first --no-network-family-autoselection" \
 | ---------- | ----------------- | ---------------------------------------------------------- |
 | Web        | `apps/web`        | 只做直链解析和浏览器下载，另提供 App 下载入口              |
 | App 前端   | `apps/android/ui` | Android 完整功能界面（解析、任务、下载、历史、设置）       |
-| Android 壳 | `apps/android`    | WebView 加载 App 前端，内置 Node 与 ffmpeg，内部端口 18787 |
+| Android 壳 | `apps/android`    | WebView 加载 App 前端与 parse bundle，内置 ffmpeg，无 Node |
 | iOS 壳     | `apps/ios`        | 占位，后续 SwiftUI + AVFoundation                          |
 
 ## 环境

@@ -45,7 +45,6 @@ import {
 import { log } from './logger.ts'
 import { rateLimit } from './rate-limit.ts'
 import { toMediaPlan } from './plan.ts'
-import { registerStatic } from './static.ts'
 import type { PlatformAdapter } from './platform.ts'
 
 interface ServerOptions {
@@ -830,8 +829,6 @@ export function buildServer(options: ServerOptions): FastifyInstance {
       )
     }
   )
-
-  registerStatic(app)
 
   return app
 }

@@ -29,7 +29,7 @@ DIRECT_TIMEOUT_MS=45000
 
 首次启动会在 `$DATA_DIR/token.txt` 生成 Token（权限 600）。所有 `/api/*` 都需要 `Authorization: Bearer <token>`；`/health` 不需要。不要把 Token 提交到 git 或写进前端仓库。
 
-Web 在「视频直链 → 设置」里手填 Token；Android App 由 `/bootstrap?token=` 自动注入；iOS 存 Keychain。
+Web 在「视频直链 → 设置」里手填 Token；Android 本地模式不调用这个服务；iOS 存 Keychain。
 
 ## CORS
 

@@ -5,6 +5,7 @@ import { build } from 'esbuild'
 
 const root = new URL('..', import.meta.url).pathname
 const outfile = join(root, 'dist/parse-bundle.mjs')
+const iifeFile = join(root, 'dist/parse-bundle.js')
 
 /** 固定样本：不访问平台，只验证 bundle 与源码输出一致。 */
 function fakeHost() {
@@ -81,6 +82,17 @@ await build({
   logLevel: 'silent'
 })
 
+await build({
+  entryPoints: [join(root, 'src/parse-entry.ts')],
+  bundle: true,
+  platform: 'neutral',
+  format: 'iife',
+  globalName: 'ToolboxParse',
+  target: 'es2022',
+  outfile: iifeFile,
+  logLevel: 'silent'
+})
+
 const text = await import('node:fs/promises').then((fs) => fs.readFile(outfile, 'utf8'))
 for (const forbidden of ['node:', 'require(', 'process.', '__dirname', '__filename']) {
   assert.equal(text.includes(forbidden), false, `bundle 不应包含 ${forbidden}`)
@@ -88,6 +100,8 @@ for (const forbidden of ['node:', 'require(', 'process.', '__dirname', '__filena
 
 const size = (await stat(outfile)).size
 assert.ok(size <= 2 * 1024 * 1024, `bundle 太大：${size} 字节`)
+const iifeSize = (await stat(iifeFile)).size
+assert.ok(iifeSize <= 2 * 1024 * 1024, `IIFE bundle 太大：${iifeSize} 字节`)
 
 const bundle = await import(`${outfile}?t=${Date.now()}`)
 const source = await import(join(root, 'src/parse-entry.ts'))
@@ -97,4 +111,6 @@ const fromSource = await source.parseInput(input, AbortSignal.timeout(5_000), {}
 const fromBundle = await bundle.parseInput(input, AbortSignal.timeout(5_000), {}, fakeHost())
 assert.deepEqual(fromBundle, fromSource)
 
-console.log(`parse bundle ${(size / 1024).toFixed(1)} KB，固定样本与源码一致`)
+console.log(
+  `parse bundle ${(size / 1024).toFixed(1)} KB，IIFE ${(iifeSize / 1024).toFixed(1)} KB，固定样本与源码一致`
+)

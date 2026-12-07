@@ -10,7 +10,7 @@
 2. **Cookie 先在服务端加密存储**，不做端到端加密；密钥由服务端持有。
 3. **没有域名**：Web 与解析服务跨站，Web 登录态走 Cloudflare 同源代理；Android 用 Bearer。
 4. 数据库用**外部免费托管**（Turso），不放 Render 临时磁盘。
-5. **本机模式保持无登录**：`APP_MODE` / `127.0.0.1` 继续用 `/bootstrap` 注入 Token；只有云端启用账号。
+5. **本机 / App 模式保持无登录**：本机 `127.0.0.1` 继续用 Token；Android 的解析与下载全在设备本地，账号只用云端 Bearer。只有云端启用账号。
 6. 不拆网关和 BFF，继续单体 Fastify；账号和同步作为内部模块。
 
 ## 2. 架构
@@ -19,10 +19,9 @@
 Web PWA（Cloudflare Pages）
   /api/*  ──► Cloudflare Worker 同源代理 ──► Render Fastify
                                               ├─ auth   账号 / 会话
-  Android（WebView）
-  /api/*  ──────────────────────────────────►├─ sync   书签 / Cookie
-                                              ├─ media  现有解析核心
-                                              └─ adapters 抖音 / 快手 / B 站
+  Android（WebView）                          ├─ sync   书签 / Cookie
+  本地 /api/*  ──► 本地接口层（解析 / 下载）  ├─ media  现有解析核心
+  账号 / 同步 ─────────────────────────────► └─ adapters 抖音 / 快手 / B 站
                                                     │
                                                     ▼
                                               Turso（libSQL）
@@ -54,10 +53,11 @@ Web PWA（Cloudflare Pages）
 
 ### 双模式
 
-| 模式                 | 触发                                 | 鉴权                          |
-| -------------------- | ------------------------------------ | ----------------------------- |
-| 本机 / App 内置 Node | `APP_MODE=1` 或未开启 `AUTH_ENABLED` | `/bootstrap` 注入的本地 Token |
-| 云端                 | `AUTH_ENABLED=1`                     | Cookie（Web）或 Bearer（App） |
+| 模式         | 触发                         | 鉴权                          |
+| ------------ | ---------------------------- | ----------------------------- |
+| 本机服务     | 未开启 `AUTH_ENABLED`        | `token.txt` 的本地 Token      |
+| 云端         | `AUTH_ENABLED=1`             | Cookie（Web）或 Bearer（App） |
+| Android 本地 | App 内 WebView，无 HTTP 服务 | 解析不需要鉴权；账号直连云端  |
 
 云端开启后，`RESOLVER_TOKEN` 只保留给机器调用（例如本机服务），不再发给普通 App。
 
@@ -158,7 +158,7 @@ PUT /api/sync/bookmarks            → { baseRev, data }
 
 | 变量                  | 说明                                                     |
 | --------------------- | -------------------------------------------------------- |
-| `AUTH_ENABLED`        | `1` 开启账号；本机 / App 内置服务保持 0                  |
+| `AUTH_ENABLED`        | `1` 开启账号；本机 / App 本地模式保持 0                  |
 | `TURSO_DATABASE_URL`  | `libsql://...`                                           |
 | `TURSO_AUTH_TOKEN`    | Turso 访问令牌                                           |
 | `INVITE_CODES`        | 逗号分隔的邀请码                                         |
@@ -198,7 +198,7 @@ PUT /api/sync/bookmarks            → { baseRev, data }
 **App Cookie 同步**（`apps/android/ui/src/stores/credential-sync.ts`）
 
 - 只对 App scope 开放，服务端 AES-256-GCM 加密后落库；Web 调 `/api/sync/credentials` 返回 403。
-- 默认关闭。输入过的 Cookie 明文留在 WebView 的 `toolbox:credential-vault`（与内置服务数据同一信任边界）；开启时先把本机 vault 合并上传（同名平台本机优先），再拉回云端值并写入内置解析服务。
+- 默认关闭。输入过的 Cookie 明文留在 WebView 的 `toolbox:credential-vault`（与本地接口状态同一信任边界）；开启时先把本机 vault 合并上传（同名平台本机优先），再拉回云端值并写入本地凭据。
 - 删除某个平台凭据会同步删除云端字段；「删除云端副本」会清空云端并关闭同步，本机凭据保留。
 
 ## 10. 已知风险

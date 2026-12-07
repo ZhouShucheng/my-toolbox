@@ -304,7 +304,7 @@ async function main() {
     await page.goto(APP_URL, { waitUntil: 'load' })
     await page.getByRole('heading', { level: 1, name: '视频解析' }).waitFor()
     await page.getByText('解析服务已连接 · v0.1.0-mock').waitFor()
-    console.log('✓ App 启动后自动连接内置解析服务')
+    console.log('✓ App 启动后自动连接本地接口（冒烟用 mock 服务）')
 
     await page.getByRole('button', { name: '设置', exact: true }).click()
     const settingsDialog = page.getByRole('dialog', { name: '解析服务' })
@@ -337,7 +337,7 @@ async function main() {
     await templateDialog.getByRole('button', { name: '取消' }).click()
 
     await settingsDialog.getByRole('button', { name: '取消' }).click()
-    console.log('✓ App 解析设置只保留画质、历史、Cookie、第三方和文件名模板，地址与 Token 自动注入')
+    console.log('✓ App 解析设置只保留画质、历史、Cookie、第三方和文件名模板，地址与 Token 自动配置')
 
     const shareInput = page.getByRole('textbox', { name: '分享文案' })
     await shareInput.fill('冒烟测试 https://v.douyin.com/mock/')

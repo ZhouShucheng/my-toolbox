@@ -8,7 +8,7 @@
 | ------------------------------ | --------------------------------------------------------------- |
 | `apps/web`                     | Web 入口：JSON 格式化、书签管理、视频直链解析；可安装、离线可用 |
 | `apps/android/ui`              | Android 完整功能前端：解析、任务、下载、历史、设置              |
-| `apps/android`                 | Android 壳：WebView + 内置 Node + ffmpeg，内部端口 18787        |
+| `apps/android`                 | Android 壳：WebView + 本地解析 bundle + ffmpeg，18787 静态服务  |
 | `apps/ios`                     | iOS 方案占位；后续 SwiftUI + AVFoundation，不嵌入 Node / ffmpeg |
 | `apps/services/media-resolver` | 解析服务，端口 8787，提供直链、计划和完整下载接口               |
 | `packages/contract`            | `MediaPlan` JSON Schema 与契约测试                              |
@@ -17,7 +17,7 @@
 
 Web 只做**直链**：服务端解析平台 CDN 地址，文件由浏览器直接下载，服务器不代理媒体。Android App 做**完整下载**：解析、下载、1080P 合流、实况动图、抽音频、历史和文件名模板都在设备本地完成。云上部署可设 `ALLOW_SERVER_DOWNLOAD=0` 关闭完整下载，只保留直链和计划。
 
-服务端 `POST /api/plan` 返回 Web / App 共用的 `MediaPlan`（轨道、请求头、合流标记、文件名），只给地址、不代理媒体。契约在 `packages/contract`，客户端调用封装在 `packages/media-core`。
+服务端 `POST /api/plan` 返回 Web / iOS 共用的 `MediaPlan`（轨道、请求头、合流标记、文件名），只给地址、不代理媒体。契约在 `packages/contract`，客户端调用封装在 `packages/media-core`；Android 在本地解析后使用同一套命名和错误映射。
 
 前端说明见 [`apps/web/README.md`](apps/web/README.md)，App 入口见 [`apps/android/ui/README.md`](apps/android/ui/README.md)，服务说明见 [`apps/services/README.md`](apps/services/README.md)。
 
@@ -28,7 +28,7 @@ Web 只做**直链**：服务端解析平台 CDN 地址，文件由浏览器直�
 
 Web 端 B 站匿名最高 720p；B 站 1080P 合流、抽音频、实况动图在 Android App 里完成。
 
-云端服务可选开启账号（邀请码注册）：Web 用 Cookie 登录并同步书签，Android App 用 Bearer 登录并同步平台 Cookie；本机 / 内置服务模式不需要登录。细节见 [`docs/accounts-sync.md`](docs/accounts-sync.md)。
+云端服务可选开启账号（邀请码注册）：Web 用 Cookie 登录并同步书签，Android App 用 Bearer 登录并同步平台 Cookie；本机 / App 本地模式不需要登录。细节见 [`docs/accounts-sync.md`](docs/accounts-sync.md)。
 
 ## 快速开始
 
@@ -72,7 +72,7 @@ NODE_OPTIONS="--dns-result-order=ipv4first --no-network-family-autoselection" \
 apps/
 ├── web/                          Web 入口：直链 + JSON / 书签工具
 ├── android/ui/                   Android 完整功能前端
-├── android/                      Android 壳：WebView + 内置 Node
+├── android/                      Android 壳：WebView + 本地解析 bundle
 ├── ios/                          iOS 方案占位
 └── services/
     ├── media-resolver/           抖音 / 快手 / B 站解析服务

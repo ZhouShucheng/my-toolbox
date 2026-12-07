@@ -33,7 +33,7 @@
         </activity>
 
         <service
-            android:name=".NodeService"
+            android:name=".MediaService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
     </application>

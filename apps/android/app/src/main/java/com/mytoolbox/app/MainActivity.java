@@ -15,8 +15,6 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
-import android.os.Handler;
-import android.os.Looper;
 import android.provider.MediaStore;
 import android.util.Base64;
 import android.util.Log;
@@ -34,6 +32,7 @@ import android.widget.FrameLayout;
 import android.widget.TextView;
 
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -41,31 +40,32 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLDecoder;
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicInteger;
 
 public class MainActivity extends android.app.Activity {
     private static final String TAG = "MyToolboxApp";
     private static final int NOTIFICATION_REQUEST = 1;
-    private static final String LOCAL_ORIGIN = "http://127.0.0.1:" + NodeService.PORT;
+    private static final String LOCAL_ORIGIN = "http://127.0.0.1:18787";
     private static final String DOWNLOAD_CHANNEL_ID = "toolbox-download";
     private static final AtomicInteger DOWNLOAD_NOTIFICATION_ID = new AtomicInteger(1000);
 
     private WebView webView;
     private TextView loading;
+    private NativeHost host;
+    private StaticServer server;
     private volatile boolean pageLoaded = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        host = new NativeHost(this);
         createDownloadChannel();
 
         FrameLayout root = new FrameLayout(this);
         webView = new WebView(this);
         loading = new TextView(this);
-        loading.setText("正在启动内置解析服务…");
+        loading.setText("正在启动本地解析引擎…");
         loading.setTextSize(15);
         loading.setGravity(android.view.Gravity.CENTER);
         root.addView(webView, new FrameLayout.LayoutParams(
@@ -81,14 +81,26 @@ public class MainActivity extends android.app.Activity {
         configureWebView();
         requestNotificationPermission();
 
-        Intent service = new Intent(this, NodeService.class);
+        Intent service = new Intent(this, MediaService.class);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             startForegroundService(service);
         } else {
             startService(service);
         }
 
-        waitForServer();
+        startServer();
+    }
+
+    private void startServer() {
+        try {
+            server = new StaticServer(this);
+            server.start();
+            loadLocalPage();
+        } catch (Exception error) {
+            server = null;
+            Log.e(TAG, "cannot start local static server", error);
+            showStartupError();
+        }
     }
 
     private void configureWebView() {
@@ -114,8 +126,8 @@ public class MainActivity extends android.app.Activity {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri uri = request.getUrl();
-                String host = uri.getHost();
-                if ("127.0.0.1".equals(host) || "localhost".equals(host)) return false;
+                String hostName = uri.getHost();
+                if ("127.0.0.1".equals(hostName) || "localhost".equals(hostName)) return false;
                 try {
                     startActivity(new Intent(Intent.ACTION_VIEW, uri));
                 } catch (Exception error) {
@@ -139,6 +151,7 @@ public class MainActivity extends android.app.Activity {
             }
         });
 
+        webView.addJavascriptInterface(host, "ToolboxHost");
         webView.addJavascriptInterface(new NativeBridge(), "ToolboxNative");
     }
 
@@ -238,57 +251,30 @@ public class MainActivity extends android.app.Activity {
         return base;
     }
 
-    private void waitForServer() {
-        new Thread(() -> {
-            String token = "";
-            for (int attempt = 0; attempt < 90; attempt++) {
-                if (isHealthy()) {
-                    token = NodeService.readToken(this);
-                    if (!token.isEmpty()) break;
-                }
-                try {
-                    Thread.sleep(500);
-                } catch (InterruptedException error) {
-                    return;
-                }
-            }
-            final String finalToken = token;
-            new Handler(Looper.getMainLooper()).post(() -> {
-                if (finalToken.isEmpty()) {
-                    showStartupError();
-                    return;
-                }
-                try {
-                    String encoded = URLEncoder.encode(finalToken, StandardCharsets.UTF_8.name());
-                    webView.loadUrl(LOCAL_ORIGIN + "/bootstrap?token=" + encoded);
-                } catch (Exception error) {
-                    showStartupError();
-                }
-            });
-        }, "toolbox-health").start();
+    private void loadLocalPage() {
+        webView.loadUrl(LOCAL_ORIGIN + "/");
     }
 
-    private boolean isHealthy() {
-        HttpURLConnection connection = null;
-        try {
-            connection = (HttpURLConnection) new URL(LOCAL_ORIGIN + "/health").openConnection();
-            connection.setConnectTimeout(1200);
-            connection.setReadTimeout(1200);
-            return connection.getResponseCode() == 200;
-        } catch (Exception error) {
-            return false;
-        } finally {
-            if (connection != null) connection.disconnect();
+    private static File findIndexedFile(File dir, String index) {
+        File[] files = dir.isDirectory() ? dir.listFiles() : null;
+        if (files == null) return null;
+        for (File file : files) {
+            if (file.isFile() && file.getName().startsWith(index + ".")) return file;
         }
+        return null;
+    }
+
+    private static File findPrefixedFile(File dir, String prefix) {
+        File[] files = dir.isDirectory() ? dir.listFiles() : null;
+        if (files == null) return null;
+        for (File file : files) {
+            if (file.isFile() && file.getName().startsWith(prefix)) return file;
+        }
+        return null;
     }
 
     private void showStartupError() {
-        String detail = NodeService.readLastError(this);
-        if (detail.length() > 900) detail = detail.substring(0, 900);
-        loading.setText(
-                "解析服务启动失败\n" +
-                        (detail.isEmpty() ? "请退出后重新打开 App" : detail)
-        );
+        loading.setText("本地页面加载失败\n请退出后重新打开 App");
         loading.setVisibility(View.VISIBLE);
     }
 
@@ -310,6 +296,10 @@ public class MainActivity extends android.app.Activity {
 
     @Override
     protected void onDestroy() {
+        if (server != null) {
+            server.stop();
+            server = null;
+        }
         if (webView != null) {
             webView.destroy();
             webView = null;
@@ -353,6 +343,21 @@ public class MainActivity extends android.app.Activity {
     private void saveUrlStream(String url, String fileName) {
         final int notificationId = DOWNLOAD_NOTIFICATION_ID.incrementAndGet();
         final String mimeType = mimeForFileName(fileName);
+        Uri parsed = Uri.parse(url);
+        String hostName = parsed.getHost();
+        String path = parsed.getPath();
+        boolean localFile = ("127.0.0.1".equals(hostName) || "localhost".equals(hostName))
+                && path != null
+                && (path.startsWith("/media/") || path.startsWith("/cover/"));
+        if (localFile) {
+            File source = localFileForUrl(parsed);
+            if (source == null) {
+                notifyFinal(notificationId, "下载失败", fileName, null, null);
+                return;
+            }
+            saveLocalFile(source, fileName, mimeType, notificationId);
+            return;
+        }
         HttpURLConnection connection = null;
         boolean saved = false;
         try {
@@ -395,6 +400,54 @@ public class MainActivity extends android.app.Activity {
             if (!saved) notifyFinal(notificationId, "下载失败", fileName, null, null);
         } finally {
             if (connection != null) connection.disconnect();
+        }
+    }
+
+    private File localFileForUrl(Uri uri) {
+        String path = uri.getPath();
+        if (path == null) return null;
+        String[] parts = path.split("/");
+        if (parts.length < 3) return null;
+        String job = Uri.decode(parts[2]);
+        File dir = new File(host.mediaDir(), job);
+        if ("media".equals(parts[1]) && parts.length >= 4) {
+            return findIndexedFile(dir, Uri.decode(parts[3]));
+        }
+        if ("cover".equals(parts[1])) return findPrefixedFile(dir, "cover.");
+        return null;
+    }
+
+    private void saveLocalFile(File source, String fileName, String mimeType, int notificationId) {
+        boolean saved = false;
+        try {
+            long total = source.length();
+            notifyProgress(notificationId, fileName, total, 0);
+            Uri target = createOutput(fileName, mimeType);
+            OutputStream out = target == null ? null : openOutput(target);
+            if (out == null) {
+                notifyFinal(notificationId, "下载失败", fileName, null, null);
+                return;
+            }
+            long loaded = 0;
+            long lastUpdate = 0;
+            try (InputStream in = new FileInputStream(source); OutputStream stream = out) {
+                byte[] buffer = new byte[64 * 1024];
+                int read;
+                while ((read = in.read(buffer)) != -1) {
+                    stream.write(buffer, 0, read);
+                    loaded += read;
+                    long now = System.currentTimeMillis();
+                    if (now - lastUpdate > 200) {
+                        notifyProgress(notificationId, fileName, total, loaded);
+                        lastUpdate = now;
+                    }
+                }
+            }
+            saved = true;
+            notifyFinal(notificationId, "下载完成", fileName, target, mimeType);
+        } catch (Exception error) {
+            Log.e(TAG, "save local file failed: " + fileName, error);
+            if (!saved) notifyFinal(notificationId, "下载失败", fileName, null, null);
         }
     }
 

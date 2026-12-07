@@ -41,7 +41,7 @@ Token 首次启动生成到 `apps/services/data/token.txt`，权限 `600`。
 }
 ```
 
-`appMode` 为 true 时表示请求来自 Android App 内置模式；`appDownloadUrl` 是 Web 上「下载完整版 App」按钮的链接。
+`appMode` 在解析服务里固定为 false；Android 的本地接口层有自己的 `/api/config`，不会调用这里。`appDownloadUrl` 是 Web 上「下载完整版 App」按钮的链接。
 
 `serverDownload` 为 `false` 时，`/api/resolve` 和 `/api/jobs/*` 全部返回 `403 SERVER_DOWNLOAD_DISABLED`，部署只提供直链解析；由 `ALLOW_SERVER_DOWNLOAD=0` 控制。
 

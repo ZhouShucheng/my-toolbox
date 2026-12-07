@@ -1,6 +1,7 @@
 import {
   dateTimeParts,
   MAX_FILE_BASE_BYTES,
+  renderCoverFileNameBase,
   renderFileNameBase,
   truncateUtf8,
   type FileNameFields,
@@ -128,4 +129,24 @@ export function nameMediaAssets(
       : null
 
   return { names, archiveBase }
+}
+
+/** 封面文件名；纯视频 / 实况结果才有，图文返回 null。 */
+export function nameCoverFileName(resolved: ResolvedMedia): string | null {
+  if (resolved.kind === 'images' || !resolved.cover) return null
+  const source = resolved.items.find((media) => media.kind === 'video') ?? resolved.items[0]
+  if (!source) return null
+
+  const context: NamingContext = {
+    now: dateTimeParts(Date.now()),
+    published: resolved.publishedAt ? dateTimeParts(resolved.publishedAt) : null,
+    platform: platformLabel(resolved.platform),
+    kind: kindLabel(resolved.kind),
+    title: resolved.title,
+    author: resolved.author
+  }
+  const base = renderCoverFileNameBase(namingFields(context, source, 1))
+  if (!base) return null
+  const extension = imageExtension(resolved.cover)
+  return `${truncateUtf8(`${base}_封面`, MAX_FILE_BASE_BYTES - extension.length)}${extension}`
 }

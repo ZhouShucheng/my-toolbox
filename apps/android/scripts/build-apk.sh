@@ -21,6 +21,16 @@ JNI="$APP/jniLibs/arm64-v8a"
 rm -rf "$BUILD"
 mkdir -p "$BUILD/gen" "$BUILD/classes" "$BUILD/dex"
 
+# 本地接口与解析 bundle 随 APK 内置，不在运行时下载可执行代码。
+if [ ! -f "$APP/assets/web/index.html" ]; then
+  echo "缺少 assets/web，请先构建 apps/android/ui 并复制 dist"
+  exit 1
+fi
+mkdir -p "$APP/assets/web"
+cp web/local-api.js "$APP/assets/web/local-api.js"
+cp ../services/media-resolver/dist/parse-bundle.js "$APP/assets/web/parse-bundle.js"
+rm -rf "$APP/assets/server"
+
 echo "== compile resources =="
 $QEMU "$AAPT2" compile --dir "$APP/res" -o "$BUILD/res.zip"
 
@@ -56,8 +66,9 @@ apk, dex, jni = sys.argv[1], sys.argv[2], sys.argv[3]
 with zipfile.ZipFile(apk, 'a', zipfile.ZIP_DEFLATED) as z:
     z.write(dex, 'classes.dex')
     for name in sorted(os.listdir(jni)):
-        if name.endswith('.so'):
-            z.write(os.path.join(jni, name), 'lib/arm64-v8a/' + name)
+        if not name.endswith('.so'): continue
+        if name in ('libnode.so', 'libnode_bridge.so'): continue
+        z.write(os.path.join(jni, name), 'lib/arm64-v8a/' + name)
 PY
 
 echo "== align =="

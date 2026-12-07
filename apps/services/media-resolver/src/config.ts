@@ -28,7 +28,7 @@ export const config = {
   directProbeOrigin: process.env.DIRECT_PROBE_ORIGIN ?? 'http://127.0.0.1:5173',
   allowServerDownload:
     process.env.ALLOW_SERVER_DOWNLOAD !== '0' && process.env.ALLOW_SERVER_DOWNLOAD !== 'false',
-  appMode: process.env.APP_MODE === '1' || process.env.APP_MODE === 'true',
+  appMode: false,
   authEnabled: process.env.AUTH_ENABLED === '1' || process.env.AUTH_ENABLED === 'true',
   tursoUrl: process.env.TURSO_DATABASE_URL?.trim() ?? '',
   tursoToken: process.env.TURSO_AUTH_TOKEN?.trim() ?? '',
@@ -43,7 +43,6 @@ export const config = {
   trustProxy: process.env.TRUST_PROXY === '1' || process.env.TRUST_PROXY === 'true',
   syncEncryptionKey: process.env.SYNC_ENCRYPTION_KEY?.trim() ?? '',
   appDownloadUrl: process.env.APP_DOWNLOAD_URL ?? '',
-  webDir: process.env.WEB_DIR ?? '',
   ffmpegPath: process.env.FFMPEG_PATH ?? 'ffmpeg',
   ffprobePath: process.env.FFPROBE_PATH ?? 'ffprobe',
   downloadTimeoutMs: Number(process.env.DOWNLOAD_TIMEOUT_MS ?? 10 * 60_000),
