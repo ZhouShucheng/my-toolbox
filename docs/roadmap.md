@@ -1,18 +1,15 @@
 # 长期架构与执行计划
 
-- 状态：执行中（P0 / P1 / P2 完成；P3 客户端与本机验证完成，云端待定）
+- 状态：执行中（P0–P3.6、云端解析、公网 Web、CI 质量门已完成；P4 Android 瘦身与 iOS 待做）
 - 目标：Web 免费直链；Android / iOS 软件提供完整功能；解析只维护一份。
 
 ## 0. 当前建议顺序
 
-1. **回归验证新 APK**：共享客户端迁移后的真机回归（默认模板下载、音频、通知、直接打开、历史、B 站 1080P）。
-2. **云端解析**：选 VPS / 容器 / Cloudflare Tunnel，部署 `ALLOW_SERVER_DOWNLOAD=0` 服务，用不同公网 IP 跑 `verify-bilibili.mjs`。
-3. **公网 Web**：把 `apps/web/dist` 部署到 Cloudflare Pages，验证 HTTPS、PWA、CORS 和直链保存。
-4. **Android 瘦身**：P4 的 `MediaEngine`，评估云端解析 + 原生合流，减少 Node / ffmpeg 依赖。
-5. **iOS**：先用 SwiftUI 验证 `/api/plan` + AVFoundation 合流，再决定 MVP。
-6. **发布与 CI**：GitHub Actions、Release APK、TestFlight。
+1. **P4 Android 瘦身**：抽 `MediaEngine`，评估云端解析 + 原生合流，减少 Node / ffmpeg 依赖，APK 目标 15 MB 内。
+2. **发布**：Android Release APK / GitHub Releases；APK 自动构建需要先解决 Node、ffmpeg 二进制来源。
+3. **iOS**：先用 SwiftUI 验证 `/api/plan` + AVFoundation 合流，再决定 MVP（当前不做，留待以后）。
 
-原则：云端解析和公网 Web 先落地，再投入 Android 瘦身与 iOS；不要同时开三条战线。
+原则：先把 Android 媒体引擎和体积做完，再投入 iOS；不要同时开两条战线。
 
 ## 1. 已确认的决策
 
@@ -70,8 +67,8 @@ docs/
 ```text
 apps/
   web/                         Web 入口：只直链 + App 下载 CTA
-  app/                         Android 前端入口：完整功能
-  android/                     Android 壳（加载 apps/android/ui）
+  android/ui/                  Android 前端入口：完整功能（解析 / 书签 / 工具 / 设置）
+  android/                     Android 壳（加载 apps/android/ui/dist）
   ios/                         iOS SwiftUI 客户端
   services/media-resolver/     解析服务（本地 / 云端同一份代码）
 packages/
@@ -83,10 +80,8 @@ docs/
 
 当前缺口：
 
-- App 页面仍通过 `apiFetch` 直连 `/api/resolve` / `/api/jobs`；P3 要收敛到共享客户端。
-- 没有 `MediaEngine` 抽象，ffmpeg 调用仍在服务端。
-- `/api/direct` 还没有改成由 `MediaPlan` 映射。
-- B 站云端 1080P 签名地址是否绑 IP 尚未验证。
+- 没有 `MediaEngine` 抽象，ffmpeg 调用仍在解析服务里；APK 约 42 MB。
+- `/api/direct` 仍是独立实现，和 `/api/plan` 各算一遍直链。
 - iOS 只有方案占位，没有工程。
 
 ## 4. MediaPlan 契约（草案）
@@ -163,7 +158,7 @@ docs/
 - [x] 输出 `assets`、`requiresMerge`、`headers`、`fileName`；`expiresAt` 暂缺省。
 - [ ] `/api/direct` 改成由 `/api/plan` 映射，保持旧字段兼容（推迟到 P2，避免破坏 Web）。
 - [x] 契约单测：progressive / dash / images / live / extractAudio。
-- [ ] 验证云端解析 B 站 1080P 的签名地址是否绑 IP；需要先部署云端服务，未验证前 B 站 1080P 仍视为风险。
+- [x] 验证云端解析 B 站 1080P 的签名地址是否绑 IP（P3.5 已跨 IP 验证，未绑定解析服务器 IP）。
 
 验收：`/api/plan` 可返回 MediaPlan，schema、类型、服务端映射和客户端调用有测试；Web 仍走 `/api/direct`，客户端迁移在 P2 / P3 / P5。
 
@@ -264,14 +259,15 @@ docs/
 
 验收：TestFlight 可安装，覆盖主要平台和格式。
 
-### P7：发布与 CI（持续）
+### P7：发布与 CI（进行中）
 
-- [ ] GitHub Actions：format / lint / typecheck / test / build；Web 部署；Android APK 构建。
-- [ ] 解析服务部署（限流、鉴权、`ALLOW_SERVER_DOWNLOAD=0`）。
-- [ ] Android Release APK / GitHub Releases。
+- [x] GitHub Actions 质量门：`.github/workflows/ci.yml` 在 push / PR 上跑 format / lint / typecheck / test / build。
+- [x] Web 部署：`.github/workflows/deploy-web.yml` 先过质量门再发布 Cloudflare Pages。
+- [x] 解析服务部署（限流、鉴权、`ALLOW_SERVER_DOWNLOAD=0`）。
+- [ ] Android APK 自动构建 / GitHub Releases：Node、ffmpeg 二进制不进 git，需先解决获取与缓存方式。
 - [ ] iOS TestFlight。
-- [ ] 契约测试在三个客户端共用。
-- [ ] 文档收尾（见第 8 节）。
+- [ ] 契约测试三端共用：目前只有 `packages/contract` 的样本测试，服务端真实输出和客户端响应都还没用 schema 校验。
+- [x] 文档收尾（见第 8 节）。
 
 ## 6. 关键风险
 
@@ -314,8 +310,8 @@ docs/
 4. P3 共享 API 客户端 + 本机部署与 B 站同 IP 验证（已完成）。
 5. P3.5 云端解析 + 公网 Web（已完成）。
 6. P3.6 账号与数据同步（已完成；剩余账号删除，见 [`accounts-sync.md`](accounts-sync.md)）。
-7. P4 Android 媒体处理引擎与体积优化。
-8. P5 / P6 iOS 可行性验证与 MVP。
-9. P7 发布与 CI。
+7. P7 CI 质量门（已完成）；剩余 APK 自动构建与 Release。
+8. P4 Android 媒体处理引擎与体积优化。
+9. P5 / P6 iOS 可行性验证与 MVP（当前不做，留待以后）。
 
-原则：**先把接口调用收敛到共享客户端并验证云端，再谈原生媒体引擎和 iOS；不要先写 iOS UI。**
+原则：**先把 Android 媒体引擎和体积做完，再回到 iOS；不要先写 iOS UI。**

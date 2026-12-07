@@ -46,7 +46,8 @@ docs/                            文档索引与长期路线图
 - **文档只在任务收尾更新一次**：代码、测试、构建通过后（改 UI 再加 smoke），统一更新相关文档并随最后一次提交；纯讨论、调研不改文档。
 - 文档记录**当前状态**，不写变更日志；只改受影响章节，不按日期追加“今天改了什么”。之前不能用、后来能用的能力要删掉旧限制。
 - 提交前在仓库根跑：`pnpm format:check`、`pnpm lint`、`pnpm typecheck`、`pnpm test`；改 UI 再加 `pnpm build && pnpm smoke`（`pnpm build` 构建 Web 和 App 两个入口）。
-- 只做本地提交；当前仓库没有配置远程仓库，不要 `git push`、不要创建 GitHub 仓库。
+- 同样这些检查由 `.github/workflows/ci.yml` 在 push / PR 上自动跑；`.github/workflows/deploy-web.yml` 的质量门通过后才发布 Web。
+- 只做本地提交；远程仓库已配置为 GitHub，但只有用户明确要求时才 `git push`，不要新建仓库。
 - 接口改动两边一起改：服务端契约 `apps/services/media-resolver/docs/api.md`，前端摘要 `apps/web/docs/media.md`。
 - 每个服务一个目录：`apps/services/<name>/`；端口从 `apps/services/docs/ports.md` 领取，不重复占用。
 - 平台相关的解析代码放在服务目录下、以平台命名的子目录里，例如 `apps/services/media-resolver/douyin/`；加平台不改其他平台目录。
