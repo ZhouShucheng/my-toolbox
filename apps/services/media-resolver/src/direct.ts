@@ -1,13 +1,7 @@
 import { config } from './config.ts'
 import type { FileNameTemplates } from './filename.ts'
 import { nameMediaAssets } from './naming.ts'
-import type {
-  DirectReason,
-  LiveInfo,
-  MediaKind,
-  MediaSource,
-  ResolvedMedia
-} from './platform.ts'
+import type { DirectReason, LiveInfo, MediaKind, MediaSource, ResolvedMedia } from './platform.ts'
 
 export interface PublicDirectItem {
   index: number
