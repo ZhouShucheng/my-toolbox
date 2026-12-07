@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { enrichDouyinDirect } from '../douyin/direct.ts'
+import { nodeHost } from '../src/host-node.ts'
 import type { ResolvedMedia } from '../src/platform.ts'
 
 test('抖音 CDN 探测失败时仍返回播放地址，交给客户端跟随 302', async () => {
@@ -30,7 +31,7 @@ test('抖音 CDN 探测失败时仍返回播放地址，交给客户端跟随 30
       ]
     }
 
-    await enrichDouyinDirect(resolved, 1080, AbortSignal.timeout(2000))
+    await enrichDouyinDirect(resolved, 1080, AbortSignal.timeout(2000), nodeHost)
     assert.match(resolved.items[0]?.direct?.openUrl ?? '', /aweme\/v1\/play/)
     assert.equal(resolved.items[0]?.direct?.fetchUrl, undefined)
     assert.equal(resolved.items[1]?.direct?.reason, 'AUDIO_REQUIRES_FFMPEG')
@@ -68,7 +69,7 @@ test('抖音跟完 302 但探测失败时，仍把 CDN 地址交给设备直接�
       ]
     }
 
-    await enrichDouyinDirect(resolved, 1080, AbortSignal.timeout(2000))
+    await enrichDouyinDirect(resolved, 1080, AbortSignal.timeout(2000), nodeHost)
     assert.equal(resolved.items[0]?.label, '1080p')
     assert.equal(
       resolved.items[0]?.direct?.fetchUrl,

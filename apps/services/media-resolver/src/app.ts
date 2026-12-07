@@ -28,8 +28,9 @@ import {
 import { AppError, toPublicError } from './errors.ts'
 import { validateFileNameTemplates } from './filename.ts'
 import { toPublicDirectResult } from './direct.ts'
-import { listThirdParty, removeThirdParty, setThirdParty } from './third-party.ts'
+import { listThirdParty, removeThirdParty, setThirdParty } from './third-party-store.ts'
 import { sendFile } from './files.ts'
+import { nodeHost } from './host-node.ts'
 import {
   cancelJob,
   createJob,
@@ -565,10 +566,15 @@ export function buildServer(options: ServerOptions): FastifyInstance {
       }
 
       const templates = validateFileNameTemplates(request.body.fileNameTemplate)
-      const resolved = await adapter.resolve(text, AbortSignal.timeout(config.directTimeoutMs), {
-        maxHeight: request.body.maxHeight,
-        direct: true
-      })
+      const resolved = await adapter.resolve(
+        text,
+        AbortSignal.timeout(config.directTimeoutMs),
+        {
+          maxHeight: request.body.maxHeight,
+          direct: true
+        },
+        nodeHost
+      )
       return { result: toPublicDirectResult(resolved, templates) }
     }
   )
@@ -613,11 +619,16 @@ export function buildServer(options: ServerOptions): FastifyInstance {
       }
 
       const templates = validateFileNameTemplates(request.body.fileNameTemplate)
-      const resolved = await adapter.resolve(text, AbortSignal.timeout(config.directTimeoutMs), {
-        maxHeight: request.body.maxHeight,
-        plan: true
-      })
-      return { plan: toMediaPlan(resolved, templates) }
+      const resolved = await adapter.resolve(
+        text,
+        AbortSignal.timeout(config.directTimeoutMs),
+        {
+          maxHeight: request.body.maxHeight,
+          plan: true
+        },
+        nodeHost
+      )
+      return { plan: toMediaPlan(resolved, templates, nodeHost) }
     }
   )
 

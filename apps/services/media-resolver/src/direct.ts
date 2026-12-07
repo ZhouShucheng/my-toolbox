@@ -1,5 +1,5 @@
-import { config } from './config.ts'
 import type { FileNameTemplates } from './filename.ts'
+import type { HostResponseHeaders, MediaHost } from './host.ts'
 import { nameMediaAssets } from './naming.ts'
 import type { DirectReason, LiveInfo, MediaKind, MediaSource, ResolvedMedia } from './platform.ts'
 
@@ -48,7 +48,7 @@ interface ProbeOptions {
 }
 
 /** 从 Range 响应里取出文件总大小 */
-export function parseTotalSize(headers: Headers): number | undefined {
+export function parseTotalSize(headers: HostResponseHeaders): number | undefined {
   const range = headers.get('content-range')
   const match = range ? /\/(\d+)\s*$/.exec(range) : null
   if (match) return Number(match[1])
@@ -61,7 +61,11 @@ export function parseTotalSize(headers: Headers): number | undefined {
  * 服务端只发一个 1 字节请求，确认直链可用、大小和浏览器能否跨域读取。
  * 不跟随任意域名：传入 allowHost 时逐跳校验。
  */
-export async function probeDirectUrl(start: string, options: ProbeOptions): Promise<DirectProbe> {
+export async function probeDirectUrl(
+  start: string,
+  options: ProbeOptions,
+  host: MediaHost
+): Promise<DirectProbe> {
   let current = start
   const maxHops = options.maxHops ?? 5
 
@@ -76,16 +80,17 @@ export async function probeDirectUrl(start: string, options: ProbeOptions): Prom
       return { ok: false, fetchable: false, finalUrl: current }
     }
 
-    let response: Response
+    let response
     try {
-      response = await fetch(url, {
+      response = await host.request(url.toString(), {
         method: 'GET',
         redirect: 'manual',
         signal: options.signal,
+        timeoutMs: host.directTimeoutMs,
         headers: {
           accept: '*/*',
           ...options.headers,
-          origin: config.directProbeOrigin,
+          origin: host.directProbeOrigin,
           range: 'bytes=0-0'
         }
       })
@@ -95,7 +100,7 @@ export async function probeDirectUrl(start: string, options: ProbeOptions): Prom
 
     const location = response.headers.get('location')
     if (response.status >= 300 && response.status < 400 && location) {
-      await response.body?.cancel().catch(() => undefined)
+      await response.discard()
       let next: URL
       try {
         next = new URL(location, url)
@@ -112,7 +117,7 @@ export async function probeDirectUrl(start: string, options: ProbeOptions): Prom
     const size = parseTotalSize(response.headers)
     const fetchable = response.headers.get('access-control-allow-origin') === '*'
     const contentType = response.headers.get('content-type') ?? undefined
-    await response.body?.cancel().catch(() => undefined)
+    await response.discard()
     return { ok: response.ok, fetchable, finalUrl: current, size, contentType }
   }
 

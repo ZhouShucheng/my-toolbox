@@ -1,5 +1,5 @@
-import { config } from '../src/config.ts'
 import { AppError } from '../src/errors.ts'
+import type { MediaHost } from '../src/host.ts'
 
 export const KUAISHOU_HOSTS = new Set([
   'kuaishou.com',
@@ -104,24 +104,28 @@ export function parsePhotoId(url: URL): string | null {
   return null
 }
 
-export async function expandShortLink(url: URL, signal: AbortSignal): Promise<URL> {
+export async function expandShortLink(
+  url: URL,
+  signal: AbortSignal,
+  host: MediaHost
+): Promise<URL> {
   let current = url
 
   for (let hop = 0; hop < 6; hop += 1) {
     if (parsePhotoId(current)) return current
 
-    let response: Response
+    let response
     try {
-      response = await fetch(current, {
+      response = await host.request(current.toString(), {
         redirect: 'manual',
-        headers: { 'user-agent': config.userAgent, accept: '*/*' },
+        headers: { 'user-agent': host.userAgent, accept: '*/*' },
         signal
       })
     } catch (error) {
       if (signal.aborted) throw error
       throw new AppError('SHORTLINK_FAILED', '短链展开失败，请稍后重试')
     }
-    await response.body?.cancel().catch(() => undefined)
+    await response.discard()
 
     const location = response.headers.get('location')
     if (!location) return current

@@ -1,45 +1,42 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
-import { paths } from '../src/config.ts'
 import { AppError } from '../src/errors.ts'
+import type { MediaHost } from '../src/host.ts'
 
 interface TtwidState {
   value: string
   fetchedAt: number
 }
 
-const STATE_PATH = join(paths.state, 'ttwid.json')
+const STATE_KEY = 'ttwid'
 const TTL_MS = 7 * 24 * 60 * 60_000
 const REGISTER_URL = 'https://ttwid.bytedance.com/ttwid/union/register/'
 
 let cached: TtwidState | null = null
 
-function readState(): TtwidState | null {
+function readState(host: MediaHost): TtwidState | null {
   try {
-    if (!existsSync(STATE_PATH)) return null
-    const parsed = JSON.parse(readFileSync(STATE_PATH, 'utf8')) as TtwidState
-    if (typeof parsed.value !== 'string' || typeof parsed.fetchedAt !== 'number') return null
+    const parsed = host.state.get<TtwidState>(STATE_KEY)
+    if (!parsed || typeof parsed.value !== 'string' || typeof parsed.fetchedAt !== 'number') {
+      return null
+    }
     return parsed
   } catch {
     return null
   }
 }
 
-export async function getTtwid(signal: AbortSignal): Promise<string> {
-  const state = cached ?? readState()
-  if (state && Date.now() - state.fetchedAt < TTL_MS) {
+export async function getTtwid(signal: AbortSignal, host: MediaHost): Promise<string> {
+  const state = cached ?? readState(host)
+  if (state && host.now() - state.fetchedAt < TTL_MS) {
     cached = state
     return state.value
   }
-  return refreshTtwid(signal)
+  return refreshTtwid(signal, host)
 }
 
-export async function refreshTtwid(signal: AbortSignal): Promise<string> {
-  const timeout = AbortSignal.any([signal, AbortSignal.timeout(12_000)])
-
+export async function refreshTtwid(signal: AbortSignal, host: MediaHost): Promise<string> {
   let redirectUrl: string
   try {
-    const response = await fetch(REGISTER_URL, {
+    const response = await host.request(REGISTER_URL, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
@@ -51,7 +48,8 @@ export async function refreshTtwid(signal: AbortSignal): Promise<string> {
         cbUrlProtocol: 'https',
         union: true
       }),
-      signal: timeout
+      signal,
+      timeoutMs: 12_000
     })
     const payload = (await response.json()) as { redirect_url?: string }
     if (!response.ok || !payload.redirect_url) {
@@ -63,19 +61,15 @@ export async function refreshTtwid(signal: AbortSignal): Promise<string> {
     throw new AppError('TTWID_FAILED', '获取访问标识失败，请稍后重试')
   }
 
-  const callback = await fetch(redirectUrl, { signal: timeout })
-  const cookies = callback.headers.getSetCookie?.() ?? []
-  const cookie = cookies.find((item) => item.startsWith('ttwid='))
+  const callback = await host.request(redirectUrl, { signal, timeoutMs: 12_000 })
+  await callback.discard()
+  const cookie = callback.headers.getSetCookie().find((item) => item.startsWith('ttwid='))
   const value = cookie?.slice('ttwid='.length).split(';')[0]
   if (!value) throw new AppError('TTWID_FAILED', '访问标识格式异常')
 
-  const state: TtwidState = { value, fetchedAt: Date.now() }
+  const state: TtwidState = { value, fetchedAt: host.now() }
   cached = state
-  try {
-    writeFileSync(STATE_PATH, `${JSON.stringify(state)}\n`, { mode: 0o600 })
-  } catch {
-    // 状态写不进去也不影响本次请求
-  }
+  host.state.set(STATE_KEY, state)
   return value
 }
 

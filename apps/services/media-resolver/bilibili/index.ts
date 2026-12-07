@@ -1,19 +1,10 @@
-import { downloadExtractedAudio } from '../src/audio.ts'
+import { downloadExtractedAudio } from '../src/audio-download.ts'
 import type { MediaSource, PlatformAdapter } from '../src/platform.ts'
 import { downloadBilibiliAudio, downloadBilibiliImage, downloadBilibiliVideo } from './download.ts'
-import { resolveBilibili } from './resolve.ts'
-
-const URL_PATTERN = /https?:\/\/(?:[a-z0-9-]+\.)*(?:b23\.tv|bili2233\.cn|bilibili\.com)\//i
+import { bilibiliParser } from './parser.ts'
 
 export const bilibiliAdapter: PlatformAdapter = {
-  id: 'bilibili',
-  hosts: ['b23.tv', 'bili2233.cn', 'bilibili.com'],
-  match(input) {
-    return URL_PATTERN.test(input)
-  },
-  resolve(input, signal, options) {
-    return resolveBilibili(input, signal, options)
-  },
+  ...bilibiliParser,
   async download(item, dir, onProgress, signal) {
     if (item.kind === 'audio') {
       if (item.audioDirect) {

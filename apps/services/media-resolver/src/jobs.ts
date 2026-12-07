@@ -5,6 +5,7 @@ import { readdir, rename, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { AppError, type ErrorAction } from './errors.ts'
+import { nodeHost } from './host-node.ts'
 import { config, paths } from './config.ts'
 import {
   dateTimeParts,
@@ -519,9 +520,14 @@ async function runJob(job: JobRecord) {
     if (resolved) {
       log.info(`任务 ${job.id} 命中解析缓存（${job.adapter.id}）`)
     } else {
-      resolved = await job.adapter.resolve(job.input, signal, {
-        maxHeight: job.maxHeight
-      })
+      resolved = await job.adapter.resolve(
+        job.input,
+        signal,
+        {
+          maxHeight: job.maxHeight
+        },
+        nodeHost
+      )
       if (resolved.items.length > 0) resolveCache.set(cacheKey, resolved)
     }
     if (resolved.items.length === 0) throw new AppError('NO_MEDIA', '没有找到可下载的内容', 422)

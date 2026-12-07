@@ -1,13 +1,9 @@
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { test } from 'node:test'
-import {
-  extractThirdPartyVideoUrl,
-  fetchThirdPartyMotion,
-  getThirdPartyConfig,
-  hostOf,
-  listThirdParty
-} from '../src/third-party.ts'
+import { extractThirdPartyVideoUrl, fetchThirdPartyMotion, hostOf } from '../src/third-party.ts'
+import { getThirdPartyConfig, listThirdParty } from '../src/third-party-store.ts'
+import { nodeHost } from '../src/host-node.ts'
 
 function rememberEnv(keys: string[]) {
   const saved = new Map(keys.map((key) => [key, process.env[key]]))
@@ -80,7 +76,8 @@ test('第三方 API 返回内容经过域名校验后才可用', async () => {
       'https://v.douyin.com/x/',
       'douyin',
       () => false,
-      AbortSignal.timeout(5000)
+      AbortSignal.timeout(5000),
+      nodeHost
     )
     assert.equal(rejected, null)
 
@@ -88,7 +85,8 @@ test('第三方 API 返回内容经过域名校验后才可用', async () => {
       'https://v.douyin.com/x/',
       'douyin',
       (host) => host === 'provider.example.com',
-      AbortSignal.timeout(5000)
+      AbortSignal.timeout(5000),
+      nodeHost
     )
     assert.equal(accepted?.source, 'https://provider.example.com/motion.mp4')
   } finally {

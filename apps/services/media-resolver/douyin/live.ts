@@ -1,6 +1,5 @@
-import { createHash } from 'node:crypto'
-import { getCredential } from '../src/credentials.ts'
 import type { LiveUnavailableReason } from '../src/platform.ts'
+import type { MediaHost } from '../src/host.ts'
 import { fetchThirdPartyMotion } from '../src/third-party.ts'
 import type { DouyinItem } from './share.ts'
 import { isDouyinMediaHost } from './url.ts'
@@ -104,7 +103,13 @@ function encodeQueryValue(value: string) {
 }
 
 // 与官方 Web SDK 一致：规范化 query，补 uifid/timestamp 后按固定明文算 MD5。
-export function signWebDetailUrl(base: string, query: string, uifid: string, timestamp: number) {
+export function signWebDetailUrl(
+  base: string,
+  query: string,
+  uifid: string,
+  timestamp: number,
+  host: MediaHost
+) {
   const parts = query
     .split('&')
     .filter(Boolean)
@@ -122,7 +127,7 @@ export function signWebDetailUrl(base: string, query: string, uifid: string, tim
 
   const signedQuery = `${canonical}&timestamp=${timestamp}`
   const plain = `${uifid}_${timestamp}_${SALT}_${signedQuery}`
-  const signature = createHash('md5').update(plain).digest('hex').toLowerCase()
+  const signature = host.hash('md5', plain)
   return `${base}?${signedQuery}&x-secsdk-web-signature=${signature}`
 }
 
@@ -166,11 +171,12 @@ export async function fetchWebDetail(
   id: string,
   cookie: string,
   uifid: string,
-  signal: AbortSignal
+  signal: AbortSignal,
+  host: MediaHost
 ) {
   const cookies = cookieEntries(cookie)
   const msToken = cookies.get('mstoken')
-  const timestamp = Math.floor(Date.now() / 1000)
+  const timestamp = Math.floor(host.now() / 1000)
   const params: Record<string, string> = {
     aweme_id: id,
     aid: '6383',
@@ -189,10 +195,11 @@ export async function fetchWebDetail(
     `https://${DETAIL_HOST}/aweme/v1/web/aweme/detail/`,
     query,
     uifid,
-    timestamp
+    timestamp,
+    host
   )
 
-  const response = await fetch(url, {
+  const response = await host.request(url, {
     headers: {
       'user-agent': UA_DESKTOP,
       accept: 'application/json, text/plain, */*',
@@ -239,16 +246,17 @@ export async function getDouyinOriginCover(
   id: string,
   videoWidth: number | undefined,
   videoHeight: number | undefined,
-  signal: AbortSignal
+  signal: AbortSignal,
+  host: MediaHost
 ): Promise<OriginCover | null> {
-  const credential = getCredential('douyin')
+  const credential = host.getCredential('douyin')
   if (!credential) return null
   const uifid = cookieEntries(credential.cookie).get('uifid') ?? ''
   if (!uifid) return null
 
   let detail: WebDetail | undefined
   try {
-    const result = await fetchWebDetail(id, credential.cookie, uifid, signal)
+    const result = await fetchWebDetail(id, credential.cookie, uifid, signal, host)
     if (result.reason) return null
     detail = result.detail
   } catch (error) {
@@ -286,11 +294,12 @@ export async function getDouyinOriginCover(
 async function fetchLocalDouyinLive(
   item: DouyinItem,
   id: string,
-  signal: AbortSignal
+  signal: AbortSignal,
+  host: MediaHost
 ): Promise<LiveResult> {
   if (!item.images?.length) return { detected: false, videos: [] }
 
-  const credential = getCredential('douyin')
+  const credential = host.getCredential('douyin')
   if (!credential) return { detected: false, videos: [] }
 
   const cookies = cookieEntries(credential.cookie)
@@ -299,7 +308,7 @@ async function fetchLocalDouyinLive(
 
   let detail: WebDetail | undefined
   try {
-    const result = await fetchWebDetail(id, credential.cookie, uifid, signal)
+    const result = await fetchWebDetail(id, credential.cookie, uifid, signal, host)
     detail = result.detail
   } catch (error) {
     if (signal.aborted) throw error
@@ -331,16 +340,18 @@ export async function getDouyinLive(
   item: DouyinItem,
   id: string,
   input: string,
-  signal: AbortSignal
+  signal: AbortSignal,
+  host: MediaHost
 ): Promise<LiveResult> {
-  const local = await fetchLocalDouyinLive(item, id, signal)
+  const local = await fetchLocalDouyinLive(item, id, signal, host)
   if (!local.detected || local.videos.length > 0) return local
 
   const motion = await fetchThirdPartyMotion(
     input,
     'douyin',
-    (host, providerHost) => isDouyinMediaHost(host) || host === providerHost,
-    signal
+    (hostname, providerHost) => isDouyinMediaHost(hostname) || hostname === providerHost,
+    signal,
+    host
   )
   if (!motion) return local
 

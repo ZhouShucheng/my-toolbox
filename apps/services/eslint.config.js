@@ -5,7 +5,7 @@ import globals from 'globals'
 
 export default tseslint.config(
   {
-    ignores: ['node_modules/**', 'data/**', '.tools/**']
+    ignores: ['node_modules/**', 'data/**', '.tools/**', 'dist/**']
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,

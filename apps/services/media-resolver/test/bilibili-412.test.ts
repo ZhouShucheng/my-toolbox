@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { fetchView } from '../bilibili/api.ts'
+import { fetchView, resetBuvidCache } from '../bilibili/api.ts'
+import { nodeHost } from '../src/host-node.ts'
 
 test('B 站首次 412 时刷新 buvid 并重试一次', async () => {
   const originalFetch = globalThis.fetch
@@ -26,9 +27,12 @@ test('B 站首次 412 时刷新 buvid 并重试一次', async () => {
   }) as typeof fetch
 
   try {
+    resetBuvidCache(nodeHost)
     const view = await fetchView(
       { kind: 'video', bvid: 'BV1test' } as never,
-      AbortSignal.timeout(5_000)
+      AbortSignal.timeout(5_000),
+      undefined,
+      nodeHost
     )
     assert.equal(view.title, '测试')
     assert.equal(viewCalls, 2)
@@ -59,7 +63,8 @@ test('带 SESSDATA 的 Cookie 原样发送，不混入匿名 buvid', async () =>
     await fetchView(
       { kind: 'video', bvid: 'BV1test' } as never,
       AbortSignal.timeout(5_000),
-      'SESSDATA=abc; buvid3=user-b3'
+      'SESSDATA=abc; buvid3=user-b3',
+      nodeHost
     )
     assert.equal(seenCookie, 'SESSDATA=abc; buvid3=user-b3')
   } finally {

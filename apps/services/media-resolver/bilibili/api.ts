@@ -1,27 +1,29 @@
 import { AppError } from '../src/errors.ts'
+import type { MediaHost } from '../src/host.ts'
 import type { BilibiliTarget } from './url.ts'
 
 const API = 'https://api.bilibili.com'
-const UA_DESKTOP =
-  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
 const BUVID_TTL_MS = 6 * 60 * 60 * 1000
+const BUVID_KEY = 'buvid'
 
 /**
  * 浏览器访问 B 站接口时都会带 buvid3 / buvid4；机房 IP 缺少这两个指纹时
  * 容易被风控返回 412。这里用官方 finger/spi 接口取匿名指纹并缓存。
  */
-const BROWSER_HEADERS: Record<string, string> = {
-  'user-agent': UA_DESKTOP,
-  accept: 'application/json, text/plain, */*',
-  'accept-language': 'zh-CN,zh;q=0.9,en;q=0.8',
-  'sec-ch-ua': '"Chromium";v="131", "Not_A Brand";v="24"',
-  'sec-ch-ua-mobile': '?0',
-  'sec-ch-ua-platform': '"Windows"',
-  'sec-fetch-dest': 'empty',
-  'sec-fetch-mode': 'cors',
-  'sec-fetch-site': 'same-site',
-  referer: 'https://www.bilibili.com/',
-  origin: 'https://www.bilibili.com'
+function browserHeaders(host: MediaHost): Record<string, string> {
+  return {
+    'user-agent': host.bilibiliUserAgent,
+    accept: 'application/json, text/plain, */*',
+    'accept-language': 'zh-CN,zh;q=0.9,en;q=0.8',
+    'sec-ch-ua': '"Chromium";v="131", "Not_A Brand";v="24"',
+    'sec-ch-ua-mobile': '?0',
+    'sec-ch-ua-platform': '"Windows"',
+    'sec-fetch-dest': 'empty',
+    'sec-fetch-mode': 'cors',
+    'sec-fetch-site': 'same-site',
+    referer: 'https://www.bilibili.com/',
+    origin: 'https://www.bilibili.com'
+  }
 }
 
 interface ApiEnvelope<T> {
@@ -30,17 +32,21 @@ interface ApiEnvelope<T> {
   data?: T
 }
 
-let buvidCache: { value: string; expiresAt: number } | null = null
+interface BuvidState {
+  value: string
+  expiresAt: number
+}
+
 let buvidLoading: Promise<string | null> | null = null
 
-async function requestBuvidFromSpi(): Promise<string | null> {
+async function requestBuvidFromSpi(host: MediaHost): Promise<string | null> {
   try {
-    const response = await fetch(`${API}/x/frontend/finger/spi`, {
-      headers: BROWSER_HEADERS,
-      signal: AbortSignal.timeout(8_000)
+    const response = await host.request(`${API}/x/frontend/finger/spi`, {
+      headers: browserHeaders(host),
+      timeoutMs: 8_000
     })
     if (!response.ok) {
-      await response.body?.cancel().catch(() => undefined)
+      await response.discard()
       return null
     }
     const payload = (await response.json()) as { data?: { b_3?: string; b_4?: string } }
@@ -48,21 +54,26 @@ async function requestBuvidFromSpi(): Promise<string | null> {
     if (!buvid3) return null
     const parts = [`buvid3=${buvid3}`]
     if (payload.data?.b_4) parts.push(`buvid4=${payload.data.b_4}`)
-    parts.push(`b_nut=${Math.floor(Date.now() / 1000)}`)
+    parts.push(`b_nut=${Math.floor(host.now() / 1000)}`)
     return parts.join('; ')
   } catch {
     return null
   }
 }
 
-async function requestBuvidFromHomepage(): Promise<string | null> {
+async function requestBuvidFromHomepage(host: MediaHost): Promise<string | null> {
   try {
-    const response = await fetch('https://www.bilibili.com/', {
-      headers: { ...BROWSER_HEADERS, 'sec-fetch-site': 'none', 'sec-fetch-mode': 'navigate' },
-      signal: AbortSignal.timeout(8_000)
+    const response = await host.request('https://www.bilibili.com/', {
+      headers: {
+        ...browserHeaders(host),
+        'sec-fetch-site': 'none',
+        'sec-fetch-mode': 'navigate'
+      },
+      timeoutMs: 8_000
     })
-    await response.body?.cancel().catch(() => undefined)
-    const cookies = (response.headers.getSetCookie?.() ?? [])
+    await response.discard()
+    const cookies = response.headers
+      .getSetCookie()
       .map((entry) => entry.split(';')[0]?.trim())
       .filter((entry): entry is string => Boolean(entry))
     return cookies.length > 0 ? cookies.join('; ') : null
@@ -71,18 +82,23 @@ async function requestBuvidFromHomepage(): Promise<string | null> {
   }
 }
 
-async function loadBuvid(): Promise<string | null> {
-  const value = (await requestBuvidFromSpi()) ?? (await requestBuvidFromHomepage())
-  if (value) buvidCache = { value, expiresAt: Date.now() + BUVID_TTL_MS }
+async function loadBuvid(host: MediaHost): Promise<string | null> {
+  const value = (await requestBuvidFromSpi(host)) ?? (await requestBuvidFromHomepage(host))
+  if (value) host.state.set<BuvidState>(BUVID_KEY, { value, expiresAt: host.now() + BUVID_TTL_MS })
   return value
 }
 
-async function getBuvid(): Promise<string | null> {
-  if (buvidCache && buvidCache.expiresAt > Date.now()) return buvidCache.value
-  buvidLoading ??= loadBuvid().finally(() => {
+async function getBuvid(host: MediaHost): Promise<string | null> {
+  const cached = host.state.get<BuvidState>(BUVID_KEY)
+  if (cached && cached.expiresAt > host.now()) return cached.value
+  buvidLoading ??= loadBuvid(host).finally(() => {
     buvidLoading = null
   })
   return buvidLoading
+}
+
+export function resetBuvidCache(host: MediaHost) {
+  host.state.set(BUVID_KEY, null)
 }
 
 function buildCookie(userCookie: string | undefined, buvid: string | null): string | undefined {
@@ -96,14 +112,15 @@ function buildCookie(userCookie: string | undefined, buvid: string | null): stri
 async function sendRequest(
   path: string,
   signal: AbortSignal,
-  options: { cookie?: string; referer?: string; origin?: string }
-): Promise<Response> {
+  options: { cookie?: string; referer?: string; origin?: string },
+  host: MediaHost
+) {
   const hasSession = Boolean(options.cookie && /sessdata=/i.test(options.cookie))
-  const cookie = buildCookie(options.cookie, hasSession ? null : await getBuvid())
+  const cookie = buildCookie(options.cookie, hasSession ? null : await getBuvid(host))
   try {
-    return await fetch(`${API}${path}`, {
+    return await host.request(`${API}${path}`, {
       headers: {
-        ...BROWSER_HEADERS,
+        ...browserHeaders(host),
         ...(options.referer ? { referer: options.referer } : {}),
         ...(options.origin ? { origin: options.origin } : {}),
         ...(cookie ? { cookie } : {})
@@ -119,17 +136,18 @@ async function sendRequest(
 async function getJson<T>(
   path: string,
   signal: AbortSignal,
-  options: { cookie?: string; referer?: string; origin?: string } = {}
+  options: { cookie?: string; referer?: string; origin?: string },
+  host: MediaHost
 ): Promise<T> {
-  let response = await sendRequest(path, signal, options)
+  let response = await sendRequest(path, signal, options, host)
   if (response.status === 412) {
-    await response.body?.cancel().catch(() => undefined)
-    buvidCache = null
-    response = await sendRequest(path, signal, options)
+    await response.discard()
+    resetBuvidCache(host)
+    response = await sendRequest(path, signal, options, host)
   }
 
   if (!response.ok) {
-    await response.body?.cancel().catch(() => undefined)
+    await response.discard()
     throw new AppError('RESOLVE_FAILED', `B 站接口返回 ${response.status}`, 502)
   }
 
@@ -183,12 +201,13 @@ export interface BilibiliView {
 export async function fetchView(
   target: Extract<BilibiliTarget, { kind: 'video' }>,
   signal: AbortSignal,
-  cookie?: string
+  cookie: string | undefined,
+  host: MediaHost
 ): Promise<BilibiliView> {
   const query = target.bvid
     ? `bvid=${encodeURIComponent(target.bvid)}`
     : `aid=${encodeURIComponent(String(target.aid))}`
-  return getJson<BilibiliView>(`/x/web-interface/view?${query}`, signal, { cookie })
+  return getJson<BilibiliView>(`/x/web-interface/view?${query}`, signal, { cookie }, host)
 }
 
 export interface ProgressiveSegment {
@@ -210,11 +229,14 @@ export async function fetchProgressive(
   bvid: string,
   cid: number,
   signal: AbortSignal,
+  host: MediaHost,
   qn = 64
 ): Promise<ProgressiveResult> {
   const data = await getJson<{ quality?: number; durl?: PlayUrlDurl[] }>(
     `/x/player/playurl?bvid=${encodeURIComponent(bvid)}&cid=${cid}&qn=${qn}&fnval=1&fourk=1`,
-    signal
+    signal,
+    {},
+    host
   )
   return toProgressiveResult(data)
 }
@@ -227,11 +249,14 @@ export async function fetchProgressiveHtml5(
   bvid: string,
   cid: number,
   signal: AbortSignal,
+  host: MediaHost,
   qn = 64
 ): Promise<ProgressiveResult> {
   const data = await getJson<{ quality?: number; durl?: PlayUrlDurl[] }>(
-    `/x/player/playurl?bvid=${encodeURIComponent(bvid)}&cid=${cid}&qn=${qn}&fnval=1&fourk=1&platform=html5&high_quality=1&_=${Date.now()}`,
-    signal
+    `/x/player/playurl?bvid=${encodeURIComponent(bvid)}&cid=${cid}&qn=${qn}&fnval=1&fourk=1&platform=html5&high_quality=1&_=${host.now()}`,
+    signal,
+    {},
+    host
   )
   return toProgressiveResult(data)
 }
@@ -295,6 +320,7 @@ export async function fetchDash(
   bvid: string,
   cid: number,
   signal: AbortSignal,
+  host: MediaHost,
   cookie?: string,
   qn = 116
 ): Promise<DashResult> {
@@ -303,7 +329,8 @@ export async function fetchDash(
   }>(
     `/x/player/playurl?bvid=${encodeURIComponent(bvid)}&cid=${cid}&qn=${qn}&fnval=16&fourk=1`,
     signal,
-    { cookie }
+    { cookie },
+    host
   )
 
   const video = (data.dash?.video ?? [])
@@ -344,11 +371,16 @@ export interface DynamicItem {
   orig?: DynamicItem
 }
 
-export async function fetchDynamic(id: string, signal: AbortSignal): Promise<DynamicItem> {
+export async function fetchDynamic(
+  id: string,
+  signal: AbortSignal,
+  host: MediaHost
+): Promise<DynamicItem> {
   const data = await getJson<{ item?: DynamicItem }>(
     `/x/polymer/web-dynamic/v1/detail?id=${encodeURIComponent(id)}`,
     signal,
-    { referer: `https://t.bilibili.com/${id}` }
+    { referer: `https://t.bilibili.com/${id}` },
+    host
   )
   if (!data.item) throw new AppError('RESOLVE_FAILED', '动态不存在或已删除', 422)
   return data.item

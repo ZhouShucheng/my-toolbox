@@ -1,7 +1,7 @@
 import { config } from './config.ts'
 import { getCredential, type CredentialPlatform } from './credentials.ts'
 import type { ResolvedMedia } from './platform.ts'
-import { listThirdParty } from './third-party.ts'
+import { listThirdParty } from './third-party-store.ts'
 
 const CACHE_VERSION = 1
 const TRAILING_PUNCTUATION = /[\s"'<>，。！？、；：）】》”’.,!?;:)\]}]+$/

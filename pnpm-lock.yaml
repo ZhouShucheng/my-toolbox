@@ -106,6 +106,9 @@ importers:
       '@my-toolbox/contract':
         specifier: workspace:*
         version: link:../../../packages/contract
+      esbuild:
+        specifier: ^0.25.12
+        version: 0.25.12
 
   apps/web:
     dependencies:

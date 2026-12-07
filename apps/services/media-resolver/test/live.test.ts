@@ -13,6 +13,7 @@ after(async () => {
 const { buildLiveMediaSource, getDouyinLive, isLivePhotoDetailImage, signWebDetailUrl } =
   await import('../douyin/live.ts')
 const { getCredential } = await import('../src/credentials.ts')
+const { nodeHost } = await import('../src/host-node.ts')
 const { buildLiveMediaSource: buildKuaishouLiveMediaSource, isKuaishouLivePhoto } =
   await import('../kuaishou/live.ts')
 
@@ -84,7 +85,8 @@ test('未配置凭据时普通图文不误报实况', async () => {
       { images: [{ url_list: ['https://p26.douyinpic.com/a~tplv-dy-lqen-new:1:1:q80.webp'] }] },
       '7655163834785981115',
       'https://v.douyin.com/P-rT9FXJp28/',
-      AbortSignal.timeout(5000)
+      AbortSignal.timeout(5000),
+      nodeHost
     )
     assert.equal(result.detected, false)
     assert.equal(result.videos.length, 0)
@@ -100,7 +102,8 @@ test('Web 详情接口签名按官方 SDK 规则生成', () => {
     'https://www.douyin.com/aweme/v1/web/aweme/detail/',
     'aweme_id=123&aid=6383',
     'uifid123',
-    1700000000
+    1700000000,
+    nodeHost
   )
   assert.equal(
     signed,

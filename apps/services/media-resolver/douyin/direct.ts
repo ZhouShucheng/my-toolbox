@@ -1,7 +1,7 @@
-import { config } from '../src/config.ts'
 import { mapLimit, probeDirectUrl } from '../src/direct.ts'
+import type { MediaHost } from '../src/host.ts'
 import type { ResolvedMedia } from '../src/platform.ts'
-import { ratioUrl, ratiosForMaxHeight } from './download.ts'
+import { ratioUrl, ratiosForMaxHeight } from './format.ts'
 import { isDouyinMediaHost } from './url.ts'
 
 const RATIO_HEIGHTS: Record<string, number> = {
@@ -18,7 +18,8 @@ const RATIO_HEIGHTS: Record<string, number> = {
 export async function enrichDouyinDirect(
   resolved: ResolvedMedia,
   maxHeight: number | undefined,
-  signal: AbortSignal
+  signal: AbortSignal,
+  host: MediaHost
 ): Promise<void> {
   const video = resolved.items.find((item) => item.kind === 'video')
   if (video && !/^https?:\/\//i.test(video.source)) {
@@ -30,11 +31,15 @@ export async function enrichDouyinDirect(
       const playUrl = ratioUrl(video.source, ratio)
       fallbackPlayUrl ||= playUrl
       fallbackRatio ||= ratio
-      const probe = await probeDirectUrl(playUrl, {
-        signal,
-        headers: { 'user-agent': config.userAgent },
-        allowHost: isDouyinMediaHost
-      })
+      const probe = await probeDirectUrl(
+        playUrl,
+        {
+          signal,
+          headers: { 'user-agent': host.userAgent },
+          allowHost: isDouyinMediaHost
+        },
+        host
+      )
       if (!probe.ok || !probe.contentType?.startsWith('video/')) {
         // 机房 IP 可能跟完了 302、却连不上 CDN 或拿不到大小；记下 CDN 地址，
         // 让设备用自己的网络直接 fetch，比强制「打开」少一步。
@@ -71,11 +76,15 @@ export async function enrichDouyinDirect(
 
   const images = resolved.items.filter((item) => item.kind === 'image')
   const probes = await mapLimit(images, 4, (item) =>
-    probeDirectUrl(item.source, {
-      signal,
-      headers: { 'user-agent': config.userAgent },
-      allowHost: isDouyinMediaHost
-    })
+    probeDirectUrl(
+      item.source,
+      {
+        signal,
+        headers: { 'user-agent': host.userAgent },
+        allowHost: isDouyinMediaHost
+      },
+      host
+    )
   )
   images.forEach((item, index) => {
     const probe = probes[index]

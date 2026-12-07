@@ -3,12 +3,13 @@ import { test } from 'node:test'
 import { mediaPlanErrors, validateMediaPlan } from '@my-toolbox/contract'
 import { config } from '../src/config.ts'
 import { DEFAULT_FILE_NAME_TEMPLATES } from '../src/filename.ts'
+import { nodeHost } from '../src/host-node.ts'
 import { toMediaPlan } from '../src/plan.ts'
 import type { ResolvedMedia } from '../src/platform.ts'
 
 /** 真实映射结果必须能通过客户端共用的契约 schema。 */
 function planned(resolved: ResolvedMedia) {
-  const plan = toMediaPlan(resolved, DEFAULT_FILE_NAME_TEMPLATES)
+  const plan = toMediaPlan(resolved, DEFAULT_FILE_NAME_TEMPLATES, nodeHost)
   assert.equal(validateMediaPlan(plan), true, JSON.stringify(mediaPlanErrors()))
   return plan
 }

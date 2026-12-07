@@ -1,4 +1,4 @@
-import { getCredential } from '../src/credentials.ts'
+import type { MediaHost } from '../src/host.ts'
 import type { LiveUnavailableReason } from '../src/platform.ts'
 import { fetchThirdPartyMotion } from '../src/third-party.ts'
 import { pickVideo, type KuaishouPhotoNode } from './share.ts'
@@ -74,14 +74,15 @@ function captchaCode(response: GraphQLResponse): boolean {
  */
 export async function getKuaishouOriginCover(
   id: string,
-  signal: AbortSignal
+  signal: AbortSignal,
+  host: MediaHost
 ): Promise<string | null> {
-  const credential = getCredential('kuaishou')
+  const credential = host.getCredential('kuaishou')
   if (!credential) return null
 
-  let response: Response
+  let response
   try {
-    response = await fetch(GRAPHQL_URL, {
+    response = await host.request(GRAPHQL_URL, {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
@@ -104,7 +105,7 @@ export async function getKuaishouOriginCover(
   }
 
   if (!response.ok) {
-    await response.body?.cancel().catch(() => undefined)
+    await response.discard()
     return null
   }
 
@@ -128,17 +129,18 @@ export async function getKuaishouOriginCover(
 async function fetchLocalKuaishouLive(
   photo: KuaishouPhotoNode,
   id: string,
-  signal: AbortSignal
+  signal: AbortSignal,
+  host: MediaHost
 ): Promise<LiveResult> {
   const detected = isKuaishouLivePhoto(photo)
   if (!detected) return { detected: false, videos: [] }
 
-  const credential = getCredential('kuaishou')
+  const credential = host.getCredential('kuaishou')
   if (!credential) return { detected, videos: [], reason: 'NO_CREDENTIAL' }
 
-  let response: Response
+  let response
   try {
-    response = await fetch(GRAPHQL_URL, {
+    response = await host.request(GRAPHQL_URL, {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
@@ -162,7 +164,7 @@ async function fetchLocalKuaishouLive(
 
   if (!response.ok) {
     const authFailure = response.status === 401 || response.status === 403
-    await response.body?.cancel().catch(() => undefined)
+    await response.discard()
     return { detected, videos: [], reason: authFailure ? 'CREDENTIAL_INVALID' : 'MOTION_NOT_FOUND' }
   }
 
@@ -191,16 +193,18 @@ export async function getKuaishouLive(
   photo: KuaishouPhotoNode,
   id: string,
   input: string,
-  signal: AbortSignal
+  signal: AbortSignal,
+  host: MediaHost
 ): Promise<LiveResult> {
-  const local = await fetchLocalKuaishouLive(photo, id, signal)
+  const local = await fetchLocalKuaishouLive(photo, id, signal, host)
   if (!local.detected || local.videos.length > 0) return local
 
   const motion = await fetchThirdPartyMotion(
     input,
     'kuaishou',
-    (host, providerHost) => isKuaishouMediaHost(host) || host === providerHost,
-    signal
+    (hostname, providerHost) => isKuaishouMediaHost(hostname) || hostname === providerHost,
+    signal,
+    host
   )
   if (!motion) return local
 

@@ -5,12 +5,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
 import { promisify } from 'node:util'
+import { appendLiveMedia } from '../src/audio.ts'
 import {
-  appendLiveMedia,
   downloadExtractedAudio,
   extractAudioFromVideo,
   findLocalVideo
-} from '../src/audio.ts'
+} from '../src/audio-download.ts'
 import type { MediaSource } from '../src/platform.ts'
 
 const execFileAsync = promisify(execFile)

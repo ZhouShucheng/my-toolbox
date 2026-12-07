@@ -1,5 +1,5 @@
-import { config } from '../src/config.ts'
 import { AppError } from '../src/errors.ts'
+import type { MediaHost } from '../src/host.ts'
 
 export const DOUYIN_HOSTS = new Set([
   'douyin.com',
@@ -94,17 +94,21 @@ export function parseAwemeTarget(url: URL): AwemeTarget | null {
   return null
 }
 
-export async function expandShortLink(url: URL, signal: AbortSignal): Promise<URL> {
+export async function expandShortLink(
+  url: URL,
+  signal: AbortSignal,
+  host: MediaHost
+): Promise<URL> {
   let current = url
   for (let hop = 0; hop < 6; hop += 1) {
     if (current.hostname.toLowerCase() !== 'v.douyin.com') return current
 
-    const response = await fetch(current, {
+    const response = await host.request(current.toString(), {
       redirect: 'manual',
-      headers: { 'user-agent': config.userAgent, accept: 'text/html,*/*' },
+      headers: { 'user-agent': host.userAgent, accept: 'text/html,*/*' },
       signal
     })
-    await response.body?.cancel().catch(() => undefined)
+    await response.discard()
 
     const location = response.headers.get('location')
     if (!location) throw new AppError('SHORTLINK_FAILED', '短链没有返回跳转地址')

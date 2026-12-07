@@ -1,7 +1,8 @@
-import { config } from '../src/config.ts'
 import { AppError } from '../src/errors.ts'
+import type { MediaHost } from '../src/host.ts'
 
 const SHARE_HOSTS = new Set(['b23.tv', 'bili2233.cn'])
+const SHARE_URL_PATTERN = /https?:\/\/(?:[a-z0-9-]+\.)*(?:b23\.tv|bili2233\.cn|bilibili\.com)\//i
 const WEB_HOSTS = new Set([
   'bilibili.com',
   'www.bilibili.com',
@@ -50,6 +51,10 @@ function hostOf(url: string) {
   }
 }
 
+export function matchBilibiliInput(input: string): boolean {
+  return SHARE_URL_PATTERN.test(input)
+}
+
 export function extractUrl(text: string): string | null {
   const matches = text.match(/https?:\/\/[^\s"'<>]+/gi) ?? []
   for (const match of matches) {
@@ -59,7 +64,11 @@ export function extractUrl(text: string): string | null {
   return null
 }
 
-export async function expandShortLink(url: URL, signal: AbortSignal): Promise<URL> {
+export async function expandShortLink(
+  url: URL,
+  signal: AbortSignal,
+  host: MediaHost
+): Promise<URL> {
   let current = url
   for (let hop = 0; hop < 5; hop += 1) {
     if (!isBilibiliHost(current.hostname)) {
@@ -67,13 +76,13 @@ export async function expandShortLink(url: URL, signal: AbortSignal): Promise<UR
     }
     if (!isShareHost(current.hostname)) return current
 
-    let response: Response
+    let response
     try {
-      response = await fetch(current, {
+      response = await host.request(current.toString(), {
         method: 'GET',
         redirect: 'manual',
         headers: {
-          'user-agent': config.userAgent,
+          'user-agent': host.userAgent,
           accept: 'text/html,application/xhtml+xml',
           referer: 'https://www.bilibili.com/'
         },
@@ -85,7 +94,7 @@ export async function expandShortLink(url: URL, signal: AbortSignal): Promise<UR
     }
 
     const location = response.headers.get('location')
-    await response.body?.cancel().catch(() => undefined)
+    await response.discard()
     if (!location) throw new AppError('SHORTLINK_FAILED', '短链没有跳转地址', 502)
 
     let next: URL

@@ -1,7 +1,7 @@
 import { appendLiveMedia } from '../src/audio.ts'
-import { config } from '../src/config.ts'
 import { buildCoverCandidates } from '../src/cover.ts'
 import { AppError } from '../src/errors.ts'
+import type { MediaHost } from '../src/host.ts'
 import type { LiveInfo, ResolvedMedia, ResolveOptions } from '../src/platform.ts'
 import { enrichDouyinDirect } from './direct.ts'
 import { getDouyinLive, getDouyinOriginCover } from './live.ts'
@@ -22,11 +22,12 @@ async function fetchShareHtml(
   kind: AwemeKind,
   id: string,
   ttwid: string,
-  signal: AbortSignal
+  signal: AbortSignal,
+  host: MediaHost
 ): Promise<string> {
-  const response = await fetch(`${SHARE_BASE}/${kind}/${id}`, {
+  const response = await host.request(`${SHARE_BASE}/${kind}/${id}`, {
     headers: {
-      'user-agent': config.userAgent,
+      'user-agent': host.userAgent,
       cookie: `ttwid=${ttwid}`,
       referer: 'https://www.douyin.com/',
       accept: 'text/html,application/xhtml+xml'
@@ -36,7 +37,7 @@ async function fetchShareHtml(
 
   if (response.status === 404) return ''
   if (!response.ok) {
-    await response.body?.cancel().catch(() => undefined)
+    await response.discard()
     throw new AppError('RESOLVE_FAILED', `分享页返回 ${response.status}`)
   }
   return response.text()
@@ -46,10 +47,11 @@ async function tryKinds(
   kinds: AwemeKind[],
   id: string,
   ttwid: string,
-  signal: AbortSignal
+  signal: AbortSignal,
+  host: MediaHost
 ): Promise<DouyinItem | null> {
   for (const kind of kinds) {
-    const html = await fetchShareHtml(kind, id, ttwid, signal)
+    const html = await fetchShareHtml(kind, id, ttwid, signal, host)
     const item = readShareItem(html, kind)
     if (item) return item
   }
@@ -61,12 +63,13 @@ async function withLive(
   id: string,
   input: string,
   signal: AbortSignal,
-  options: ResolveOptions
+  options: ResolveOptions,
+  host: MediaHost
 ): Promise<ResolvedMedia> {
   const resolved = toResolvedMedia(item, id, options.maxHeight)
 
   if (!options.direct) {
-    const live = await getDouyinLive(item, id, input, signal)
+    const live = await getDouyinLive(item, id, input, signal, host)
     if (live.detected) {
       const info: LiveInfo = {
         detected: true,
@@ -87,7 +90,7 @@ async function withLive(
   const origin =
     options.direct || options.plan
       ? null
-      : await getDouyinOriginCover(id, item.video?.width, item.video?.height, signal)
+      : await getDouyinOriginCover(id, item.video?.width, item.video?.height, signal, host)
   const coverBase = `${safeBaseName(resolved.title, `douyin_${id}`)}_封面`
   resolved.coverCandidates = buildCoverCandidates(resolved, coverBase, isDouyinMediaHost, {
     origins: origin ? [origin.url] : [],
@@ -95,7 +98,7 @@ async function withLive(
   })
 
   if (options.direct || options.plan) {
-    await enrichDouyinDirect(resolved, options.maxHeight, signal)
+    await enrichDouyinDirect(resolved, options.maxHeight, signal, host)
   }
 
   return resolved
@@ -104,12 +107,13 @@ async function withLive(
 export async function resolveDouyin(
   input: string,
   signal: AbortSignal,
-  options: ResolveOptions = {}
+  options: ResolveOptions,
+  host: MediaHost
 ): Promise<ResolvedMedia> {
   const extracted = extractUrl(input)
   if (!extracted) throw new AppError('INVALID_URL', '没有找到抖音链接', 400)
 
-  const expanded = await expandShortLink(new URL(extracted), signal)
+  const expanded = await expandShortLink(new URL(extracted), signal, host)
   const target = parseAwemeTarget(expanded)
   if (!target) throw new AppError('INVALID_URL', '链接里没有作品 ID', 400)
 
@@ -122,13 +126,13 @@ export async function resolveDouyin(
     ])
   ]
 
-  const ttwid = await getTtwid(signal)
-  const item = await tryKinds(kinds, target.id, ttwid, signal)
-  if (item) return withLive(item, target.id, input, signal, options)
+  const ttwid = await getTtwid(signal, host)
+  const item = await tryKinds(kinds, target.id, ttwid, signal, host)
+  if (item) return withLive(item, target.id, input, signal, options, host)
 
-  const refreshed = await refreshTtwid(signal)
-  const retried = await tryKinds(kinds, target.id, refreshed, signal)
-  if (retried) return withLive(retried, target.id, input, signal, options)
+  const refreshed = await refreshTtwid(signal, host)
+  const retried = await tryKinds(kinds, target.id, refreshed, signal, host)
+  if (retried) return withLive(retried, target.id, input, signal, options, host)
 
   throw new AppError('RESOLVE_FAILED', '作品不存在、已删除，或暂时无法解析', 422)
 }

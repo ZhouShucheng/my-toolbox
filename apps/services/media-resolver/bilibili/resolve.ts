@@ -1,8 +1,8 @@
 import { DIRECT_AUDIO_LABEL, EXTRACTED_AUDIO_LABEL } from '../src/audio.ts'
 import { bilibiliCodecRank } from '../src/codec.ts'
 import { buildCoverCandidates } from '../src/cover.ts'
-import { getCredential } from '../src/credentials.ts'
 import { AppError } from '../src/errors.ts'
+import type { MediaHost } from '../src/host.ts'
 import type { MediaSource, ResolvedMedia, ResolveOptions } from '../src/platform.ts'
 import {
   BILIBILI_DIRECT_NOTICE,
@@ -128,11 +128,12 @@ async function resolveVideo(
   target: Extract<BilibiliTarget, { kind: 'video' }>,
   dynamicText: string | undefined,
   signal: AbortSignal,
+  host: MediaHost,
   maxHeight?: number,
   direct = false
 ): Promise<ResolvedMedia> {
-  const credential = direct ? null : getCredential('bilibili')
-  const view = await fetchView(target, signal, credential?.cookie)
+  const credential = direct ? null : host.getCredential('bilibili')
+  const view = await fetchView(target, signal, credential?.cookie, host)
   const pages = view.pages ?? []
   if (pages.length > 0 && target.page > pages.length) {
     throw new AppError('INVALID_URL', '视频没有这个分 P', 400)
@@ -152,7 +153,7 @@ async function resolveVideo(
   let qualityFallback = false
   let dashQualityTooLow = false
   if (direct) {
-    const stream = await resolveBilibiliDirectStream(view.bvid, cid, maxHeight, signal)
+    const stream = await resolveBilibiliDirectStream(view.bvid, cid, maxHeight, signal, host)
     if (stream) {
       const height = qnHeight(stream.quality)
       qualityFallback = Boolean(maxHeight && height > 0 && maxHeight > height)
@@ -198,7 +199,14 @@ async function resolveVideo(
     }
   } else if (credential) {
     try {
-      const dash = await fetchDash(view.bvid, cid, signal, credential.cookie, dashQn(maxHeight))
+      const dash = await fetchDash(
+        view.bvid,
+        cid,
+        signal,
+        host,
+        credential.cookie,
+        dashQn(maxHeight)
+      )
       const usable = dash.video.filter(
         (stream) => stream.baseUrl && stream.width > 0 && stream.height > 0
       )
@@ -247,7 +255,13 @@ async function resolveVideo(
   }
 
   if (!item && !direct) {
-    const progressive = await fetchProgressive(view.bvid, cid, signal, progressiveQn(maxHeight))
+    const progressive = await fetchProgressive(
+      view.bvid,
+      cid,
+      signal,
+      host,
+      progressiveQn(maxHeight)
+    )
     const primary = progressive.segments[0]
     const height = qnHeight(progressive.quality)
     qualityFallback = Boolean(maxHeight && height > 0 && maxHeight > height)
@@ -304,10 +318,11 @@ async function resolveVideo(
 async function resolveDynamic(
   id: string,
   signal: AbortSignal,
+  host: MediaHost,
   maxHeight?: number,
   direct = false
 ): Promise<ResolvedMedia> {
-  const detail = await fetchDynamic(id, signal)
+  const detail = await fetchDynamic(id, signal, host)
   const outerText = detail.modules?.module_dynamic?.desc?.text?.trim() ?? ''
   const author = detail.modules?.module_author?.name?.trim() || undefined
   const item = detail.type === 'DYNAMIC_TYPE_FORWARD' && detail.orig ? detail.orig : detail
@@ -321,6 +336,7 @@ async function resolveDynamic(
       { kind: 'video', bvid: major.archive.bvid, page: 1 },
       outerText || undefined,
       signal,
+      host,
       maxHeight,
       direct
     )
@@ -362,7 +378,7 @@ async function resolveDynamic(
     items
   }
 
-  if (direct) await enrichBilibiliDirectImages(resolved, signal)
+  if (direct) await enrichBilibiliDirectImages(resolved, signal, host)
 
   return resolved
 }
@@ -370,16 +386,17 @@ async function resolveDynamic(
 export async function resolveBilibili(
   input: string,
   signal: AbortSignal,
-  options: ResolveOptions = {}
+  options: ResolveOptions,
+  host: MediaHost
 ): Promise<ResolvedMedia> {
   const extracted = extractUrl(input)
   if (!extracted) throw new AppError('UNSUPPORTED_PLATFORM', '没有找到 B 站链接', 400)
 
-  const expanded = await expandShortLink(new URL(extracted), signal)
+  const expanded = await expandShortLink(new URL(extracted), signal, host)
   const target = parseTarget(expanded)
   if (!target) throw new AppError('INVALID_URL', '链接里没有视频或动态 ID', 400)
 
   if (target.kind === 'dynamic')
-    return resolveDynamic(target.id, signal, options.maxHeight, options.direct)
-  return resolveVideo(target, undefined, signal, options.maxHeight, options.direct)
+    return resolveDynamic(target.id, signal, host, options.maxHeight, options.direct)
+  return resolveVideo(target, undefined, signal, host, options.maxHeight, options.direct)
 }

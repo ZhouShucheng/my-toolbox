@@ -1,5 +1,5 @@
-import { config } from '../src/config.ts'
 import { mapLimit, probeDirectUrl, type DirectProbe } from '../src/direct.ts'
+import type { MediaHost } from '../src/host.ts'
 import type { MediaSource, ResolvedMedia } from '../src/platform.ts'
 import { isKuaishouMediaHost } from './url.ts'
 
@@ -23,34 +23,51 @@ function corsImageCandidates(source: string): string[] {
   ]
 }
 
-async function probeImage(item: MediaSource, signal: AbortSignal): Promise<DirectProbe | null> {
+async function probeImage(
+  item: MediaSource,
+  signal: AbortSignal,
+  host: MediaHost
+): Promise<DirectProbe | null> {
   for (const candidate of corsImageCandidates(item.source)) {
-    const probe = await probeDirectUrl(candidate, {
-      signal,
-      headers: { 'user-agent': config.userAgent },
-      allowHost: isKuaishouMediaHost
-    })
+    const probe = await probeDirectUrl(
+      candidate,
+      {
+        signal,
+        headers: { 'user-agent': host.userAgent },
+        allowHost: isKuaishouMediaHost
+      },
+      host
+    )
     if (probe.ok && probe.fetchable) return { ...probe, finalUrl: candidate }
   }
-  const fallback = await probeDirectUrl(item.source, {
-    signal,
-    headers: { 'user-agent': config.userAgent },
-    allowHost: isKuaishouMediaHost
-  })
+  const fallback = await probeDirectUrl(
+    item.source,
+    {
+      signal,
+      headers: { 'user-agent': host.userAgent },
+      allowHost: isKuaishouMediaHost
+    },
+    host
+  )
   return fallback.ok ? { ...fallback, finalUrl: item.source } : null
 }
 
 export async function enrichKuaishouDirect(
   resolved: ResolvedMedia,
-  signal: AbortSignal
+  signal: AbortSignal,
+  host: MediaHost
 ): Promise<void> {
   for (const item of resolved.items) {
     if (item.kind !== 'video' && item.kind !== 'audio') continue
-    const probe = await probeDirectUrl(item.source, {
-      signal,
-      headers: { 'user-agent': config.userAgent },
-      allowHost: isKuaishouMediaHost
-    })
+    const probe = await probeDirectUrl(
+      item.source,
+      {
+        signal,
+        headers: { 'user-agent': host.userAgent },
+        allowHost: isKuaishouMediaHost
+      },
+      host
+    )
     if (!probe.ok) continue
     item.direct = {
       openUrl: item.source,
@@ -60,7 +77,7 @@ export async function enrichKuaishouDirect(
   }
 
   const images = resolved.items.filter((item) => item.kind === 'image')
-  const probes = await mapLimit(images, 3, (item) => probeImage(item, signal))
+  const probes = await mapLimit(images, 3, (item) => probeImage(item, signal, host))
   images.forEach((item, index) => {
     const probe = probes[index]
     if (!probe) return

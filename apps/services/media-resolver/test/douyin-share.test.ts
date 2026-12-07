@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { extractRouterData, readShareItem, toResolvedMedia } from '../douyin/share.ts'
-import { planDouyinQuality, ratiosForMaxHeight } from '../douyin/download.ts'
+import { planDouyinQuality, ratiosForMaxHeight } from '../douyin/format.ts'
 
 function shareHtml(payload: unknown) {
   return `<html><script>window._ROUTER_DATA = ${JSON.stringify(payload)};</script></html>`

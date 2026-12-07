@@ -1,3 +1,5 @@
+import type { MediaHost } from './host.ts'
+
 export type MediaKind = 'video' | 'image' | 'audio'
 
 export type LiveUnavailableReason =
@@ -101,11 +103,19 @@ export interface ResolveOptions {
   plan?: boolean
 }
 
-export interface PlatformAdapter {
+export interface PlatformParser {
   id: string
   hosts: string[]
   match(input: string): boolean
-  resolve(input: string, signal: AbortSignal, options?: ResolveOptions): Promise<ResolvedMedia>
+  resolve(
+    input: string,
+    signal: AbortSignal,
+    options: ResolveOptions | undefined,
+    host: MediaHost
+  ): Promise<ResolvedMedia>
+}
+
+export interface PlatformAdapter extends PlatformParser {
   download(
     item: MediaSource,
     dir: string,

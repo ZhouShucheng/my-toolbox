@@ -4,27 +4,32 @@ import type {
   MediaPlanFormat,
   MediaPlanLive
 } from '@my-toolbox/media-core'
-import { config } from './config.ts'
 import type { FileNameTemplates } from './filename.ts'
+import type { MediaHost } from './host.ts'
 import { nameMediaAssets } from './naming.ts'
 import type { MediaSource, ResolvedMedia } from './platform.ts'
 
-const BILIBILI_HEADERS = {
-  referer: 'https://www.bilibili.com/',
-  'user-agent': config.bilibiliUserAgent
+function bilibiliHeaders(host: MediaHost): Record<string, string> {
+  return {
+    referer: 'https://www.bilibili.com/',
+    'user-agent': host.bilibiliUserAgent
+  }
 }
-const KUAISHOU_HEADERS = {
-  referer: 'https://www.kuaishou.com/',
-  'user-agent': config.userAgent
+
+function kuaishouHeaders(host: MediaHost): Record<string, string> {
+  return {
+    referer: 'https://www.kuaishou.com/',
+    'user-agent': host.userAgent
+  }
 }
 
 function isHttp(value: string | undefined): value is string {
   return Boolean(value && /^https?:\/\//i.test(value))
 }
 
-function headersFor(platform: string): Record<string, string> | undefined {
-  if (platform === 'bilibili') return { ...BILIBILI_HEADERS }
-  if (platform === 'kuaishou') return { ...KUAISHOU_HEADERS }
+function headersFor(platform: string, host: MediaHost): Record<string, string> | undefined {
+  if (platform === 'bilibili') return bilibiliHeaders(host)
+  if (platform === 'kuaishou') return kuaishouHeaders(host)
   // 抖音最终 CDN 拒绝任何 Referer，必须保持空。
   return undefined
 }
@@ -62,7 +67,8 @@ function assetOf(
   media: MediaSource,
   fileName: string,
   size: number | undefined,
-  format: MediaPlanFormat
+  format: MediaPlanFormat,
+  host: MediaHost
 ): MediaPlanAsset {
   const base: MediaPlanAsset = {
     index: media.index,
@@ -76,7 +82,7 @@ function assetOf(
   if (size) base.size = size
   if (media.direct?.fetchUrl) base.fetchUrl = media.direct.fetchUrl
 
-  const headers = headersFor(resolved.platform)
+  const headers = headersFor(resolved.platform, host)
   if (headers) base.headers = headers
 
   const backups = (media.fallbackSources ?? []).filter(isHttp)
@@ -104,13 +110,17 @@ function assetOf(
 }
 
 /** 把内部解析结果转换成客户端共用的 MediaPlan */
-export function toMediaPlan(resolved: ResolvedMedia, templates: FileNameTemplates): MediaPlan {
+export function toMediaPlan(
+  resolved: ResolvedMedia,
+  templates: FileNameTemplates,
+  host: MediaHost
+): MediaPlan {
   const named = nameMediaAssets(resolved, templates)
   const format = formatOf(resolved)
 
   const assets = resolved.items.map((media) => {
     const fileName = named.names.get(media.index) ?? `${media.fileNameBase}.bin`
-    return assetOf(resolved, media, fileName, media.direct?.size, format)
+    return assetOf(resolved, media, fileName, media.direct?.size, format, host)
   })
 
   const plan: MediaPlan = {
