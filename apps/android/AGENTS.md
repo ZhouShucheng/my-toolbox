@@ -49,6 +49,7 @@ apps/android/scripts/build-apk.sh
 ## 约束
 
 - 只监听 `127.0.0.1`，不暴露局域网。
+- 解析在设备本地：内置 Node 运行 `apps/services/media-resolver` 打包出的同一份 JS bundle；P4 计划换成 QuickJS 宿主，见 `docs/roadmap.md`。不要为了体积把解析改走云端，也不要在 Kotlin 里复制一份适配器。
 - 不把 Node、ffmpeg 可执行文件打进 iOS；iOS 走 AVFoundation。
 - 引导页和 Token 注入只由壳负责，前端不要求用户手填。
 - 账号登录 / Cookie 同步由 App 前端直连云端（Bearer + `http://127.0.0.1:18787` CORS）；内置 Node 仍只做媒体解析和下载，不需要 `AUTH_ENABLED`。

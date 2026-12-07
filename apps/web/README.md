@@ -1,6 +1,6 @@
 # 工具箱
 
-一个自用的本地小工具 PWA：手机、电脑浏览器都能用，也可以安装到 Android / iOS 主屏幕，离线可用。首页用卡片展示工具，目前包含 JSON 格式化、书签管理和抖音 / 快手 / B 站视频直链。书签与 JSON 数据只在浏览器里处理，不会上传；视频直链需要单独启动解析服务。完整下载功能在 Android App（`apps/android/ui`）里。
+一个自用的本地小工具 PWA：手机、电脑浏览器都能用，也可以安装到 Android / iOS 主屏幕，离线可用。首页用卡片展示工具，目前包含 JSON 格式化、书签管理和抖音 / 快手 / B 站视频直链。书签与 JSON 数据默认只在浏览器里处理；线上视频直链由同源代理转到云端解析服务，本地开发需要单独启动解析服务。完整下载功能在 Android App（`apps/android/ui`）里。
 
 > 开发/维护约定与架构说明见 [AGENTS.md](./AGENTS.md)。
 
@@ -76,7 +76,7 @@
 
 - 支持抖音、快手和 B 站；B 站匿名直链最高 720p。1080P 合流需要用 Android 完整版 App。
 - 去水印只使用平台返回的无水印源，不做像素擦除；拿不到干净源时明确失败。
-- 链接只发到本机解析服务；JSON 数据仍然只在浏览器里处理，不接第三方解析 API。书签默认只存本机，登录账号后可自愿开启云同步。
+- 链接只发到本机解析服务，或线上由同源 Worker 转发到云端解析服务；不接第三方解析 API。JSON 数据仍然只在浏览器里处理。书签默认只存本机，登录账号后可自愿开启云同步。
 - 服务没启动时页面会提示启动命令，其他工具不受影响。
 - Web 不保存下载历史，也不处理 Cookie、第三方兜底或文件名模板；平台 Cookie 只在 App 里加密同步。
 
@@ -182,14 +182,19 @@ pnpm icons
 
 ## 部署到 Cloudflare Pages（免费）
 
-1. 把项目推到 GitHub 仓库。
-2. 打开 Cloudflare Dashboard → **Workers & Pages** → **Create** → **Pages** → **Connect to Git**。
-3. 选择仓库，构建配置填：
-   - Framework preset：`Vue`（或 None）
-   - Build command：`pnpm -C apps/web build`
-   - Build output directory：`apps/web/dist`
-4. 保存并部署，会得到一个 `https://<项目名>.pages.dev` 地址。
-5. 之后每次 push 到主分支都会自动重新部署。
+线上地址 <https://my-toolbox-dm8.pages.dev>，已配置自动部署：
+
+1. `.github/workflows/deploy-web.yml` 在 push `main` 且改动 `apps/web` / `packages` 时，先跑质量门（format / lint / typecheck / test），再构建并上传 Cloudflare Pages。
+2. 凭据用仓库 Secrets `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID`，不要写进仓库。
+3. Pages 项目名 `my-toolbox`；`public/_worker.js` 把 `/api/*` 和 `/health` 同源转发到 `RESOLVER_BASE_URL`（默认 Render）。
+
+手动兜底：
+
+```bash
+cd apps/web
+pnpm build
+wrangler pages deploy ./dist --project-name my-toolbox --branch main
+```
 
 > PWA 的 service worker 要求 HTTPS；`*.pages.dev` 默认满足。
 
@@ -214,27 +219,38 @@ apps/web/
 │   ├── apple-touch-icon.png
 │   ├── manifest.webmanifest  # PWA 清单
 │   ├── sw.js                 # 手写 service worker
+│   ├── _headers              # Cloudflare Pages 缓存头
+│   ├── _worker.js            # Pages 边缘函数：直链 302 转发 + 同源代理
 │   └── icons/                # PWA 图标
 ├── scripts/
 │   ├── generate-icons.mjs    # 图标生成脚本
 │   ├── test-json.mjs         # JSON 工具函数测试
 │   ├── test-bookmarks.mjs    # 书签解析 / 导出 / 去重测试
+│   ├── test-sync.mjs         # 同步设置与文档形状测试
 │   └── smoke.mjs             # Playwright UI 冒烟测试
 ├── src/
 │   ├── components/
 │   │   ├── AppDialog.vue     # 通用弹窗
+│   │   ├── BookmarkTrash.vue # 回收站弹窗
 │   │   └── DirectMediaPanel.vue # 直链结果与浏览器保存
 │   ├── router/
 │   ├── stores/
+│   │   ├── auth.ts           # 云端账号与会话
+│   │   ├── bookmark-sync.ts  # 书签云同步
 │   │   ├── bookmarks.ts      # 书签树 + localStorage
 │   │   ├── resolver.ts       # 服务地址 / Token / 画质
-│   │   └── settings.ts
+│   │   └── settings.ts       # 主题
 │   ├── styles/
 │   ├── utils/
-│   │   ├── bookmarks.ts      # 书签解析、导出、去重、树操作
+│   │   ├── bookmarks.ts      # 重导出 toolbox-core
+│   │   ├── bookmark-sync.ts  # 重导出 toolbox-core
+│   │   ├── clipboard.ts      # 复制链接
 │   │   ├── direct-download.ts # 直链 Blob / ZIP / 打开链接
-│   │   ├── json.ts           # 解析、格式化、压缩、错误定位
-│   │   └── media.ts          # 重导出 @my-toolbox/media-core
+│   │   ├── edge-redirect.ts  # 调 Pages 边缘函数代跟 302
+│   │   ├── json.ts           # 重导出 toolbox-core
+│   │   ├── media.ts          # 重导出 @my-toolbox/media-core
+│   │   ├── resolver-config.ts # 默认解析地址
+│   │   └── trash.ts          # 重导出 toolbox-core
 │   ├── views/
 │   │   ├── BookmarksView.vue # 书签管理页
 │   │   ├── HomeView.vue      # 首页工具卡片

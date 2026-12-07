@@ -1,89 +1,132 @@
 # 长期架构与执行计划
 
-- 状态：执行中（P0–P3.6、云端解析、公网 Web、CI 质量门已完成；P4 Android 瘦身与 iOS 待做）
-- 目标：Web 免费直链；Android / iOS 软件提供完整功能；解析只维护一份。
+- 状态：P0–P3.6、云端解析、公网 Web、CI 质量门已上线；当前阶段是 P4「本地解析瘦身」。
+- 目标：Web 免费直链；Android / iOS 在设备本地完成完整功能；解析只维护一份 TypeScript 适配器。
 
-## 0. 当前建议顺序
+## 0. 当前计划：P4 本地解析瘦身
 
-1. **P4 Android 瘦身**：抽 `MediaEngine`，评估云端解析 + 原生合流，减少 Node / ffmpeg 依赖，APK 目标 15 MB 内。
-2. **发布**：Android Release APK / GitHub Releases；APK 自动构建需要先解决 Node、ffmpeg 二进制来源。
-3. **iOS**：先用 SwiftUI 验证 `/api/plan` + AVFoundation 合流，再决定 MVP（当前不做，留待以后）。
+App 里的解析逻辑约 3800 行 TS，打包后 1.8 MB；APK 42 MB 的大头是 118 MB 的 `libnode.so`。目标是换掉运行时，保留设备本地解析。
 
-原则：先把 Android 媒体引擎和体积做完，再投入 iOS；不要同时开两条战线。
+已确认的路线：共享 TypeScript 解析器 + 每端一个薄宿主层（不是原生重写三份）。
+
+| 入口     | 解析在哪         | 运行时                      |
+| -------- | ---------------- | --------------------------- |
+| Web      | 云端 Render      | Node                        |
+| Android  | 设备本地         | QuickJS + OkHttp 宿主       |
+| iOS      | 设备本地（以后） | JavaScriptCore + URLSession |
+| 本机服务 | `127.0.0.1:8787` | Node                        |
+
+- 同一份适配器编译成一个 parse bundle，三端共用；适配器不直接 import `node:*`，网络、哈希、状态读写通过 `MediaHost` 注入。
+- 云端解析器保留：Web 必需，App 只作为需要用户同意的兜底。
+- 不做 lite APK：只维护一个完整功能产物，本地解析不降级。
+
+### M1 抽 `MediaHost`（3–5 天）
+
+- [ ] 新增 `apps/services/media-resolver/src/host.ts`：`request()`（follow / manual 重定向、超时、headers、body）、`hash()`、`state.get/set`、`now()`。
+- [ ] 新增 `src/host-node.ts`：`fetch` + `node:crypto` + `data/state/*.json`；超时收进宿主，适配器不再各自拼 `AbortSignal`。
+- [ ] 平台适配器的 `fetch`、`createHash`、`ttwid` / `buvid` 状态读写改走宿主；`download.ts` 暂保留 Node 专用。
+- [ ] 单测：Node 宿主 + 固定样本，行为与现在一致。
+
+验收：`pnpm -C apps/services/media-resolver test` 全绿；`grep -rn "node:" douyin kuaishou bilibili` 只剩 `download.ts`。
+
+### M2 解析与下载解耦（3–5 天）
+
+- [ ] 解析入口只返回媒体摘要（标题、作者、封面、轨道候选），不下载、不落盘。
+- [ ] `/api/resolve` 在 Node 侧把摘要交给 downloader；`/api/direct`、`/api/plan` 复用同一份摘要。
+- [ ] 单测：解析路径不引用 `fs` / `child_process`。
+
+验收：直链、计划、完整下载三处结果与现状一致。
+
+### M3 打包可移植 bundle（2–3 天）
+
+- [ ] `src/parse-entry.ts` 作为唯一入口，esbuild `--platform=neutral --format=esm`。
+- [ ] `scripts/check-parse-bundle.mjs` 检查产物不含 `node:` / `require(` / `process.`。
+- [ ] 宿主注入 `URL`、`URLSearchParams`、`TextDecoder`、`AbortController`、`AbortSignal.timeout`（QuickJS 不内置）。
+- [ ] 用 bundle 跑 `test/plan.test.ts` 的固定样本，结果与 Node 直跑一致。
+
+验收：bundle ≤ 2 MB；缺少任一宿主全局时启动即报错，不静默降级。
+
+### M4 Android spike（1–2 天）
+
+- [ ] QuickJS（约 1 MB）编进 APK，OkHttp 实现 `request()`，`MessageDigest` 实现 `hash()`，SharedPreferences 存 `ttwid`。
+- [ ] 只接 B 站，真机验证短链、`view`、DASH `playurl`、412 指纹重试。
+
+验收：真机对一条 B 站链接得到与云端一致的 `MediaPlan`。兼容层到处漏时停下评估 Rust 核心（uniffi），不退回原生重写三份。
+
+### M5 Android 全量（1–2 周）
+
+- [ ] 三个平台迁移到 bundle；下载、合流、抽轨、抽帧改 Kotlin（OkHttp + MediaMuxer / MediaExtractor，ffmpeg 只做兜底）。
+- [ ] UI 改 `WebViewAssetLoader` 加载，Token 走 JS bridge；去掉内置 Node 和内置静态文件服务。
+- [ ] 删除 `libnode.so`、`NodeService`、JNI bridge 与内置 `server.mjs`。
+
+验收：解析、下载、合流、抽音频、封面、实况、历史、账号同步与现版一致；APK 目标 ≤ 20 MB。
+
+### M6 iOS（以后）
+
+- [ ] JavaScriptCore + URLSession 宿主，复用同一份 parse bundle。
+- [ ] AVFoundation 合流 / 抽轨 / 封面，Keychain 存 Cookie。
 
 ## 1. 已确认的决策
 
-1. **云端解析只返回下载地址**，不代理媒体字节；视频 / 音频 / 图片流量由用户设备直连平台 CDN。
-2. Web 只做直链下载；完整功能只在软件里。
-3. 不维护两套完整前端；采用「一个共享核心 + 两个前端入口」。
-4. Android 继续保留内置 Node 作为短期方案；长期可切到云端解析 + 原生媒体处理。
-5. iOS 使用云端解析 + SwiftUI + AVFoundation，不嵌入 Node / ffmpeg 可执行文件。
-6. 契约优先：先把 `MediaPlan` 定下来，再接客户端。
-7. 先做结构、契约和前端拆分，不急着写 iOS 界面。
+1. 云端解析只返回地址，不代理媒体字节。
+2. Web 只做直链；完整功能只在软件里。
+3. 一个共享核心 + 两个前端入口，不维护两套完整前端。
+4. 解析只维护一份 TypeScript 适配器；Android / iOS 用 JS 引擎在设备本地跑同一份 bundle，不复制解析器。
+5. 保留云端解析器：Web 必需，App 只作为需要用户同意的兜底。
+6. iOS 用 JSC + URLSession + AVFoundation，不嵌入 Node / ffmpeg 可执行文件。
+7. 契约优先：`MediaPlan` 是三个客户端的统一输入。
+8. 不发布 lite APK；不做端到端加密和 CRDT；继续用 Render / Turso 免费额度。
 
 ## 2. 目标架构
 
 ```text
-                    ┌─────────────────────────────┐
-                    │ 云端解析服务（Node/TS）      │
-                    │ /api/plan → MediaPlan       │
-                    │ 只返回 URL，不转发媒体字节   │
-                    └──────────────┬──────────────┘
-                                   │
-          ┌────────────────────────┼────────────────────────┐
-          │                        │                        │
-     Web（直链）              Android App                iOS App
-     浏览器下载               WebView + 原生媒体           SwiftUI + AVFoundation
-     零媒体流量               MediaMuxer / ffmpeg          URLSession + AVAssetWriter
+                 共享解析适配器（TypeScript，一份）
+                 douyin / kuaishou / bilibili
+                              │ parse bundle
+        ┌─────────────────────┼─────────────────────┬──────────────┐
+        ▼                     ▼                     ▼              ▼
+     Node 宿主            QuickJS 宿主          JSC 宿主       （云端兜底）
+   Render / 本机          Android（本地）       iOS（本地）    App 可选
+   下载 / 合流            原生下载 / 合流       原生下载 / 合流
+                              │
+                              ▼
+                        平台 CDN（媒体字节不过服务器）
 ```
 
 职责边界：
 
-- **解析**：只有服务端一份 TypeScript 适配器。
+- **解析**：只有服务端一份 TypeScript 适配器，通过 `MediaHost` 访问网络与状态。
 - **媒体**：各平台原生实现，不共享代码。
-- **界面**：Web、Android、iOS 各自实现，不强行共用页面。
+- **界面**：Web、Android、iOS 各自实现，不共用页面。
 - **契约**：`MediaPlan`、错误码、文件名由服务端统一输出。
 
 ## 3. 目录结构
 
-当前：
-
 ```text
 apps/
-  web/                         Web 入口：直链 + JSON / 书签
-  app/                         Android 完整功能前端
-  android/                     WebView + 内置 Node，加载 apps/android/ui/dist
-  ios/                         方案占位，无工程
-  services/media-resolver/     解析服务
+  web/                         Web 入口：直链 + JSON / 书签 + App 下载入口
+  android/ui/                   Android 完整功能前端（Vue 3 + Vite，端口 5174）
+  android/                     Android 壳（WebView + 内置 Node，内部端口 18787）
+  ios/                         iOS 方案占位，无 Xcode 工程
+  services/media-resolver/     解析服务（本机 / 云端同一份代码）
+  services/data/               Token、临时文件、会话状态、平台凭据（不进 git）
+  services/.tools/             yt-dlp 等二进制（不进 git）
 packages/
-  contract/                    MediaPlan JSON Schema + 契约测试
-  media-core/                  共享类型、错误、格式化、HttpResolver
+  contract/                    MediaPlan JSON Schema + 契约校验
+  media-core/                  共享类型、错误、格式化、HttpResolverApi
+  toolbox-core/                书签 / 回收站 / JSON 纯函数
 docs/
   roadmap.md                   本计划
-```
-
-目标：
-
-```text
-apps/
-  web/                         Web 入口：只直链 + App 下载 CTA
-  android/ui/                  Android 前端入口：完整功能（解析 / 书签 / 工具 / 设置）
-  android/                     Android 壳（加载 apps/android/ui/dist）
-  ios/                         iOS SwiftUI 客户端
-  services/media-resolver/     解析服务（本地 / 云端同一份代码）
-packages/
-  contract/                    MediaPlan JSON Schema / OpenAPI
-  media-core/                  TS 类型、错误映射、格式化、解析客户端
-docs/
-  roadmap.md
+  accounts-sync.md             账号与数据同步
 ```
 
 当前缺口：
 
-- 没有 `MediaEngine` 抽象，ffmpeg 调用仍在解析服务里；APK 约 42 MB。
-- iOS 只有方案占位，没有工程。
+- 没有 `MediaHost`，`fetch` / `crypto` / 状态文件仍写死在适配器里。
+- App 仍内置 Node；APK 42 MB。
+- iOS 只有方案占位。
 
-## 4. MediaPlan 契约（草案）
+## 4. MediaPlan 契约
 
 ```json
 {
@@ -106,19 +149,15 @@ docs/
     {
       "role": "video",
       "url": "https://example.com/video.m4s",
-      "fetchUrl": null,
       "codec": "avc1",
       "width": 1920,
       "height": 1080,
-      "size": 0,
       "headers": { "referer": "https://www.bilibili.com/" }
     },
     {
       "role": "audio",
       "url": "https://example.com/audio.m4s",
-      "fetchUrl": null,
-      "codec": "mp4a",
-      "size": 0
+      "codec": "mp4a"
     }
   ]
 }
@@ -128,189 +167,53 @@ docs/
 
 - `format`：`progressive` / `dash` / `image` / `live`。
 - `assets[].role`：`video` / `audio` / `image`。
-- `fetchUrl` 只对浏览器有意义；原生客户端忽略。
-- `headers` 是需要附加的请求头，可能为空。
-- 文件名、`archiveBase` 由服务端生成，客户端不再实现模板。
-- 旧 `/api/direct` 保留，逐步映射到 `MediaPlan`，避免一次性破坏 Web。
+- `fetchUrl` 只对浏览器有意义；原生客户端只读 `url` 和 `headers`。
+- 文件名、`archiveBase` 由服务端生成，客户端不实现模板。
+- `/api/direct` 与 `/api/plan` 共用 `src/naming.ts` 的命名映射，但各自解析：直链强制匿名并保留 `openUrl`，计划可带凭据。不把 `/api/direct` 整体改成由 `MediaPlan` 映射。
 
-## 5. 阶段与任务
+## 5. 已完成
 
-### P0：结构占位与决策落地（已完成）
+P0 结构占位、P1 契约与 `/api/plan`、P2 前端拆分、P3 共享客户端与本机 / 云端验证、P3.6 账号与数据同步、P7 CI 质量门均已完成。当前状态记在各子项目文档：
 
-- [x] 新建 `apps/android/ui/`，放最小 Vite + Vue 骨架和 README。
-- [x] 新建 `apps/ios/README.md` 占位，说明后续 SwiftUI 方案。
-- [x] 新建 `packages/contract/README.md` 和 `schema/` 目录占位。
-- [x] 新建 `packages/media-core/README.md` 和 `src/index.ts` 占位。
-- [x] 更新 `pnpm-workspace.yaml`：加入 `apps/android/ui`、`packages/*`。
-- [x] 根 `package.json` 增加 `dev:android-ui`、`build:web`、`build:android-ui`。
-- [x] 根 `AGENTS.md` 更新目录结构。
-- [x] 新建 `apps/android/ui/AGENTS.md`、`apps/ios/AGENTS.md`、`packages/AGENTS.md`。
-- [x] 新建 `apps/android/AGENTS.md`。
+- 云端解析：`https://my-toolbox-resolver.onrender.com`，`ALLOW_SERVER_DOWNLOAD=0`，三个平台可用；B 站签名地址已跨 IP 验证，不绑解析服务器 IP。
+- 公网 Web：`https://my-toolbox-dm8.pages.dev`，Pages Worker 同源转发 `/api/*`。
+- 账号：`AUTH_ENABLED=1`，Turso（Singapore），邀请码注册；书签与平台 Cookie 同步可用。
 
-验收：`pnpm install`、`pnpm -C apps/android/ui build`、`pnpm -C packages/media-core typecheck` 通过。
+## 6. 后续
 
-### P1：契约与解析接口（进行中）
+### 发布与 CI
 
-- [x] 在 `packages/contract/schema/media-plan.schema.json` 定义 `MediaPlan`。
-- [x] 在 `packages/media-core` 提供 TS 类型、`ResolverClient` 接口、`HttpResolver`、错误映射。
-- [x] 服务端新增 `POST /api/plan`，内部复用现有 resolve 结果。
-- [x] 输出 `assets`、`requiresMerge`、`headers`、`fileName`；`expiresAt` 暂缺省。
-- [x] 直链与计划共用同一份命名映射（`src/naming.ts`）；两者仍按匿名 / 可带凭据的语义各自解析，不走整体映射。
-- [x] 契约单测：progressive / dash / images / live / extractAudio。
-- [x] 验证云端解析 B 站 1080P 的签名地址是否绑 IP（P3.5 已跨 IP 验证，未绑定解析服务器 IP）。
+- [ ] Android APK 自动构建 / GitHub Releases：Node、ffmpeg 二进制共 126 MB，不进 git；需先决定上传 Release 或改用 CI 缓存，并把 `build-apk.sh` 的 qemu 依赖改成 x86 runner 可用。
+- [ ] iOS TestFlight（等 iOS 工程创建后）。
 
-验收：`/api/plan` 可返回 MediaPlan，schema、类型、服务端映射和客户端调用有测试，服务端输出过同一份 schema；Web 仍走 `/api/direct`。
+### 账号
 
-### P2：前端拆分（完成）
+- [ ] 删除账号与级联清理（`sessions` / `user_data`）。
+- 不做找回密码、邮箱验证、端到端加密。
 
-- [x] `apps/web` 删除完整模式、`appMode` 分支、Cookie / 第三方 / 模板 / 历史入口。
-- [x] `apps/web` 只保留直链结果、质量设置、App 下载 CTA。
-- [x] `apps/android/ui` 实现 App 专用界面：完整结果、任务进度、历史、Cookie、模板。
-- [x] `packages/media-core` 共享类型、错误文案、格式化、平台识别；Web / App 通过 `utils/media.ts` 重导出。
-- [x] `apps/android/ui` 使用 App 专用布局；完整页面从 Web 移出，Web 页面重写为直链版。
-- [x] 构建：`pnpm build:web`、`pnpm build:android-ui`；根 `pnpm build` 构建两者。
-- [x] Android 构建复制 `apps/android/ui/dist` 到 `assets/web`；APK 已重新构建验证。
-- [x] Web smoke / App smoke 分开；`pnpm smoke` 依次跑两个。
+### iOS（P5 / P6，当前不做）
 
-说明：历史、文件名模板、任务事件流和 Blob 保存留在 `apps/android/ui` 内部（只有 App 使用），没有放进 `packages/media-core`。
+- [ ] 建 SwiftUI 最小工程。
+- [ ] URLSession 调 `/api/plan` 作为兜底；本地解析走 JSC。
+- [ ] AVFoundation 合流 B 站 DASH，保存到「文件」/「照片」。
+- [ ] 真机验证抖音、快手、B 站 720P / 1080P、封面、音频、实况。
 
-真机已验证：默认 / 自定义模板的文件名与扩展名、音频 `.m4a` MIME、原生流式保存、下载进度通知常驻、点击完成通知直接打开播放器 / 相册。下载文件不走系统下载管理器，避免文件名被改写。
+## 7. 关键风险
 
-验收：Web 包不含完整模式代码；App 包不含直链 CTA；Android 加载 `apps/android/ui/dist`。
+1. **JS 引擎兼容层语义漂移**：`fetch` 的 redirect / stream / header 大小写、`AbortSignal` 取消、证书校验，每个差异都可能变成「某个平台偶发失败」。用 Node 与移动宿主跑同一套固定样本，作为一致性门槛。
+2. **App Store 2.5.2**：parse bundle 必须随包内置，不能运行时下载可执行代码。
+3. **QuickJS 没有 JIT**：解析是 I/O 密集型，JSON 1–2 MB 级别够用；下载和合流不经过 JS。
+4. **Android 10**：QuickJS 保住 minSdk 29；Jetpack `JavaScriptEngine` 要 API 30，不能用来替代。
+5. **Cookie 隐私**：平台 Cookie 默认留设备；上云必须显式同意且加密存储。
+6. **云端滥用**：解析接口要 Token / 限流；媒体仍然直连。
+7. **两套 UI 漂移**：共享核心、不共享页面；用契约测试和 smoke 防回归。
+8. **iOS 合流**：AVFoundation 对平台 fMP4 的支持要真机验证；不行再用 LGPL 动态库，不执行二进制。
 
-### P3：共享解析客户端与云端验证（客户端 / 本机完成）
-
-- [x] `ResolverClient.plan` / `HttpResolver` / `MediaPlan` 类型已在 P1 完成。
-- [x] `packages/media-core` 增加统一 `ResolverApi`：health、config、credentials、third-party、direct、plan、resolve、job、事件流、取消、改名、文件 URL；统一带 Token 和错误映射。
-- [x] `watchJob` / `parseJobStreamLine` 移到 `packages/media-core/src/job-stream.ts`，App 保留重导出。
-- [x] `apps/android/ui/src/views/MediaView.vue` 改用 `HttpResolverApi`，删除页面里的 `apiFetch` 和裸 `/api/*` 路径。
-- [x] `apps/web/src/views/MediaView.vue` 改用同一客户端的 `direct` / `config` / `health`。
-- [x] 单测：mock fetch 覆盖鉴权、错误码、接口路径；Web / App smoke 全通过。
-- [x] 验收方式：`grep -R "'/api/" apps/web/src apps/android/ui/src` 无结果（接口路径只留在客户端内部）。
-- [x] 本机部署 `media-resolver`，默认只监听 `127.0.0.1`。
-- [x] 本机同 IP 验证 B 站 1080P：`verify-bilibili.mjs` 对给定链接的视频 / 音频均返回 206；同时修正了 B 站 CDN 对 `user-agent` 的要求。
-- [x] 云端部署 `media-resolver`：Render Free，`ALLOW_SERVER_DOWNLOAD=0`、Bearer Token、限流、域名白名单。
-- [x] 跨公网 IP 验证 B 站签名地址：设备与 Render 不同 IP，1080P 视频 / 音频仍 206，未绑定解析服务器 IP。
-
-验收：Web / App 只通过共享客户端访问解析服务；Android 在内置 Node 与云端之间只改 `baseUrl`；B 站风险有明确结论。
-
-### P3.5：云端解析与公网 Web（2–3 天，取决于部署条件）
-
-- [x] 选定优先方案：Render Free（不绑卡、会休眠）；备选 Koyeb / Oracle。
-- [x] 部署前准备：`RESOLVER_TOKEN` 环境变量、120 秒冷启动超时、Dockerfile、`.dockerignore`、`render.yaml`。
-- [x] 在 Render 创建免费 Web Service：`https://my-toolbox-resolver.onrender.com`，`/health` 200。
-- [x] 跨 IP 验证：抖音、快手在 Render 上可用；抖音云端探测失败时下发播放地址，手机跟随 302 后 206；快手视频 / 音频 206。
-- [x] 跨 IP 验证 B 站：412 来自机房 IP 缺少 `buvid` 指纹；补上匿名指纹并原样发送 `SESSDATA` 后，云端返回 1920×1080 DASH，连续 4 次 `/api/plan` 均 200，跨 IP 视频 / 音频 206。Cookie 失效时回落到匿名 480p。
-- [x] 三个平台都能走云端：抖音、快手、B 站 1080P 均验证可用；B 站 1080P 依赖有效 `BILIBILI_COOKIE`，本机 App 不依赖它。
-- [x] 部署 Web 到 Cloudflare Pages：`https://my-toolbox-dm8.pages.dev`，`/api/*` 由 Pages Worker 同源转发到 Render。
-- [x] 验证 HTTPS、PWA、Service Worker、CORS 和三个平台直链：抖音 1080p、快手、B 站 720p 都可解析；断网重载仍能打开视频直链页。
-- [x] Render 的 `ALLOWED_ORIGINS` / `DIRECT_PROBE_ORIGIN` 已设为该域名；Token 只存浏览器 localStorage，不进构建产物。
-- [x] Web 自动部署：push `main` 后 GitHub Actions 构建并上传 Cloudflare Pages；Render 侧仍由 `render.yaml` 自动部署。
-- [x] 云端抖音下载：Render 探测不到播放接口时，由 Pages 边缘函数 `/api/edge-redirect` 代跟 302，Web 恢复「保存文件」；媒体字节仍由设备直连 CDN。
-
-验收：公网 Web 能直链下载；云端解析服务只返回地址、不代理媒体；B 站风险有跨 IP 结论。
-
-### P3.6：账号与数据同步（已实现）
-
-小规模多用户：邀请码注册、会话登录、书签与平台 Cookie 同步，继续用免费额度。
-
-- [x] 后端骨架：`users` / `sessions` / `invites` / `user_data`、scrypt 密码、会话 Cookie / Bearer、邀请码、登录限流、`/api/auth/*`、书签与 Cookie 同步接口；`file:` 数据库单测通过。
-- [x] Web：默认解析地址改同源，`_worker.js` 转发 `/api/*` 并透传 `Set-Cookie`；顶栏设置弹窗集中管理账号与同步，书签防抖上传与 409 冲突选择。
-- [x] 云端启用：Turso（Singapore），`AUTH_ENABLED=1`、`TURSO_*`、`INVITE_CODES`、`SYNC_ENCRYPTION_KEY`、`TRUST_PROXY=1`；线上验证登录与同步。
-- [x] App：底部解析 / 书签 / 工具 / 设置四个标签；书签管理、JSON 格式化与 Web 对齐；账号登录、书签同步（与 Web 互通）、Cookie 同步（获取 / 上传 / 删除云端副本）。
-- [x] 安全：登录限流、CORS 追加 `http://127.0.0.1:18787`、Cookie 仅 App scope、服务端加密。
-- [ ] 后续：删除账号与级联清理。
-
-本机模式保持无登录；不拆网关 / BFF；不做端到端加密和 CRDT。细节见 [`accounts-sync.md`](accounts-sync.md)。
-
-验收：Web / App 可注册登录；两台设备书签同步；Cookie 同步后另一台设备能解析 B 站 1080P；本机模式行为不变。
-
-### P4：Android 对齐（3–5 天）
-
-- [ ] 抽 `MediaEngine` 接口：`merge`、`extractAudio`、`probe`、`cover`。
-- [ ] ffmpeg 实现 + 可选 MediaMuxer 实现。
-- [ ] 解析服务去掉对 ffmpeg 路径的硬编码依赖，统一走引擎接口。
-- [ ] 评估云端解析 + MediaMuxer 的 APK 体积（目标 15 MB 内）。
-- [ ] 保留内置 Node 作为离线 / 短期方案，标记为可移除。
-
-验收：Android 完整功能在两种解析来源下一致；APK 体积目标可选。
-
-### P5：iOS 可行性验证（3–5 天）
-
-- [ ] 确认 Apple Developer 账号 / 真机签名方式（TestFlight 必需）。
-- [ ] `apps/ios` 建 SwiftUI 最小工程。
-- [ ] URLSession 调 `/api/plan`。
-- [ ] AVAssetWriter / AVAssetExportSession 合流 B 站 DASH。
-- [ ] 保存到「文件」/「照片」。
-- [ ] Keychain 存 Cookie；B 站 1080P / 实况走本机请求或显式同意。
-- [ ] 真机验证：抖音、快手、B 站 720P / 1080P、封面、音频、实况。
-
-验收：iOS 不依赖 Node / ffmpeg，能完成一条 1080P DASH 下载合流。
-
-### P6：iOS MVP（2–3 周）
-
-- [ ] 粘贴链接、解析、任务列表、进度、取消。
-- [ ] 下载、合流、抽音频、封面、文件名。
-- [ ] 历史记录、设置、Cookie / Keychain。
-- [ ] 实况动图 → Live Photo。
-- [ ] 后台下载（URLSession background）。
-- [ ] 保存到照片 / 文件；分享。
-
-验收：TestFlight 可安装，覆盖主要平台和格式。
-
-### P7：发布与 CI（进行中）
-
-- [x] GitHub Actions 质量门：`.github/workflows/ci.yml` 在 push / PR 上跑 format / lint / typecheck / test / build。
-- [x] Web 部署：`.github/workflows/deploy-web.yml` 先过质量门再发布 Cloudflare Pages。
-- [x] 解析服务部署（限流、鉴权、`ALLOW_SERVER_DOWNLOAD=0`）。
-- [ ] Android APK 自动构建 / GitHub Releases：Node、ffmpeg 二进制不进 git，需先解决获取与缓存方式。
-- [ ] iOS TestFlight。
-- [x] 契约校验共用：`packages/contract` 导出 `validateMediaPlan`，服务端 `plan.test.ts` 校验真实映射结果，`media-core` 校验客户端示例。
-- [x] 文档收尾（见第 8 节）。
-
-## 6. 关键风险
-
-1. **B 站签名 URL 绑 IP**：云端解析后设备下载可能 403。P3 部署云端后必须真实验证；失败则 B 站改客户端本地请求。
-2. **iOS 合流**：AVFoundation 对 fMP4 的支持要真机验证；不行再考虑 LGPL 动态库，不执行二进制。
-3. **Cookie 隐私**：B 站 1080P / 实况 Cookie 默认留设备；上云必须显式同意且不落盘。
-4. **云端滥用**：解析接口要 Token / 限流；媒体仍然直连。
-5. **双解析路径**：Android 内置 Node + iOS 云端可能行为不一致；长期统一到云端，Node 只做离线兜底。
-6. **两套 UI 漂移**：共享核心、不共享页面；用契约测试和 smoke 防回归。
-7. **空目录占位**：git 不跟踪空目录，必须放 README 或 `.gitkeep`。
-
-## 7. 验收标准（整体）
+## 8. 验收标准（整体）
 
 - Web 只直链；`ALLOW_SERVER_DOWNLOAD=0` 时无法调用 `/api/resolve`。
-- App 不再要求用户填服务地址 / Token。
-- Android、iOS 都只依赖 `MediaPlan`，不复制解析器。
+- App 不要求用户填服务地址 / Token，解析在设备本地完成。
+- Android、iOS 只依赖同一份解析 bundle + 平台宿主，不复制适配器。
 - 服务端不转发媒体字节。
 - `pnpm format:check` / `lint` / `typecheck` / `test` / `build` / `smoke` 通过。
 - 文档与目录一致。
-
-## 8. 文档更新清单
-
-- [x] 根 `AGENTS.md`：目录、服务、云端 / App 边界。
-- [x] `apps/web/AGENTS.md`：只直链，不再提完整模式。
-- [x] `apps/android/ui/AGENTS.md`：App UI 规则、共享 core、构建方式。
-- [x] `apps/android/AGENTS.md`：端口、内置 Node、MediaEngine、APK 构建。
-- [x] `apps/ios/AGENTS.md`：SwiftUI、AVFoundation、无 Node / ffmpeg。
-- [x] `packages/AGENTS.md`、`packages/contract/AGENTS.md`、`packages/media-core/AGENTS.md`。
-- [x] `apps/services/media-resolver/AGENTS.md`：`/api/plan`、计划模式。
-- [x] `packages/contract/README.md`、`packages/media-core/README.md`：实际契约与客户端用法。
-- [x] `docs/roadmap.md`：本计划。
-- [x] `apps/web/docs/architecture.md`、`media.md`、`testing.md`。
-- [x] 根 `README.md`、`apps/services/README.md` 的目录与架构说明。
-
-## 9. 执行顺序
-
-1. P0 结构占位 + workspace + AGENTS（已完成）。
-2. P1 契约 + `/api/plan`（已完成）。
-3. P2 前端拆分 + Android 真机下载修复（已完成）。
-4. P3 共享 API 客户端 + 本机部署与 B 站同 IP 验证（已完成）。
-5. P3.5 云端解析 + 公网 Web（已完成）。
-6. P3.6 账号与数据同步（已完成；剩余账号删除，见 [`accounts-sync.md`](accounts-sync.md)）。
-7. P7 CI 质量门（已完成）；剩余 APK 自动构建与 Release。
-8. P4 Android 媒体处理引擎与体积优化。
-9. P5 / P6 iOS 可行性验证与 MVP（当前不做，留待以后）。
-
-原则：**先把 Android 媒体引擎和体积做完，再回到 iOS；不要先写 iOS UI。**

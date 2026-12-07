@@ -6,6 +6,8 @@
 - [accounts-sync.md](accounts-sync.md)：账号、会话、邀请码、书签与 Cookie 同步的实现与使用方式
 - [../packages/contract/README.md](../packages/contract/README.md)：`MediaPlan` 契约
 - [../packages/media-core/README.md](../packages/media-core/README.md)：跨端共享核心
+- [../packages/toolbox-core/README.md](../packages/toolbox-core/README.md)：书签 / 回收站 / JSON 纯函数
+- [../apps/services/README.md](../apps/services/README.md)：解析服务集合与依赖
 - [../apps/android/ui/README.md](../apps/android/ui/README.md)：Android 完整功能前端
 - [../apps/ios/README.md](../apps/ios/README.md)：iOS 方案与前置条件
 - [../apps/android/README.md](../apps/android/README.md)：Android 构建与真机安装

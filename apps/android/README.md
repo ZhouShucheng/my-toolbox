@@ -1,6 +1,6 @@
 # Android 端
 
-Android 端是「工具箱」的完整功能 App：WebView 加载 App 专用前端（`apps/android/ui/dist`），内置 Node.js 服务运行解析、下载、合流和抽音频。
+Android 端是「工具箱」的完整功能 App：WebView 加载 App 专用前端（`apps/android/ui/dist`），内置 Node.js 服务运行解析、下载、合流和抽音频。解析在设备本地完成，链接不出手机；云端只负责账号与同步。
 
 ## 结构
 
@@ -63,5 +63,6 @@ App 首次启动会：
 ## 已知边界
 
 - 只支持 Android 10+（minSdk 29）。
-- 内置 Node 与 ffmpeg 会占约 150 MB 安装空间。
+- 内置 Node 与 ffmpeg 会占约 150 MB 安装空间；当前 APK 约 42 MB。
+- 后续会换成 QuickJS 宿主并移除 Node，计划见 `docs/roadmap.md` 的 P4。
 - 真机首次启动需要允许「安装未知来源应用」和通知权限。

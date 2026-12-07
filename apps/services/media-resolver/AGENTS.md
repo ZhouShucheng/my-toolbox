@@ -157,9 +157,16 @@ test/                单元测试（固定样本，不访问真实平台）
 | `RESOLVE_CACHE_TTL_SECONDS`   | `300`                                | 解析缓存 TTL，`0` 关闭                              |
 | `RESOLVE_CACHE_MAX`           | `50`                                 | 解析缓存最大条目数                                  |
 | `RATE_LIMIT_PER_MINUTE`       | `0`                                  | 每 IP 每分钟请求上限，`0` 关闭                      |
+| `RESOLVE_TIMEOUT_MS`          | `25000`                              | 解析（非直链）超时                                  |
 | `DIRECT_TIMEOUT_MS`           | `45000`                              | 直链解析超时                                        |
+| `DOWNLOAD_TIMEOUT_MS`         | `600000`                             | 单次媒体下载超时                                    |
 | `DIRECT_PROBE_ORIGIN`         | `http://127.0.0.1:5173`              | 探测 CORS 时发送的 Origin                           |
 | `ALLOW_SERVER_DOWNLOAD`       | 开启                                 | `0` 关闭完整下载，只留直链                          |
+| `APP_MODE`                    | 关                                   | `1` 时托管 `apps/android/ui/dist` 与 `/bootstrap`   |
+| `WEB_DIR`                     | 空                                   | App 内置模式的静态目录                              |
+| `FFMPEG_PATH`                 | `ffmpeg`                             | App 内置模式指向 `libffmpeg.so`                     |
+| `FFPROBE_PATH`                | `ffprobe`                            | 读取实际分辨率                                      |
+| `APP_DOWNLOAD_URL`            | 空                                   | Web「下载完整版 App」按钮链接                       |
 | `ALLOWED_ORIGINS`             | 4173 / 4174 / 5173 / 5174 的本地地址 | CORS 白名单；App WebView 为 18787                   |
 | `DOUYIN_COOKIE`               | 空                                   | 抖音实况动图凭据，覆盖文件                          |
 | `KUAISHOU_COOKIE`             | 空                                   | 快手实况动图凭据，覆盖文件                          |

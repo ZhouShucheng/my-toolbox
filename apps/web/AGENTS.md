@@ -8,14 +8,14 @@
 - 文档记录**项目当前状态**，不是变更日志；只改受影响章节，不按日期追加“今天改了什么”。
 - 本轮没有命令、结构、行为变化时不更新文档；之前不能用、后来能用的能力要删掉旧限制，不要保留过时信息。
 - 提交前至少跑 `pnpm format:check`、`pnpm lint`、`pnpm test`、`pnpm build`；改 UI 再加 `pnpm smoke`。
-- 当前仓库**没有配置远程仓库**。未经用户明确要求，不要 `git push`、不要创建 GitHub 仓库。
+- 当前仓库远程为 GitHub `ZhouShucheng/my-toolbox`。未经用户明确要求，不要 `git push`、不要创建新仓库。
 
 ## 项目概览
 
 - 一个自用的**小工具 PWA**：首页用卡片展示工具；手机 / 电脑可用，可安装到主屏幕，离线可用。书签与 JSON 数据只在浏览器里处理。线上地址 `https://my-toolbox-dm8.pages.dev`（Cloudflare Pages）。
 - 现有 **JSON 格式化**、**书签管理** 和 **视频直链** 三个工具；工具注册表在 `src/tools.ts`，路由在 `src/router/index.ts`，工具页全部懒加载。
 - 视频直链由独立服务 `media-resolver` 提供（`apps/services/media-resolver`，端口 8787）；Web 页面负责粘贴、直链结果和浏览器下载，服务不代理媒体字节。服务没启动时页面给出启动命令。
-- Web **只做直链**：调用 `POST /api/direct`。完整下载、任务队列、Cookie、第三方兜底、文件名模板、下载历史全部在 `apps/android/ui`（Android / iOS）里，不在 Web 页面。
+- Web **只做直链**：调用 `POST /api/direct`，解析在服务端（本机 Node 或线上同源代理到 Render），浏览器不直接访问平台。完整下载、任务队列、Cookie、第三方兜底、文件名模板、下载历史全部在 `apps/android/ui` 里，不在 Web 页面。
 - 共享类型、错误映射和格式化在 `packages/media-core`；Web 通过 `src/utils/media.ts` 重导出，不要复制一份。
 - 技术栈：Vue 3 + TypeScript + Vite 6，Vue Router（hash 模式），Pinia（主题 + 解析服务配置），原生 CSS，手写 Service Worker；pnpm 10、Node >= 22.18。详细版本见 `docs/architecture.md`。
 

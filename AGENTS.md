@@ -35,11 +35,11 @@ docs/                            文档索引与长期路线图
 
 - **Web**：只做直链解析和浏览器下载；不提供完整下载、Cookie、任务队列、历史等完整功能。
 - **Android / iOS**：软件内提供完整功能（下载、合流、抽音频、实况、历史、设置）。
-- **解析**：只维护 `apps/services/media-resolver` 一份适配器；客户端不复制解析逻辑。
+- **解析**：只维护 `apps/services/media-resolver` 一份 TypeScript 适配器；客户端不复制解析逻辑。云端 / 本机用 Node 运行，Android 内置 Node 在设备本地运行；P4 计划换成 QuickJS / JSC 宿主，仍跑同一份 bundle。
 - **云端解析**：只返回 `MediaPlan` / 直链，不代理媒体字节；媒体由设备直连平台 CDN。
 - **共享代码**：类型、错误映射、格式化、解析客户端放 `packages/media-core`；书签 / 回收站 / JSON 纯函数放 `packages/toolbox-core`；UI 不共享页面。
 - **契约**：`POST /api/plan` 返回 `MediaPlan`，是三个客户端的统一下载计划；`/api/direct` 给 Web，`/api/resolve` 给 App / 本机完整下载。
-- **当前状态**：Web 已收窄为直链；Android 加载 `apps/android/ui/dist`；`/api/direct` 尚未改为由 `MediaPlan` 映射。
+- **当前状态**：Web 已收窄为直链；Android 加载 `apps/android/ui/dist`，解析在设备本地；`/api/direct` 与 `/api/plan` 共用 `src/naming.ts` 的命名映射，各自解析。
 
 ## 维护规则（重要）
 
@@ -71,7 +71,7 @@ docs/                            文档索引与长期路线图
 - 数据只存本机 localStorage；所有读写都包 `try/catch`，隐私模式 / 容量满时不能崩。
 - 用户输入只通过 `{{ }}` 渲染，**禁止 `v-html`**。
 - 加工具必须懒加载（`() => import(...)`），不要把所有工具打进首页主包。
-- 改 `apps/web/public/sw.js` 的应用壳 URL 或缓存策略时，**必须递增 `CACHE_NAME`**（当前 `toolbox-v4`）。`apps/android/ui` 不做 Service Worker。
+- 改 `apps/web/public/sw.js` 的应用壳 URL 或缓存策略时，**必须递增 `CACHE_NAME`**（当前 `toolbox-v7`）。`apps/android/ui` 不做 Service Worker。
 - `apps/web/index.html` 内联主题脚本与 `src/stores/settings.ts` 的键名和判断逻辑**必须一致**，否则首屏会闪。
 - 不引入 UI 组件库；图标优先 lucide，其次内联 SVG。
 - `lucide-vue-next` 在 `package.json` 里用 tarball URL 锁版本；不要随手改回 `^0.468.0` 后不验证安装。
@@ -131,7 +131,7 @@ NODE_OPTIONS="--dns-result-order=ipv4first --no-network-family-autoselection" \
 ## 环境
 
 - 运行在 Android 手机上的 Ubuntu（aarch64），无显示器；Node 24，pnpm 10。
-- `ffmpeg` 已通过 apt 安装；`yt-dlp` 在 `apps/services/.tools/venv`（当前用不到，留给后续 B 站）。
+- `ffmpeg` 已通过 apt 安装；`yt-dlp` 在 `apps/services/.tools/venv`（三个平台都走官方 HTTP 接口，当前未使用）。
 - 内存 / CPU 有限：任务并发固定为 1，不要并行跑多个下载、ffmpeg 或 Chromium；用完关掉临时服务。
 - 服务按需启动：OpenCode Mobile 的 Ubuntu 被系统回收后进程会停止，不做开机自启。
 

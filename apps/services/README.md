@@ -1,6 +1,6 @@
 # media-resolver 服务
 
-本仓的 `apps/services/` 是解析服务集合，当前只有 `media-resolver`：抖音 / 快手 / B 站视频与图文解析、直链、下载，供 Web 和 App 调用。本机运行时只监听 `127.0.0.1`；云端部署时仍只返回 JSON / 直链，不代理媒体字节。
+本仓的 `apps/services/` 是解析服务集合，当前只有 `media-resolver`：抖音 / 快手 / B 站视频与图文解析、直链、下载，供 Web、Android App 和云端调用。同一份代码跑在三种宿主：本机 / Render 的 Node、Android 内置 Node（后续换 JS 引擎）。本机运行时只监听 `127.0.0.1`；云端部署时仍只返回 JSON / 直链，不代理媒体字节。
 
 `/api/direct` 只解析并返回浏览器可用的直链，`/api/plan` 返回 Web / App 共用的 `MediaPlan`，`/api/resolve` 建任务完成下载、合流和抽音频；`ALLOW_SERVER_DOWNLOAD=0` 可关闭完整下载，只保留直链和计划。
 
@@ -52,8 +52,8 @@ apps/services/
 ## 依赖
 
 - Node >= 22.18（直接运行 TypeScript）
-- `ffmpeg`：`apt-get install ffmpeg`（当前抖音链路暂未用到，B 站合流会用到）
-- `yt-dlp`：装在 `apps/services/.tools/venv`，留给后续 B 站；抖音不需要
+- `ffmpeg` / `ffprobe`：`apt-get install ffmpeg`；B 站 DASH 合流、抖音 / B 站抽轨、封面抽帧都会用到
+- `yt-dlp`：装在 `apps/services/.tools/venv`；当前三个平台都走官方 HTTP 接口，未使用
 
 ## 说明
 

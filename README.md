@@ -1,6 +1,6 @@
 # my-toolbox
 
-一个自用的单仓项目：Web 直链 PWA、Android 完整功能 App、共享契约和解析服务。Web 只给直链、不代理媒体；完整下载、任务、历史、Cookie 和文件名模板在 Android App 里。长期目标与阶段任务见 [`docs/roadmap.md`](docs/roadmap.md)。
+一个自用的单仓项目：Web 直链 PWA、Android 完整功能 App、共享契约和解析服务。Web 只给直链、不代理媒体；完整下载、任务、历史、Cookie 和文件名模板在 Android App 里，解析在设备本地完成。长期目标与阶段任务见 [`docs/roadmap.md`](docs/roadmap.md)。
 
 ## 包含什么
 
@@ -13,8 +13,9 @@
 | `apps/services/media-resolver` | 解析服务，端口 8787，提供直链、计划和完整下载接口               |
 | `packages/contract`            | `MediaPlan` JSON Schema 与契约测试                              |
 | `packages/media-core`          | 跨 Web / App 的共享类型、错误映射、格式化和解析客户端           |
+| `packages/toolbox-core`        | 跨 Web / App 的书签树、回收站、JSON 校验 / 格式化纯函数         |
 
-Web 只做**直链**：服务端解析平台 CDN 地址，文件由浏览器直接下载，服务器不代理媒体。Android App 做**完整下载**：经内置服务下载、1080P 合流、实况动图、抽音频、历史和文件名模板。云上部署可设 `ALLOW_SERVER_DOWNLOAD=0` 关闭完整下载，只保留直链和计划。
+Web 只做**直链**：服务端解析平台 CDN 地址，文件由浏览器直接下载，服务器不代理媒体。Android App 做**完整下载**：解析、下载、1080P 合流、实况动图、抽音频、历史和文件名模板都在设备本地完成。云上部署可设 `ALLOW_SERVER_DOWNLOAD=0` 关闭完整下载，只保留直链和计划。
 
 服务端 `POST /api/plan` 返回 Web / App 共用的 `MediaPlan`（轨道、请求头、合流标记、文件名），只给地址、不代理媒体。契约在 `packages/contract`，客户端调用封装在 `packages/media-core`。
 
@@ -70,7 +71,7 @@ NODE_OPTIONS="--dns-result-order=ipv4first --no-network-family-autoselection" \
 ```text
 apps/
 ├── web/                          Web 入口：直链 + JSON / 书签工具
-├── app/                          Android 完整功能前端
+├── android/ui/                   Android 完整功能前端
 ├── android/                      Android 壳：WebView + 内置 Node
 ├── ios/                          iOS 方案占位
 └── services/
@@ -80,17 +81,19 @@ apps/
     └── docs/                     端口分配、服务侧文档
 packages/
 ├── contract/                     MediaPlan 契约
-└── media-core/                   跨端共享核心
+├── media-core/                   跨端共享核心
+└── toolbox-core/                 书签 / 回收站 / JSON 纯函数
 docs/
 ├── README.md                     文档索引
-└── roadmap.md                    长期架构与执行计划
+├── roadmap.md                    长期架构与执行计划
+└── accounts-sync.md              账号与数据同步
 ```
 
 ## 说明
 
-- 书签与 JSON 数据只在浏览器里处理，不上传。
-- 视频直链由本机服务解析；服务没启动时页面会给出启动命令，其他工具不受影响。
+- 书签与 JSON 数据默认只在本机浏览器里处理；登录账号后可自愿开启书签同步。
+- 视频直链由本机解析服务或线上同源代理的云端服务解析；本机服务没启动时页面会给出启动命令，其他工具不受影响。
 - 下载只做字节流复制，不转码、不二次有损压缩；平台源本身可能是压缩/转码版本。
-- 没有配置远程仓库，只做本地提交。
+- 远程仓库为 GitHub `ZhouShucheng/my-toolbox`；只在用户明确要求时 push。
 
 开发约定见 [`AGENTS.md`](AGENTS.md)。

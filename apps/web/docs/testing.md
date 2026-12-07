@@ -131,5 +131,5 @@ curl -s -X OPTIONS https://my-toolbox-resolver.onrender.com/api/config \
 
 ## 当前限制
 
-- 暂无 CI；本地靠 `pnpm lint` / `pnpm format:check` / `pnpm test` / `pnpm build` / `pnpm smoke`。
+- CI（`.github/workflows/ci.yml`）在 push / PR 上跑 `format:check` / `lint` / `typecheck` / `test` / `build`；UI 冒烟仍只在本地跑，未进 CI。
 - UI 测试用 Playwright Chromium；浏览器二进制不进仓库，换环境要重装；暂无视觉回归。

@@ -71,7 +71,7 @@ index.html
 - `src/main.ts` 只在 `import.meta.env.PROD` 注册 SW，开发环境不注册。
 - 改动应用壳 URL 或缓存策略时，**必须递增 `CACHE_NAME`**（当前 `toolbox-v7`）。
 - 导航请求用 `fetch(request, { cache: 'no-store' })` 绕过 HTTP 缓存；已安装页面检测到新 Service Worker 接管后自动刷新一次，避免发布后仍运行旧 bundle。
-- 视频直链服务在 `127.0.0.1:8787`，属于跨源请求；SW 只处理同源 `GET`，不会缓存解析接口响应。以后若在同源加 API，记得在 `sw.js` 里排除。
+- 视频直链服务默认同源：线上经 Pages `_worker.js` 转发到 Render，开发时 Vite 代理到 `127.0.0.1:8787`。SW 只处理同源 `GET`，不缓存解析接口响应。以后若在同源加 API，记得在 `sw.js` 里排除。
 - 解析服务默认走同源：Pages 的 `_worker.js` 把 `/api/*`、`/health` 转发到 Render，开发时 Vite `server.proxy` 转发到 `127.0.0.1:8787`。这样账号 Cookie 是第一方，不需要跨站 CORS。
 - 账号状态在 `src/stores/auth.ts`：启动时读 `/api/config` 判断 `authEnabled`，再调 `/api/auth/me`；登录 / 注册走 `HttpResolverApi`，会话存 `toolbox_sid` Cookie。切换解析服务地址会重新探测账号能力。
 - 书签同步在 `src/stores/bookmark-sync.ts`：开启后监听书签写入，防抖 PUT；服务端 `rev` 落后时返回 409，页面弹出「云端 / 本机 / 暂不同步」选择。
@@ -91,7 +91,7 @@ index.html
 
 - 书签树、回收站、JSON 草稿等只写 localStorage，不放服务器。
 - 解析服务配置保存在 localStorage 键 `toolbox:resolver`（`{ baseUrl, token, maxHeight }`），只在浏览器里。
-- 视频直链会把用户粘贴的链接发给本机 `127.0.0.1:8787` 解析。文件由浏览器直接连平台 CDN 下载，不经过本机服务。Web 不提供完整下载、Cookie、第三方兜底或历史；这些在 `apps/android/ui`。页脚因此写「书签与 JSON 数据仅在本机处理」，视频页单独说明链接去向。
+- 视频直链会把用户粘贴的链接发给本机 `127.0.0.1:8787`，线上则发给同源 Worker 转发到的云端解析服务。文件由浏览器直接连平台 CDN 下载，不经过解析服务。Web 不提供完整下载、Cookie、第三方兜底或历史；这些在 `apps/android/ui`。页脚因此写「书签与 JSON 数据仅在本机处理」，视频页单独说明链接去向。
 - 去水印只使用平台返回的无水印源，不做像素处理；拿不到干净源时明确失败。
 
 ## 样式与响应式

@@ -24,7 +24,7 @@
 
 ## 公网部署
 
-- 线上地址：<https://my-toolbox-dm8.pages.dev>，Cloudflare Pages 项目 `my-toolbox`，纯静态。
+- 线上地址：<https://my-toolbox-dm8.pages.dev>，Cloudflare Pages 项目 `my-toolbox`；`public/_worker.js` 把 `/api/*` 和 `/health` 同源转发到 Render，静态资源走 `env.ASSETS`。
 - 默认走同源代理，不再需要 `VITE_RESOLVER_BASE_URL`；只有把 Web 指到别的解析服务时才用：
 
   ```bash
@@ -75,7 +75,7 @@
 
 ## 隐私边界
 
-- 链接只发送到本机或用户配置的解析服务，不接入第三方解析 API。
+- 链接只发送到本机或线上同源代理的解析服务，不接入第三方解析 API。线上解析请求会离开设备到达 Render，但媒体字节仍由设备直连 CDN。
 - 文件由浏览器直连平台 CDN，解析服务不经过媒体字节。
 - 书签和 JSON 数据仍然只在浏览器里处理。
 - 去水印只使用平台返回的干净源，不做像素擦除。
@@ -84,15 +84,15 @@
 
 完整版在 `apps/services/media-resolver/docs/api.md`。Web 用到的是：
 
-| 方法   | 路径            | 说明                               |
-| ------ | --------------- | ---------------------------------- |
-| GET    | `/health`       | 判断服务是否启动，不需要 Token     |
-| GET    | `/api/config`   | 平台、文件上限、`appDownloadUrl`   |
-| POST   | `/api/direct`   | `{ text }` → `200 { result }` 直链 |
-| GET    | `/api/plan`     | 共享 `MediaPlan`，供 App 客户端    |
-| POST   | `/api/resolve`  | 完整下载任务，Web 不使用           |
-| GET    | `/api/jobs/:id` | 任务状态，Web 不使用               |
-| DELETE | `/api/jobs/:id` | 删除任务，Web 不使用               |
+| 方法   | 路径            | 说明                                  |
+| ------ | --------------- | ------------------------------------- |
+| GET    | `/health`       | 判断服务是否启动，不需要 Token        |
+| GET    | `/api/config`   | 平台、文件上限、`appDownloadUrl`      |
+| POST   | `/api/direct`   | `{ text }` → `200 { result }` 直链    |
+| POST   | `/api/plan`     | 共享 `MediaPlan`，供 App / iOS 客户端 |
+| POST   | `/api/resolve`  | 完整下载任务，Web 不使用              |
+| GET    | `/api/jobs/:id` | 任务状态，Web 不使用                  |
+| DELETE | `/api/jobs/:id` | 删除任务，Web 不使用                  |
 
 `/api/direct` 条目字段：
 

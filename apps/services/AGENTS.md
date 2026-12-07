@@ -8,7 +8,8 @@
 - 平台相关的解析代码放在服务目录下、以平台命名的子目录里，例如 `apps/services/media-resolver/douyin/`。加平台不改其他平台目录。
 - 文档只在任务收尾更新一次；记录当前状态，不写变更日志。
 - 提交前在仓库根跑：`pnpm format:check`、`pnpm lint`、`pnpm typecheck`、`pnpm test`。
-- 只做本地提交；没有配置远程仓库，不要 push。
+- 远程仓库为 GitHub `ZhouShucheng/my-toolbox`；只在用户明确要求时 push。
+- 解析与下载分离：适配器只做解析，网络、哈希、小状态读写通过 `MediaHost` 注入（计划新增 `src/host.ts`，见 `docs/roadmap.md`）；不要在新代码里直接 `import 'node:*'`。下载、合流、临时文件留在 Node / 原生侧的宿主实现里，方便同一份解析代码在 QuickJS / JSC 上运行。
 
 ## 关键规则
 
@@ -56,7 +57,7 @@ NODE_OPTIONS="--dns-result-order=ipv4first --no-network-family-autoselection" \
 ## 环境
 
 - 运行在 Android 手机上的 Ubuntu（aarch64），无显示器；Node 24，pnpm 10。
-- `ffmpeg` 已通过 apt 安装；`yt-dlp` 装在 `apps/services/.tools/venv`（目前抖音用不到，留给后续 B 站）。
+- `ffmpeg` 已通过 apt 安装；`yt-dlp` 装在 `apps/services/.tools/venv`，当前三个平台都走官方 HTTP 接口，未使用。
 - 内存有限：任务并发固定为 1，不要并行跑多个下载或 ffmpeg。
 - 服务按需启动：OpenCode Mobile 的 Ubuntu 被系统回收后进程会停止，不做开机自启。
 

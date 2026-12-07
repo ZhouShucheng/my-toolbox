@@ -23,7 +23,7 @@ ERROR: [Douyin] 6961737553342991651: Fresh cookies (not necessarily logged in) a
 
 源码位置 `yt_dlp/extractor/tiktok.py` 的 `DouyinIE`：它请求 `aweme/v1/web/aweme/detail/`，需要 `s_v_web_id` 验证 Cookie。用真实浏览器打开视频页也拿不到该 Cookie，只有 `ttwid` / `__ac_signature` / `gfkadpd` 等；补 `s_v_web_id` 属于伪造验证参数，不做。
 
-结论：抖音走自己的解析链路；yt-dlp 留给后续 B 站。
+结论：抖音走自己的解析链路；B 站后来也用官方 API，`yt-dlp` 目前不使用。
 
 ### 2. 短链展开
 

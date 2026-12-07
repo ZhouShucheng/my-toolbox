@@ -1,14 +1,18 @@
 # media-resolver 接口
 
-Base URL：`http://127.0.0.1:8787`（只监听本机）。
+Base URL：本机 `http://127.0.0.1:8787`（只监听本机）；云端 `https://my-toolbox-resolver.onrender.com`，Web 经 Pages Worker 同源代理访问。
 
-除 `GET /health` 外都需要：
+本机部署除公开路由外都需要：
 
 ```http
 Authorization: Bearer <token>
 ```
 
 Token 首次启动生成到 `apps/services/data/token.txt`，权限 `600`。
+
+公开路由：`GET /health`、`GET /api/config`、`POST /api/auth/register`、`POST /api/auth/login`，以及带任务级 `token` 的 `/api/jobs/:id/file` / `/api/jobs/:id/cover`。
+
+云端 `AUTH_ENABLED=1` 时，其余 `/api/*` 接受会话 Cookie（Web）或 Bearer 会话（App）；迁移期仍接受机器 Token。账号与同步接口见 [`docs/accounts-sync.md`](../../../../docs/accounts-sync.md)。
 
 ## GET /health
 
@@ -471,6 +475,10 @@ ALLOW_SERVER_DOWNLOAD=0
 
 取消任务并删除临时文件，返回 `204`。前端在「重新解析」或离开结果页时可以调用。
 
+## 账号与同步
+
+`/api/auth/*`（register / login / logout / me）与 `/api/sync/*`（bookmarks / credentials）的请求、加密和 409 规则见 [`docs/accounts-sync.md`](../../../../docs/accounts-sync.md)。这里只列与媒体相关的接口。
+
 ## 错误码
 
 错误响应同时带 `action`、`retryable`，部分错误带 `hint`，前端据此显示「下一步做什么」按钮：
@@ -489,30 +497,36 @@ ALLOW_SERVER_DOWNLOAD=0
 
 `action` 取值：`open-settings` / `open-cookie-settings` / `open-quality-settings` / `open-template-settings` / `retry` / `none`。`job.error` 使用同一结构。
 
-| code                       | HTTP | 含义                                       |
-| -------------------------- | ---- | ------------------------------------------ |
-| `BAD_REQUEST`              | 400  | 参数不合法（空文本、超长、Range 非法）     |
-| `UNSUPPORTED_PLATFORM`     | 400  | 链接里没有支持的平台地址，或暂不支持该平台 |
-| `INVALID_URL`              | 400  | 有平台域名但提取不到作品 ID                |
-| `UNAUTHORIZED`             | 401  | Token 缺失或错误                           |
-| `SERVER_DOWNLOAD_DISABLED` | 403  | 当前部署只提供直链解析                     |
-| `NOT_FOUND`                | 404  | 任务 / 文件不存在或已过期                  |
-| `NOT_READY`                | 409  | 文件还没下载完                             |
-| `TOO_LARGE`                | 413  | 超过单文件上限                             |
-| `RESOLVE_FAILED`           | 422  | 作品不存在 / 已删除 / 平台暂时不可用       |
-| `NO_MEDIA`                 | 422  | 解析成功但没有可下载媒体                   |
-| `QUALITY_NOT_AVAILABLE`    | 422  | 所有档位都高于所选画质上限                 |
-| `BUSY`                     | 429  | 队列满                                     |
-| `SHORTLINK_FAILED`         | 502  | 短链没有跳转或跳到非平台域名               |
-| `DOWNLOAD_FAILED`          | 502  | 媒体下载失败（网络、CDN 或返回内容异常）   |
-| `URL_EXPIRED`              | 422  | 媒体地址已过期或被 CDN 拒绝，需要重新解析  |
-| `RATE_LIMITED`             | 429  | 平台限流                                   |
-| `FFMPEG_FAILED`            | 502  | 合流 / 拼接 / 抽轨失败                     |
-| `DISK_FULL`                | 507  | 写入时磁盘空间不足                         |
-| `TTWID_FAILED`             | 502  | 获取匿名访问标识失败                       |
-| `TIMEOUT`                  | 504  | 平台响应超时                               |
-| `CANCELED`                 | —    | 任务被取消（事件流 / 轮询状态里出现）      |
-| `INTERNAL`                 | 500  | 服务内部错误                               |
+| code                       | HTTP      | 含义                                       |
+| -------------------------- | --------- | ------------------------------------------ |
+| `BAD_REQUEST`              | 400       | 参数不合法（空文本、超长、Range 非法）     |
+| `UNSUPPORTED_PLATFORM`     | 400       | 链接里没有支持的平台地址，或暂不支持该平台 |
+| `INVALID_URL`              | 400       | 有平台域名但提取不到作品 ID                |
+| `INVALID_TEMPLATE`         | 400       | 文件名模板为空、过长或含未知字段           |
+| `UNAUTHORIZED`             | 401       | Token / 会话缺失或错误                     |
+| `SERVER_DOWNLOAD_DISABLED` | 403       | 当前部署只提供直链解析                     |
+| `AUTH_DISABLED`            | 403 / 503 | 部署未开启账号功能                         |
+| `INVITE_INVALID`           | 403       | 邀请码无效、已用或当前不开放注册           |
+| `NOT_FOUND`                | 404       | 任务 / 文件不存在或已过期                  |
+| `NOT_READY`                | 409       | 文件还没下载完                             |
+| `EMAIL_TAKEN`              | 409       | 邮箱已注册                                 |
+| `SYNC_CONFLICT`            | 409       | 书签同步版本落后，需选择覆盖方向           |
+| `TOO_LARGE`                | 413       | 超过单文件上限                             |
+| `PAYLOAD_TOO_LARGE`        | 413       | 同步数据超过书签 1 MB / Cookie 64 KB       |
+| `RESOLVE_FAILED`           | 422       | 作品不存在 / 已删除 / 平台暂时不可用       |
+| `NO_MEDIA`                 | 422       | 解析成功但没有可下载媒体                   |
+| `QUALITY_NOT_AVAILABLE`    | 422       | 所有档位都高于所选画质上限                 |
+| `BUSY`                     | 429       | 队列满                                     |
+| `SHORTLINK_FAILED`         | 502       | 短链没有跳转或跳到非平台域名               |
+| `DOWNLOAD_FAILED`          | 502       | 媒体下载失败（网络、CDN 或返回内容异常）   |
+| `URL_EXPIRED`              | 422       | 媒体地址已过期或被 CDN 拒绝，需要重新解析  |
+| `RATE_LIMITED`             | 429       | 平台限流                                   |
+| `FFMPEG_FAILED`            | 502       | 合流 / 拼接 / 抽轨失败                     |
+| `DISK_FULL`                | 507       | 写入时磁盘空间不足                         |
+| `TTWID_FAILED`             | 502       | 获取匿名访问标识失败                       |
+| `TIMEOUT`                  | 504       | 平台响应超时                               |
+| `CANCELED`                 | —         | 任务被取消（事件流 / 轮询状态里出现）      |
+| `INTERNAL`                 | 500       | 服务内部错误                               |
 
 ## 客户端建议
 
