@@ -8,7 +8,7 @@
 
 - **后端**：账号与同步接口已实现并部署到 Render，数据库为 Turso（Singapore）；邀请码、同步密钥只放在 Render 环境变量，不进仓库。
 - **Web**：`_worker.js` 同源代理与全局设置弹窗已上线；设置里集中放账号与「数据同步」，书签同步开关、1.5 秒防抖上传、409 冲突选择都已完成。切换同步开关前会重新确认 Cookie 会话，避免提示“请先登录”的状态滞后。
-- **App**：设置里有「账号与同步」：登录 / 注册、Bearer 会话、Cookie 同步开关、从云端获取、上传本机、删除云端副本；拉取后直接写入内置解析服务。
+- **App**：底部「设置」里有账号、书签同步和 Cookie 同步；Bearer 会话、从云端获取 / 上传本机 / 删除云端副本，拉取后直接写入内置解析服务。
 - **验证**：服务端 177 项单测；Web / App 冒烟覆盖登录、首次上传、自动推送、冲突选择与账号弹窗；线上用真实 Turso 验证注册、登录、会话、409、加密 Cookie 和跨设备取回。
 
 ## 1. 已确认的决策
@@ -211,6 +211,11 @@ PUT /api/sync/bookmarks            → { baseRev, data }
 - 本机每次成功写入 localStorage 后 1.5 秒防抖 PUT；服务端返回 409 就拉取云端版本，弹窗让用户选择，取消可「暂不同步」。
 - 版本号、开关和最近同步时间存在 `json-toolbox:bookmark-sync`；退出账号不会删除云端副本。
 
+**App 书签同步**（`apps/android/ui/src/stores/bookmark-sync.ts`）
+
+- 与 Web 使用同一份 `{ version: 1, root }` 文档和 `rev` 乐观锁；App 新增 / 删除 / 排序书签都会在 1.5 秒后上传，Web 改完 App 点「立即同步」即可取回。
+- 同步范围是整份书签树，包含文件夹、顺序和添加时间。
+
 **App Cookie 同步**（`apps/android/ui/src/stores/credential-sync.ts`）
 
 - 只对 App scope 开放，服务端 AES-256-GCM 加密后落库；Web 调 `/api/sync/credentials` 返回 403。
@@ -220,7 +225,7 @@ PUT /api/sync/bookmarks            → { baseRev, data }
 **尚未做**
 
 - 删除账号、找回密码、邮箱验证、端到端加密。
-- 书签同步只覆盖 Web；App 当前只同步平台 Cookie。
+- 书签同步已覆盖 Web 与 App；平台 Cookie 只覆盖 App。
 
 ## 11. 已知风险
 

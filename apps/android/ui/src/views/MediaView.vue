@@ -1,10 +1,9 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onActivated, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
   AlertCircle,
   Check,
   Clapperboard,
-  Cloud,
   ClipboardPaste,
   Copy,
   Download,
@@ -14,7 +13,6 @@ import {
   KeyRound,
   Link2,
   Loader2,
-  LogOut,
   Music2,
   Plug,
   RefreshCw,
@@ -23,11 +21,11 @@ import {
   Sparkles,
   Trash2,
   Tv,
-  UserRound,
   Wifi,
   WifiOff,
   X
 } from 'lucide-vue-next'
+import { useRoute, useRouter } from 'vue-router'
 import {
   HttpResolverApi,
   ResolverError,
@@ -35,7 +33,6 @@ import {
   type ThirdPartyInfo,
   type WatchHandle
 } from '@my-toolbox/media-core'
-import { useAuthStore } from '../stores/auth'
 import { useCredentialSyncStore } from '../stores/credential-sync'
 import { useResolverStore } from '../stores/resolver'
 import {
@@ -81,9 +78,12 @@ import {
   type ResolveJob
 } from '../utils/media'
 
+defineOptions({ name: 'MediaView' })
+
 const resolver = useResolverStore()
-const auth = useAuthStore()
 const credentialSync = useCredentialSyncStore()
+const route = useRoute()
+const router = useRouter()
 const api = computed(
   () => new HttpResolverApi({ baseUrl: resolver.baseUrl, token: resolver.token })
 )
@@ -94,7 +94,6 @@ const error = ref<ErrorNotice | null>(null)
 const health = ref<'unknown' | 'checking' | 'online' | 'offline'>('unknown')
 const healthVersion = ref('')
 const settingsDialog = ref<HTMLDialogElement | null>(null)
-const accountDialog = ref<HTMLDialogElement | null>(null)
 const cookieDialog = ref<HTMLDialogElement | null>(null)
 const thirdPartyDialog = ref<HTMLDialogElement | null>(null)
 const confirmDialog = ref<HTMLDialogElement | null>(null)
@@ -125,12 +124,6 @@ const fileNameError = ref('')
 const activeTemplateField = ref<'video' | 'images' | 'live'>('video')
 const settingsError = ref('')
 const credentialStatus = ref('')
-const accountMode = ref<'login' | 'register'>('login')
-const accountEmail = ref('')
-const accountPassword = ref('')
-const accountInvite = ref('')
-const accountNotice = ref('')
-const syncConfirmDelete = ref(false)
 const draftDouyinCookie = ref('')
 const draftKuaishouCookie = ref('')
 const draftBilibiliCookie = ref('')
@@ -374,82 +367,6 @@ async function deleteThirdParty() {
   } catch {
     credentialStatus.value = '删除第三方配置失败，请检查服务是否运行'
   }
-}
-
-function openAccountDialog() {
-  auth.clearError()
-  accountNotice.value = ''
-  syncConfirmDelete.value = false
-  accountMode.value = 'login'
-  accountPassword.value = ''
-  accountInvite.value = ''
-  if (!accountEmail.value) accountEmail.value = auth.email
-  showDialog(accountDialog.value)
-}
-
-function closeAccountDialog() {
-  accountDialog.value?.close()
-}
-
-async function submitAccount() {
-  accountNotice.value = ''
-  const email = accountEmail.value.trim()
-  const password = accountPassword.value
-  const ok =
-    accountMode.value === 'login'
-      ? await auth.login({ email, password })
-      : await auth.register({ email, password, inviteCode: accountInvite.value.trim() })
-  if (!ok) return
-  accountPassword.value = ''
-  accountInvite.value = ''
-  accountNotice.value = '已登录，可开启 Cookie 同步'
-  if (credentialSync.enabled) void credentialSync.syncNow()
-}
-
-async function signOutAccount() {
-  await auth.logout()
-  credentialSync.disable()
-  accountNotice.value = '已退出登录，Cookie 同步已关闭'
-}
-
-async function toggleCredentialSync(event: Event) {
-  const checked = (event.target as HTMLInputElement).checked
-  accountNotice.value = ''
-  syncConfirmDelete.value = false
-  if (!checked) {
-    credentialSync.disable()
-    accountNotice.value = '已关闭 Cookie 同步，云端副本仍保留'
-    return
-  }
-  const ok = await credentialSync.enable()
-  accountNotice.value = ok ? 'Cookie 同步已开启' : credentialSync.error || '开启同步失败'
-  if (ok) {
-    await loadCredentials()
-    showToast('已从云端取回平台 Cookie')
-  }
-}
-
-async function pullCloudCookies() {
-  accountNotice.value = ''
-  await credentialSync.pull()
-  accountNotice.value =
-    credentialSync.error ||
-    (credentialSync.vaultCount > 0 ? '已从云端取回平台 Cookie' : '云端还没有 Cookie')
-  await loadCredentials()
-}
-
-async function uploadCloudCookies() {
-  accountNotice.value = ''
-  await credentialSync.pushVault()
-  accountNotice.value =
-    credentialSync.error ||
-    (credentialSync.vaultCount > 0 ? '已上传本机 Cookie' : '本机还没有保存过 Cookie')
-}
-
-async function removeCloudCookies() {
-  const ok = await credentialSync.deleteCloudCopy()
-  syncConfirmDelete.value = false
-  accountNotice.value = ok ? '云端 Cookie 副本已删除，同步已关闭' : credentialSync.error
 }
 
 function showDialog(dialog: HTMLDialogElement | null) {
@@ -1072,9 +989,15 @@ watch(result, async (value) => {
   measureTitle()
 })
 
+function openSettingsFromRoute() {
+  if (route.query.settings !== '1') return
+  openSettings()
+  void router.replace('/media')
+}
+
 onMounted(() => {
-  void auth.init()
   void credentialSync.init()
+  openSettingsFromRoute()
   history.value = readHistory(historyDays.value)
   writeHistory(history.value)
   if (resolver.configured) {
@@ -1083,6 +1006,10 @@ onMounted(() => {
   } else {
     openSettings()
   }
+})
+
+onActivated(() => {
+  openSettingsFromRoute()
 })
 
 onBeforeUnmount(() => {
@@ -1232,12 +1159,6 @@ onBeforeUnmount(() => {
                 文件名模板
               </button>
             </div>
-            <div class="media-subsettings-group">
-              <button class="btn btn-sm" type="button" @click="openAccountDialog">
-                <UserRound :size="15" aria-hidden="true" />
-                账号与同步
-              </button>
-            </div>
           </div>
 
           <div id="cookie-help" popover class="media-help-popover" role="note">
@@ -1274,174 +1195,6 @@ onBeforeUnmount(() => {
           <button class="btn btn-primary" type="submit">保存设置</button>
         </div>
       </form>
-    </dialog>
-
-    <dialog ref="accountDialog" class="media-dialog" aria-labelledby="account-dialog-title">
-      <div class="dialog-head">
-        <h2 id="account-dialog-title">
-          <UserRound :size="16" aria-hidden="true" />
-          账号与同步
-        </h2>
-        <button
-          class="dialog-close"
-          type="button"
-          aria-label="关闭账号与同步"
-          @click="closeAccountDialog"
-        >
-          <X :size="18" aria-hidden="true" />
-        </button>
-      </div>
-
-      <div class="dialog-body">
-        <template v-if="!auth.signedIn">
-          <form class="media-account-form" @submit.prevent="submitAccount">
-            <p class="media-hint">
-              账号只用于把平台 Cookie 加密同步到云端；本机解析和下载不需要登录。注册需要邀请码。
-            </p>
-
-            <div class="media-account-tabs" role="tablist" aria-label="登录或注册">
-              <button
-                type="button"
-                role="tab"
-                :aria-selected="accountMode === 'login'"
-                :class="{ 'is-active': accountMode === 'login' }"
-                @click="accountMode = 'login'"
-              >
-                登录
-              </button>
-              <button
-                type="button"
-                role="tab"
-                :aria-selected="accountMode === 'register'"
-                :class="{ 'is-active': accountMode === 'register' }"
-                @click="accountMode = 'register'"
-              >
-                注册
-              </button>
-            </div>
-
-            <label class="media-field" for="account-email">
-              <span>邮箱</span>
-              <input
-                id="account-email"
-                v-model.trim="accountEmail"
-                type="email"
-                autocomplete="email"
-                maxlength="254"
-                required
-              />
-            </label>
-            <label class="media-field" for="account-password">
-              <span>密码</span>
-              <input
-                id="account-password"
-                v-model="accountPassword"
-                type="password"
-                :autocomplete="accountMode === 'login' ? 'current-password' : 'new-password'"
-                minlength="8"
-                maxlength="200"
-                required
-                @keydown.enter.prevent="submitAccount"
-              />
-            </label>
-            <label v-if="accountMode === 'register'" class="media-field" for="account-invite">
-              <span>邀请码</span>
-              <input
-                id="account-invite"
-                v-model.trim="accountInvite"
-                type="text"
-                maxlength="200"
-                required
-                @keydown.enter.prevent="submitAccount"
-              />
-            </label>
-
-            <p v-if="auth.error" class="media-form-error" role="alert">{{ auth.error }}</p>
-
-            <div class="media-form-actions">
-              <button class="btn btn-primary" type="submit" :disabled="auth.busy">
-                {{ auth.busy ? '请稍候…' : accountMode === 'login' ? '登录' : '注册并登录' }}
-              </button>
-            </div>
-          </form>
-        </template>
-
-        <template v-else>
-          <p class="media-account-current">
-            当前账号：<strong>{{ auth.email }}</strong>
-          </p>
-          <div class="media-account-actions">
-            <button class="btn btn-sm" type="button" :disabled="auth.busy" @click="signOutAccount">
-              <LogOut :size="15" aria-hidden="true" />
-              退出登录
-            </button>
-          </div>
-
-          <div class="media-account-sync">
-            <label class="media-switch">
-              <input
-                type="checkbox"
-                :checked="credentialSync.enabled"
-                :disabled="credentialSync.syncing"
-                @change="toggleCredentialSync"
-              />
-              <span>允许把平台 Cookie 同步到云端</span>
-            </label>
-            <p class="media-hint">
-              开启后，抖音 / 快手 / B 站 Cookie
-              加密保存在云端，换设备登录同一账号可一键取回；删除云端副本后同步随之关闭。本机解析仍使用内置服务。
-            </p>
-            <p class="media-account-state" :class="`is-${credentialSync.status}`" role="status">
-              {{ credentialSync.statusText }}
-            </p>
-            <p v-if="credentialSync.error" class="media-form-error" role="alert">
-              {{ credentialSync.error }}
-            </p>
-            <div class="media-form-actions">
-              <button
-                class="btn btn-sm"
-                type="button"
-                :disabled="credentialSync.syncing"
-                @click="pullCloudCookies"
-              >
-                <Cloud :size="15" aria-hidden="true" />
-                从云端获取
-              </button>
-              <button
-                class="btn btn-sm"
-                type="button"
-                :disabled="credentialSync.syncing"
-                @click="uploadCloudCookies"
-              >
-                上传本机 Cookie
-              </button>
-              <template v-if="!syncConfirmDelete">
-                <button
-                  class="btn btn-sm btn-danger"
-                  type="button"
-                  @click="syncConfirmDelete = true"
-                >
-                  删除云端副本
-                </button>
-              </template>
-              <template v-else>
-                <button class="btn btn-sm btn-danger" type="button" @click="removeCloudCookies">
-                  确认删除
-                </button>
-                <button class="btn btn-sm" type="button" @click="syncConfirmDelete = false">
-                  取消
-                </button>
-              </template>
-            </div>
-          </div>
-        </template>
-
-        <p v-if="accountNotice" class="media-account-notice" role="status">{{ accountNotice }}</p>
-      </div>
-
-      <div class="dialog-foot">
-        <button class="btn" type="button" @click="closeAccountDialog">关闭</button>
-      </div>
     </dialog>
 
     <dialog ref="cookieDialog" class="media-dialog" aria-labelledby="cookie-dialog-title">

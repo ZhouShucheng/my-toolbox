@@ -4,19 +4,25 @@ App 专用前端入口。Android 的完整功能界面；Web 只做直链，不�
 
 ## 当前状态
 
-- 单页 `src/views/MediaView.vue`：解析、任务事件流、完整结果、下载、历史、设置、Cookie、第三方兜底、文件名模板、账号与 Cookie 同步。
+- 底部四个标签：解析 `/media`、书签 `/bookmarks`、工具 `/tools`、设置 `/settings`；路由在 `src/router/index.ts`。
+- `src/views/MediaView.vue`：解析、任务事件流、完整结果、下载、历史、解析设置（画质 / Cookie / 第三方 / 文件名模板）。用 `KeepAlive` 保留当前任务，切换标签不丢结果。
+- `src/views/BookmarksView.vue` + `components/BookmarkTrash.vue` + `components/AppDialog.vue`：与 Web 一致的书签导入导出、文件夹、排序、拖动、搜索、回收站和批量操作。
+- `src/views/ToolsView.vue` 列出工具；`src/views/JsonView.vue` 是 JSON 格式化 / 压缩 / 校验。
+- `src/views/SettingsView.vue`：账号（登录 / 注册 / 退出）、书签同步、平台 Cookie 同步，以及解析设置入口。
 - `src/stores/resolver.ts` 保存 baseUrl / Token / 画质 / 模板；baseUrl 与 Token 由 Android `/bootstrap` 注入，媒体请求仍走本机。
+- `src/stores/bookmarks.ts` 是书签树 / 回收站；`src/stores/bookmark-sync.ts` 负责书签云同步。
 - `src/stores/auth.ts` 是云端账号：登录时 `client: "app"`，Bearer 存 `toolbox:auth`；`src/stores/credential-sync.ts` 负责加密 Cookie 同步，本机明文本存在 `toolbox:credential-vault`。
 - 云端地址在 `src/utils/cloud.ts`，默认 Render，构建时可用 `VITE_CLOUD_BASE_URL` 覆盖；账号和同步请求直连云端，媒体解析仍走本机。
-- 共享类型和格式化来自 `@my-toolbox/media-core`；`src/utils/media.ts` 只是重导出。
-- 已有单元测试 `scripts/test-media.mjs`、UI 冒烟 `scripts/smoke.mjs`（含账号弹窗）。
+- 共享类型和格式化来自 `@my-toolbox/media-core`，书签 / 回收站 / JSON 纯函数来自 `@my-toolbox/toolbox-core`；`src/utils/media.ts` 只是重导出。
+- 已有单元测试 `scripts/test-media.mjs`、UI 冒烟 `scripts/smoke.mjs`（含四个标签、书签新增、JSON 格式化、设置页与解析设置入口）。
 
 ## 约束
 
 - 类型、错误映射、格式化、接口客户端都从 `packages/media-core` 取。
 - 页面通过 `HttpResolverApi` 调用解析服务，不在 view 里拼 `/api/*` 路径；新增接口先加到共享客户端。
 - 不放平台解析适配器；解析只在 `apps/services/media-resolver`。
-- 不复制 `apps/web/src/views`；需要的通用逻辑先放 `packages/media-core`。
+- 书签树、回收站和 JSON 逻辑只用 `@my-toolbox/toolbox-core`，不要在这里另写一份；Web 同步文档必须保持 `{ version: 1, root }` 结构。
+- 视图可以为手机布局改写，但不要把 `apps/web/src/views` 整套复制过来；通用逻辑先放 `packages/media-core` 或 `packages/toolbox-core`。
 - 用户输入只通过 `{{ }}` 渲染，禁止 `v-html`。
 - 新增依赖前确认必要性；不要引入 UI 组件库，图标优先 lucide，其次内联 SVG。
 - `vite.config.ts` 的 `base` 保持相对路径，Android WebView 按目录加载。

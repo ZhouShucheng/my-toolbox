@@ -41,7 +41,7 @@ index.html
 - `src/tools.ts`：工具注册表，首页卡片的数据源。
 - `src/router/index.ts`：hash 路由；未知路径重定向首页。
 - `src/views/`：首页和三个工具页（JSON、书签、视频直链）。
-- `src/utils/`：JSON 校验、书签解析/导出/树操作、直链下载；`media.ts` 只重导出 `@my-toolbox/media-core`。
+- `src/utils/`：JSON、书签和回收站的纯函数来自 `@my-toolbox/toolbox-core`（这里只重导出），另有直链下载；`media.ts` 只重导出 `@my-toolbox/media-core`。
 - `src/stores/`：书签树 / 回收站、书签云同步、账号、主题、解析服务地址 / Token / 画质，以及 localStorage 持久化。
 - `src/components/`：通用弹窗 `AppDialog.vue`、直链结果 `DirectMediaPanel.vue`，以及书签页的回收站弹窗 `BookmarkTrash.vue`。
 - `src/styles/main.css`：设计变量、布局、深色模式、响应式。

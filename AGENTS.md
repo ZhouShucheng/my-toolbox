@@ -17,6 +17,7 @@ apps/services/.tools/            yt-dlp 等二进制（不进 git）
 apps/services/docs/              端口分配、服务侧文档
 packages/contract/               MediaPlan JSON Schema 与契约测试
 packages/media-core/             跨 Web / App 的共享类型、错误映射、格式化和解析客户端
+packages/toolbox-core/           跨 Web / App 的书签树、回收站、JSON 校验/格式化纯函数
 docs/                            文档索引与长期路线图
 ```
 
@@ -26,7 +27,7 @@ docs/                            文档索引与长期路线图
 - `apps/android/ui/AGENTS.md`：App 专用界面、共享核心、构建方式
 - `apps/android/AGENTS.md`：端口、内置 Node、WebView、APK 构建
 - `apps/ios/AGENTS.md`：SwiftUI、AVFoundation、无 Node / ffmpeg
-- `packages/AGENTS.md`：共享包边界；`contract` 与 `media-core` 子目录各有 AGENTS
+- `packages/AGENTS.md`：共享包边界；`contract`、`media-core` 与 `toolbox-core` 子目录各有说明
 - `apps/services/AGENTS.md`：服务集合约定、凭据、第三方兜底
 - `apps/services/media-resolver/AGENTS.md`：抖音 / 快手 / B 站适配器实现要点
 
@@ -36,7 +37,7 @@ docs/                            文档索引与长期路线图
 - **Android / iOS**：软件内提供完整功能（下载、合流、抽音频、实况、历史、设置）。
 - **解析**：只维护 `apps/services/media-resolver` 一份适配器；客户端不复制解析逻辑。
 - **云端解析**：只返回 `MediaPlan` / 直链，不代理媒体字节；媒体由设备直连平台 CDN。
-- **共享代码**：类型、错误映射、格式化、解析客户端放 `packages/media-core`；UI 不共享页面。
+- **共享代码**：类型、错误映射、格式化、解析客户端放 `packages/media-core`；书签 / 回收站 / JSON 纯函数放 `packages/toolbox-core`；UI 不共享页面。
 - **契约**：`POST /api/plan` 返回 `MediaPlan`，是三个客户端的统一下载计划；`/api/direct` 给 Web，`/api/resolve` 给 App / 本机完整下载。
 - **当前状态**：Web 已收窄为直链；Android 加载 `apps/android/ui/dist`；`/api/direct` 尚未改为由 `MediaPlan` 映射。
 

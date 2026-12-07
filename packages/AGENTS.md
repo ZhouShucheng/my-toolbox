@@ -4,10 +4,11 @@
 
 ## 包
 
-| 目录          | 说明                                                             |
-| ------------- | ---------------------------------------------------------------- |
-| `contract/`   | `MediaPlan` JSON Schema / 接口契约，客户端与服务端的唯一事实来源 |
-| `media-core/` | TypeScript 类型、解析客户端接口、错误映射、格式化、历史结构      |
+| 目录            | 说明                                                             |
+| --------------- | ---------------------------------------------------------------- |
+| `contract/`     | `MediaPlan` JSON Schema / 接口契约，客户端与服务端的唯一事实来源 |
+| `media-core/`   | TypeScript 类型、解析客户端接口、错误映射、格式化、历史结构      |
+| `toolbox-core/` | 书签树 / 回收站 / JSON 校验与格式化的跨端纯函数                  |
 
 ## 边界
 
@@ -22,5 +23,6 @@
 
 ```bash
 pnpm -C packages/media-core typecheck
-pnpm -C packages/media-core test        # 有测试后
+pnpm -C packages/media-core test
+pnpm -C packages/toolbox-core test
 ```

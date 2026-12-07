@@ -1,0 +1,18 @@
+# AGENTS.md
+
+跨 Web / App 的小工具纯函数包。
+
+## 规则
+
+- 只放书签树、回收站、JSON 和同步文档的纯函数 / 类型。
+- 不读写 localStorage，不访问 DOM，不发请求；这些由调用方负责。
+- 书签同步文档必须保持 `{ version: 1, root }`，改结构要同时改 Web 与 App 的同步逻辑。
+- 改公共导出时同步检查 `apps/web` 与 `apps/android/ui` 的类型检查。
+- 测试用固定样本，不访问真实服务。
+
+## 命令
+
+```bash
+pnpm -C packages/toolbox-core typecheck
+pnpm -C packages/toolbox-core test
+```

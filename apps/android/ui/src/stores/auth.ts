@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
-import { HttpResolverApi, type AuthUser } from '@my-toolbox/media-core'
+import { HttpResolverApi, ResolverError, type AuthUser } from '@my-toolbox/media-core'
 import { CLOUD_BASE_URL } from '../utils/cloud'
 
 const STORAGE_KEY = 'toolbox:auth'
@@ -67,17 +67,25 @@ export const useAuthStore = defineStore('auth', () => {
     persist()
   }
 
-  async function init(): Promise<void> {
-    if (ready.value) return
-    ready.value = true
-    if (!token.value) return
+  /** 向云端确认 Bearer 会话；只有明确的 401 才清掉本地会话。 */
+  async function refresh(): Promise<boolean> {
+    if (!token.value) return false
     try {
       const me = await client().me()
       email.value = me.email
       persist()
-    } catch {
-      // 会话过期或云端暂时不可达；保留本地显示，登录动作会给出具体错误
+      return true
+    } catch (cause) {
+      if (cause instanceof ResolverError && cause.code === 'UNAUTHORIZED') clearAuth()
+      return false
     }
+  }
+
+  async function init(): Promise<void> {
+    if (ready.value) return
+    ready.value = true
+    if (!token.value) return
+    await refresh()
   }
 
   async function login(input: { email: string; password: string }): Promise<boolean> {
@@ -146,6 +154,7 @@ export const useAuthStore = defineStore('auth', () => {
     user,
     client,
     init,
+    refresh,
     login,
     register,
     logout,

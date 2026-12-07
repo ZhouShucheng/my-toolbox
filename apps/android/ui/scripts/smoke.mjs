@@ -336,24 +336,8 @@ async function main() {
     )
     await templateDialog.getByRole('button', { name: '取消' }).click()
 
-    await settingsDialog.getByRole('button', { name: '账号与同步', exact: true }).click()
-    const accountDialog = page.getByRole('dialog', { name: '账号与同步' })
-    await accountDialog.waitFor()
-    assert(
-      (await accountDialog.getByRole('textbox', { name: '邮箱' }).count()) === 1,
-      '账号与同步弹窗缺少邮箱输入框'
-    )
-    assert(
-      (await accountDialog.getByRole('textbox', { name: '密码' }).count()) === 1,
-      '账号与同步弹窗缺少密码输入框'
-    )
-    assert(
-      (await accountDialog.getByText('本机解析和下载不需要登录').count()) >= 1,
-      '账号与同步弹窗没有说明本机模式无需登录'
-    )
-    await accountDialog.getByRole('button', { name: '关闭账号与同步' }).click()
     await settingsDialog.getByRole('button', { name: '取消' }).click()
-    console.log('✓ App 设置只保留画质、历史、Cookie、第三方和文件名模板，地址与 Token 自动注入')
+    console.log('✓ App 解析设置只保留画质、历史、Cookie、第三方和文件名模板，地址与 Token 自动注入')
 
     const shareInput = page.getByRole('textbox', { name: '分享文案' })
     await shareInput.fill('冒烟测试 https://v.douyin.com/mock/')
@@ -387,6 +371,55 @@ async function main() {
     assert((await historyDialog.locator('.history-row').count()) === 1, '完成的任务应写入历史')
     await historyDialog.getByRole('button', { name: '关闭下载历史' }).click()
     console.log('✓ 下载历史自动记录')
+
+    const tabbar = page.locator('.app-tabbar')
+    assert((await tabbar.getByRole('link').count()) === 4, '底部应有 4 个导航按钮')
+
+    // 书签页：添加书签，数据写入共享的 bookmark 存储
+    await tabbar.getByRole('link', { name: '书签' }).click()
+    await page.getByRole('heading', { level: 1, name: '书签' }).waitFor()
+    await page
+      .locator('.bookmark-tools')
+      .getByRole('button', { name: '添加书签', exact: true })
+      .click()
+    const addBookmarkDialog = page.getByRole('dialog', { name: '添加书签' })
+    await addBookmarkDialog.getByLabel('书签名称').fill('App 书签')
+    await addBookmarkDialog.getByLabel('地址').fill('https://app.example.com')
+    await addBookmarkDialog.getByRole('button', { name: '添加', exact: true }).click()
+    await page.locator('.bookmark-name').filter({ hasText: 'App 书签' }).waitFor()
+    console.log('✓ App 书签页：文件夹 / 书签列表与新增可用')
+
+    // 工具页：JSON 格式化
+    await tabbar.getByRole('link', { name: '工具' }).click()
+    await page.getByRole('heading', { level: 1, name: '工具' }).waitFor()
+    await page.getByRole('link', { name: /JSON 格式化/ }).click()
+    await page.getByRole('heading', { level: 1, name: 'JSON 格式化' }).waitFor()
+    await page.getByLabel('JSON 输入').fill('{"b":2,"a":1}')
+    await page.getByRole('button', { name: '格式化', exact: true }).click()
+    const jsonOutput = await page.getByLabel('JSON 输出').innerText()
+    assert(jsonOutput.includes('"a": 1'), `JSON 格式化输出异常：${jsonOutput}`)
+    console.log('✓ 工具页：JSON 格式化可用')
+
+    // 设置页：账号、书签同步、Cookie 同步入口
+    await tabbar.getByRole('link', { name: '设置' }).click()
+    await page.getByRole('heading', { level: 1, name: '设置' }).waitFor()
+    assert(
+      (await page.getByRole('textbox', { name: '邮箱' }).count()) === 1,
+      '设置页缺少登录邮箱输入框'
+    )
+    assert(
+      (await page.getByLabel('书签同步').innerText()).includes('Web'),
+      '设置页没有说明书签与 Web 共用'
+    )
+    assert((await page.getByLabel('平台 Cookie 同步').count()) === 1, '设置页缺少 Cookie 同步区域')
+    await page.getByRole('button', { name: '打开解析设置' }).click()
+    const routedSettings = page.getByRole('dialog', { name: '解析服务' })
+    await routedSettings.waitFor()
+    await routedSettings.getByRole('button', { name: '取消' }).click()
+    await page.waitForTimeout(300)
+    assert(page.url().endsWith('#/media'), `打开解析设置后没有回到解析页：${page.url()}`)
+    await page.getByRole('heading', { level: 2, name: '冒烟测试视频' }).waitFor()
+    console.log('✓ 设置页：账号 / 书签同步 / Cookie 同步 / 解析设置入口；切换页面保留解析结果')
 
     await page.screenshot({ path: `${SHOT_DIR}/smoke-app-media.png`, fullPage: true })
     assert(consoleErrors.length === 0, `浏览器控制台报错：\n${consoleErrors.join('\n')}`)
