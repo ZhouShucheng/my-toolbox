@@ -3,6 +3,16 @@ import { computed, ref, watch } from 'vue'
 import { HttpResolverApi, type AuthUser } from '@my-toolbox/media-core'
 import { useResolverStore } from './resolver'
 
+const SESSION_HINT_KEY = 'toolbox:auth-hint'
+
+function readSessionHint(): boolean {
+  try {
+    return localStorage.getItem(SESSION_HINT_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : '操作失败，请稍后重试'
 }
@@ -15,12 +25,24 @@ export const useAuthStore = defineStore('auth', () => {
   const busy = ref(false)
   const error = ref('')
   const ready = ref(false)
+  /** 只表示本机记得登录过；真正的会话仍由 HttpOnly Cookie 决定。 */
+  const sessionHint = ref(readSessionHint())
 
   const signedIn = computed(() => Boolean(user.value))
   const api = () => new HttpResolverApi({ baseUrl: resolver.baseUrl, token: resolver.token })
 
   function clearError() {
     error.value = ''
+  }
+
+  function setSessionHint(value: boolean) {
+    sessionHint.value = value
+    try {
+      if (value) localStorage.setItem(SESSION_HINT_KEY, '1')
+      else localStorage.removeItem(SESSION_HINT_KEY)
+    } catch {
+      /* 隐私模式下只保留本次会话 */
+    }
   }
 
   async function init() {
@@ -31,11 +53,12 @@ export const useAuthStore = defineStore('auth', () => {
     } catch {
       authEnabled.value = null
     }
-    if (authEnabled.value) {
+    if (authEnabled.value && sessionHint.value) {
       try {
         user.value = await api().me()
       } catch {
         user.value = null
+        setSessionHint(false)
       }
     }
     ready.value = true
@@ -44,13 +67,14 @@ export const useAuthStore = defineStore('auth', () => {
   /** 重新向服务端确认会话，避免页面停留期间 Cookie 失效或冷启动导致的状态滞后。 */
   async function refresh(): Promise<boolean> {
     if (!ready.value) await init()
-    if (authEnabled.value === false) return false
+    if (authEnabled.value === false || !sessionHint.value) return false
     try {
       user.value = await api().me()
       authEnabled.value = true
       return true
     } catch {
       user.value = null
+      setSessionHint(false)
       return false
     }
   }
@@ -61,6 +85,7 @@ export const useAuthStore = defineStore('auth', () => {
     try {
       const session = await api().login({ email, password })
       user.value = session.user
+      setSessionHint(true)
       return true
     } catch (cause) {
       error.value = messageOf(cause)
@@ -76,6 +101,7 @@ export const useAuthStore = defineStore('auth', () => {
     try {
       const session = await api().register({ email, password, inviteCode })
       user.value = session.user
+      setSessionHint(true)
       return true
     } catch (cause) {
       error.value = messageOf(cause)
@@ -93,6 +119,7 @@ export const useAuthStore = defineStore('auth', () => {
       /* 会话已失效时也清掉本地状态 */
     } finally {
       user.value = null
+      setSessionHint(false)
       busy.value = false
     }
   }
