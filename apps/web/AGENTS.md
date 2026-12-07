@@ -24,7 +24,7 @@
 - 数据只存本机 localStorage；所有读写都包 `try/catch`，隐私模式 / 容量满时不能崩。
 - 用户输入只通过 `{{ }}` 渲染，**禁止 `v-html`**。
 - 加工具必须懒加载（`() => import(...)`），不要把所有工具打进首页主包。
-- 改 `public/sw.js` 的应用壳 URL 或缓存策略时，**必须递增 `CACHE_NAME`**（当前 `toolbox-v6`）。
+- 改 `public/sw.js` 的应用壳 URL 或缓存策略时，**必须递增 `CACHE_NAME`**（当前 `toolbox-v7`）。
 - 默认解析地址是**同源**（`location.origin`）：线上由 `public/_worker.js` 把 `/api/*`、`/health` 转发到 Render，Cookie 会话才是第一方；开发时 Vite 代理到 `127.0.0.1:8787`。要指到别的服务才用 `VITE_RESOLVER_BASE_URL`。
 - 账号与同步入口统一在 `App.vue` 顶栏：账号按钮和「设置」齿轮都打开同一个设置弹窗，里面有账号（登录 / 注册 / 退出）和数据同步区域。后端 `AUTH_ENABLED` 关闭时账号按钮隐藏，但设置入口保留。
 - 账号状态在 `src/stores/auth.ts`；`refresh()` 会重新向服务端确认 Cookie 会话，同步操作前用它避免“请先登录”的滞后状态。

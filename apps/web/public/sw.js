@@ -1,5 +1,5 @@
 /* 轻量 service worker：应用壳预缓存 + 页面网络优先 + 静态资源缓存优先 */
-const CACHE_NAME = 'toolbox-v6'
+const CACHE_NAME = 'toolbox-v7'
 
 const APP_SHELL = [
   './',
@@ -95,7 +95,8 @@ async function networkFirst(request) {
   const cache = await caches.open(CACHE_NAME)
 
   try {
-    const fresh = await fetch(request)
+    // 导航必须绕过 HTTP 缓存，否则发布新版本后仍可能拿到旧 index
+    const fresh = await fetch(request, { cache: 'no-store' })
     if (fresh.ok) await cache.put(request, fresh.clone())
     return fresh
   } catch {

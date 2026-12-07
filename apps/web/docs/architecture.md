@@ -69,7 +69,8 @@ index.html
   - 只处理同源 `GET`。
 - `vite.config.ts` 的 `build.manifest` 输出 `dist/manifest.json`，供 SW 读取分块清单；`public/_headers` 给固定路径设置缓存头（`sw.js` / `index.html` 不缓存，`/assets/*` 长缓存）。
 - `src/main.ts` 只在 `import.meta.env.PROD` 注册 SW，开发环境不注册。
-- 改动应用壳 URL 或缓存策略时，**必须递增 `CACHE_NAME`**（当前 `toolbox-v6`）。
+- 改动应用壳 URL 或缓存策略时，**必须递增 `CACHE_NAME`**（当前 `toolbox-v7`）。
+- 导航请求用 `fetch(request, { cache: 'no-store' })` 绕过 HTTP 缓存；已安装页面检测到新 Service Worker 接管后自动刷新一次，避免发布后仍运行旧 bundle。
 - 视频直链服务在 `127.0.0.1:8787`，属于跨源请求；SW 只处理同源 `GET`，不会缓存解析接口响应。以后若在同源加 API，记得在 `sw.js` 里排除。
 - 解析服务默认走同源：Pages 的 `_worker.js` 把 `/api/*`、`/health` 转发到 Render，开发时 Vite `server.proxy` 转发到 `127.0.0.1:8787`。这样账号 Cookie 是第一方，不需要跨站 CORS。
 - 账号状态在 `src/stores/auth.ts`：启动时读 `/api/config` 判断 `authEnabled`，再调 `/api/auth/me`；登录 / 注册走 `HttpResolverApi`，会话存 `toolbox_sid` Cookie。切换解析服务地址会重新探测账号能力。
