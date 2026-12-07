@@ -147,7 +147,8 @@ export const useBookmarkSyncStore = defineStore('bookmark-sync', () => {
   })
 
   async function syncNow(): Promise<void> {
-    if (!enabled.value || !auth.signedIn) return
+    if (!enabled.value) return
+    if (!auth.signedIn && !(await auth.refresh())) return
     if (conflict.value) return
     error.value = ''
     setStatus('syncing')
@@ -196,6 +197,7 @@ export const useBookmarkSyncStore = defineStore('bookmark-sync', () => {
     if (initializing) return initializing
     initializing = (async () => {
       await auth.init()
+      if (auth.authEnabled !== false) await auth.refresh()
       initialized.value = true
       if (!enabled.value) {
         setStatus('off')
@@ -215,8 +217,11 @@ export const useBookmarkSyncStore = defineStore('bookmark-sync', () => {
    * 交给 conflict 里的两个按钮决定覆盖方向。
    */
   async function enable(): Promise<boolean> {
+    // 页面可能停留很久：先向服务端确认一次 Cookie 会话再决定是否提示登录
+    if (!auth.signedIn) await auth.refresh()
     if (!auth.signedIn) {
       error.value = '请先登录账号'
+      setStatus('idle')
       return false
     }
     error.value = ''

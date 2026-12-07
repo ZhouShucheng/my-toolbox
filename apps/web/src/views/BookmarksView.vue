@@ -8,7 +8,6 @@ import {
   BookmarkPlus,
   CheckCircle2,
   ChevronRight,
-  Cloud,
   Download,
   Folder,
   FolderInput,
@@ -24,8 +23,6 @@ import {
 } from 'lucide-vue-next'
 import AppDialog from '../components/AppDialog.vue'
 import BookmarkTrash from '../components/BookmarkTrash.vue'
-import { useAuthStore } from '../stores/auth'
-import { useBookmarkSyncStore } from '../stores/bookmark-sync'
 import { useBookmarksStore } from '../stores/bookmarks'
 import { copyText } from '../utils/clipboard'
 import {
@@ -118,13 +115,10 @@ const IMPORT_MAX_FILE_BYTES = 8 * 1024 * 1024
 const IMPORT_MAX_TOTAL_BYTES = 24 * 1024 * 1024
 
 const store = useBookmarksStore()
-const auth = useAuthStore()
-const sync = useBookmarkSyncStore()
 
 const currentFolderId = ref('root')
 const notice = ref<NoticeMessage | null>(null)
 const importInput = ref<HTMLInputElement | null>(null)
-const syncOpen = ref(false)
 
 const editor = ref<EditorState>({
   open: false,
@@ -1187,60 +1181,6 @@ function handleExport() {
   showNotice('success', `已导出 ${bookmarkTotal.value} 个书签，文件夹结构和排序保持不变`)
 }
 
-function syncTimeLabel(timestamp: number): string {
-  const date = new Date(timestamp)
-  const pad = (value: number) => String(value).padStart(2, '0')
-  return `${date.getMonth() + 1}/${date.getDate()} ${pad(date.getHours())}:${pad(date.getMinutes())}`
-}
-
-const syncStatusText = computed(() => {
-  switch (sync.status) {
-    case 'syncing':
-      return '正在同步…'
-    case 'synced':
-      return sync.lastSyncAt ? `已同步 · ${syncTimeLabel(sync.lastSyncAt)}` : '已同步'
-    case 'error':
-      return '同步失败'
-    case 'conflict':
-      return '云端有更新，请选择保留哪一份'
-    case 'idle':
-      return sync.enabled ? '登录后自动同步' : '同步已关闭'
-    default:
-      return '同步已关闭'
-  }
-})
-
-function openSyncDialog() {
-  syncOpen.value = true
-  void sync.init()
-}
-
-function closeSyncDialog() {
-  syncOpen.value = false
-  sync.dismissConflict()
-}
-
-async function enableSync() {
-  const ok = await sync.enable()
-  if (ok) showNotice('success', '已开启书签同步')
-}
-
-function disableSync() {
-  sync.disable()
-  showNotice('success', '已关闭书签同步，云端副本仍保留')
-}
-
-function discardSyncConflict() {
-  sync.discardConflict()
-  showNotice('success', '已关闭书签同步，本机书签保持不变')
-}
-
-function resolveSyncConflict(choice: 'remote' | 'local') {
-  void sync.resolveConflict(choice).then(() => {
-    if (sync.status === 'synced') showNotice('success', '书签已按你的选择对齐')
-  })
-}
-
 function measureAppHeader() {
   const header = document.querySelector<HTMLElement>('.app-header')
   appHeaderHeight.value = header?.offsetHeight ?? 0
@@ -1258,7 +1198,6 @@ onMounted(() => {
   window.addEventListener('resize', handleRowMenuViewportChange)
   document.addEventListener('visibilitychange', handleVisibilityChange)
 
-  void sync.init()
   measureAppHeader()
   const header = document.querySelector<HTMLElement>('.app-header')
   if (header && typeof ResizeObserver !== 'undefined') {
@@ -1390,21 +1329,6 @@ onBeforeUnmount(() => {
             </button>
           </div>
         </div>
-        <button
-          v-if="auth.ready && auth.authEnabled"
-          class="btn btn-ghost btn-sm sync-btn"
-          type="button"
-          @click="openSyncDialog"
-        >
-          <Cloud :size="15" />
-          同步
-          <span
-            v-if="sync.enabled && auth.signedIn"
-            class="sync-dot"
-            :class="`is-${sync.status}`"
-            aria-hidden="true"
-          ></span>
-        </button>
         <button class="btn btn-ghost btn-sm" type="button" @click="openTrash">
           <Trash2 :size="15" />
           回收站
@@ -1899,127 +1823,6 @@ onBeforeUnmount(() => {
       </template>
     </AppDialog>
 
-    <AppDialog :open="syncOpen" title="书签同步" @close="closeSyncDialog">
-      <template v-if="!auth.signedIn">
-        <p class="dialog-desc">登录账号后可以把书签同步到云端，多台设备共用同一份。</p>
-        <p class="dialog-hint">点右上角的账号按钮登录或注册，再回来开启同步。</p>
-        <p v-if="auth.authEnabled === false" class="dialog-hint is-error">
-          当前服务未开启账号功能。
-        </p>
-      </template>
-
-      <template v-else>
-        <p class="dialog-desc">
-          当前账号：<strong>{{ auth.user?.email }}</strong>
-        </p>
-
-        <div v-if="sync.conflict" class="sync-conflict">
-          <p class="dialog-hint is-error">
-            云端已有一份书签（版本
-            {{ sync.conflict.remote.rev }}），和本机内容不同。请选择保留哪一份，另一份会被覆盖。
-          </p>
-          <div class="sync-choice">
-            <button class="btn btn-primary" type="button" @click="resolveSyncConflict('remote')">
-              用云端覆盖本机
-            </button>
-            <button class="btn" type="button" @click="resolveSyncConflict('local')">
-              用本机覆盖云端
-            </button>
-            <button class="btn btn-ghost" type="button" @click="discardSyncConflict">
-              暂不同步
-            </button>
-          </div>
-        </div>
-
-        <template v-else>
-          <p class="sync-state" :class="`is-${sync.status}`" role="status">{{ syncStatusText }}</p>
-          <p v-if="!sync.enabled" class="dialog-hint">
-            开启后，本机书签改动会在约 1.5
-            秒后自动上传；换设备登录同一账号后会自动获取。仅同步书签，不含 JSON 数据；平台 Cookie
-            只在 App 里同步。
-          </p>
-          <p v-else class="dialog-hint">
-            书签改动自动上传；另一台设备修改过时，会先让你选择保留哪一份。
-          </p>
-          <p v-if="sync.error" class="form-error">{{ sync.error }}</p>
-        </template>
-      </template>
-
-      <template #footer>
-        <template v-if="auth.signedIn && !sync.conflict">
-          <button
-            v-if="!sync.enabled"
-            class="btn btn-primary"
-            type="button"
-            :disabled="sync.syncing"
-            @click="enableSync"
-          >
-            开启同步
-          </button>
-          <button v-else class="btn" type="button" :disabled="sync.syncing" @click="sync.syncNow()">
-            {{ sync.syncing ? '同步中…' : '立即同步' }}
-          </button>
-          <button v-if="sync.enabled" class="btn btn-danger" type="button" @click="disableSync">
-            关闭同步
-          </button>
-        </template>
-        <button class="btn btn-ghost" type="button" @click="closeSyncDialog">关闭</button>
-      </template>
-    </AppDialog>
-
     <BookmarkTrash :open="trashOpen" @close="trashOpen = false" />
   </section>
 </template>
-
-<style scoped>
-.sync-btn {
-  position: relative;
-}
-
-.sync-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 999px;
-  background: var(--muted);
-  margin-left: 2px;
-}
-
-.sync-dot.is-synced {
-  background: var(--success);
-}
-
-.sync-dot.is-syncing {
-  background: var(--primary);
-}
-
-.sync-dot.is-error,
-.sync-dot.is-conflict {
-  background: var(--danger);
-}
-
-.sync-state {
-  margin: 0;
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.sync-state.is-synced {
-  color: var(--success);
-}
-
-.sync-state.is-error,
-.sync-state.is-conflict {
-  color: var(--danger);
-}
-
-.sync-conflict {
-  display: grid;
-  gap: 12px;
-}
-
-.sync-choice {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-</style>

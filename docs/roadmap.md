@@ -221,7 +221,7 @@ docs/
 小规模多用户：邀请码注册、会话登录、书签与平台 Cookie 同步，继续用免费额度。
 
 - [x] 后端骨架：`users` / `sessions` / `invites` / `user_data`、scrypt 密码、会话 Cookie / Bearer、邀请码、登录限流、`/api/auth/*`、书签与 Cookie 同步接口；`file:` 数据库单测通过。
-- [x] Web：默认解析地址改同源，`_worker.js` 转发 `/api/*` 并透传 `Set-Cookie`；账号弹窗、书签同步开关、防抖上传与 409 冲突选择。
+- [x] Web：默认解析地址改同源，`_worker.js` 转发 `/api/*` 并透传 `Set-Cookie`；顶栏设置弹窗集中管理账号与同步，书签防抖上传与 409 冲突选择。
 - [x] 云端启用：Turso（Singapore），`AUTH_ENABLED=1`、`TURSO_*`、`INVITE_CODES`、`SYNC_ENCRYPTION_KEY`、`TRUST_PROXY=1`；线上验证登录与同步。
 - [x] App：登录 / 注册入口、Bearer 存储、Cookie 同步 UI（获取 / 上传 / 删除云端副本），拉取后写入内置解析服务。
 - [x] 安全：登录限流、CORS 追加 `http://127.0.0.1:18787`、Cookie 仅 App scope、服务端加密。

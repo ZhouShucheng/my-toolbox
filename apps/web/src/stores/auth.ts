@@ -41,6 +41,20 @@ export const useAuthStore = defineStore('auth', () => {
     ready.value = true
   }
 
+  /** 重新向服务端确认会话，避免页面停留期间 Cookie 失效或冷启动导致的状态滞后。 */
+  async function refresh(): Promise<boolean> {
+    if (!ready.value) await init()
+    if (authEnabled.value === false) return false
+    try {
+      user.value = await api().me()
+      authEnabled.value = true
+      return true
+    } catch {
+      user.value = null
+      return false
+    }
+  }
+
   async function login(email: string, password: string): Promise<boolean> {
     busy.value = true
     error.value = ''
@@ -102,6 +116,7 @@ export const useAuthStore = defineStore('auth', () => {
     ready,
     signedIn,
     init,
+    refresh,
     login,
     register,
     logout,
