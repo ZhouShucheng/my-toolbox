@@ -1,15 +1,6 @@
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
 import { test } from 'node:test'
-import { fileURLToPath } from 'node:url'
-import Ajv from 'ajv'
-
-const here = dirname(fileURLToPath(import.meta.url))
-const schema = JSON.parse(
-  await readFile(join(here, '..', 'schema', 'media-plan.schema.json'), 'utf8')
-)
-const validate = new Ajv({ allErrors: true, strict: true }).compile(schema)
+import { mediaPlanErrors, validateMediaPlan as validate } from '../src/validate.ts'
 
 function sample(overrides = {}) {
   return {
@@ -41,7 +32,7 @@ function sample(overrides = {}) {
 }
 
 test('合法 MediaPlan 通过校验', () => {
-  assert.equal(validate(sample()), true, JSON.stringify(validate.errors))
+  assert.equal(validate(sample()), true, JSON.stringify(mediaPlanErrors()))
 })
 
 test('DASH 计划带独立音轨与合流标记', () => {
@@ -70,7 +61,7 @@ test('DASH 计划带独立音轨与合流标记', () => {
       }
     ]
   })
-  assert.equal(validate(plan), true, JSON.stringify(validate.errors))
+  assert.equal(validate(plan), true, JSON.stringify(mediaPlanErrors()))
 })
 
 test('抽轨音频用 extractFromIndex 指向视频，url 为 null', () => {
@@ -94,7 +85,7 @@ test('抽轨音频用 extractFromIndex 指向视频，url 为 null', () => {
       }
     ]
   })
-  assert.equal(validate(plan), true, JSON.stringify(validate.errors))
+  assert.equal(validate(plan), true, JSON.stringify(mediaPlanErrors()))
 })
 
 test('缺少必填字段或未知枚举值被拒绝', () => {

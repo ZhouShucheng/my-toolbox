@@ -6,7 +6,8 @@
 
 ```text
 schema/media-plan.schema.json   正式 JSON Schema（draft-07）
-test/media-plan.test.mjs        Ajv 校验与样例
+src/validate.ts                 导出的 Ajv 校验器（validateMediaPlan）
+test/media-plan.test.mjs        样例校验
 ```
 
 ## 约定
@@ -25,6 +26,8 @@ test/media-plan.test.mjs        Ajv 校验与样例
 ```bash
 pnpm -C packages/contract test
 ```
+
+`validateMediaPlan(plan)` 是唯一入口：服务端 `plan.test.ts` 用它校验真实 `/api/plan` 映射结果，`packages/media-core` 用它校验客户端示例。不要各写一份 Ajv 配置。
 
 ## 相关
 

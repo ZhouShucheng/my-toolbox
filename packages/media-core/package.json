@@ -16,6 +16,7 @@
     "node": ">=22.18.0"
   },
   "devDependencies": {
+    "@my-toolbox/contract": "workspace:*",
     "typescript": "~5.8.3"
   }
 }

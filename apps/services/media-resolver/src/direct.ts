@@ -1,15 +1,7 @@
 import { config } from './config.ts'
-import {
-  dateTimeParts,
-  MAX_FILE_BASE_BYTES,
-  renderFileNameBase,
-  truncateUtf8,
-  type FileNameFields,
-  type FileNameTemplates
-} from './filename.ts'
-import { kindLabel, platformLabel, resolutionOf } from './labels.ts'
+import type { FileNameTemplates } from './filename.ts'
+import { nameMediaAssets } from './naming.ts'
 import type {
-  DirectInfo,
   DirectReason,
   LiveInfo,
   MediaKind,
@@ -152,19 +144,6 @@ export async function mapLimit<T, R>(
   return results
 }
 
-function imageExtension(url?: string): string {
-  const match = /\.(jpe?g|png|webp|gif|avif)(?:[?#]|$)/i.exec(url ?? '')
-  if (!match) return '.jpg'
-  return `.${match[1].toLowerCase().replace('jpeg', 'jpg')}`
-}
-
-function extensionFor(media: MediaSource, direct: DirectInfo | undefined): string {
-  if (media.kind === 'image')
-    return imageExtension(direct?.fetchUrl ?? direct?.openUrl ?? media.source)
-  if (media.kind === 'audio') return '.m4a'
-  return '.mp4'
-}
-
 function openUrlOf(media: MediaSource): string | undefined {
   if (media.direct?.openUrl) return media.direct.openUrl
   if (media.kind === 'image' && /^https?:\/\//i.test(media.source)) return media.source
@@ -179,91 +158,13 @@ function reasonOf(media: MediaSource): DirectReason | undefined {
   return media.direct?.reason
 }
 
-interface NamingContext {
-  now: ReturnType<typeof dateTimeParts>
-  published: ReturnType<typeof dateTimeParts> | null
-  platform: string
-  kind: string
-  title: string
-  author?: string
-}
-
-function namingFields(
-  context: NamingContext,
-  media: MediaSource,
-  index: number | undefined
-): FileNameFields {
-  return {
-    title: context.title,
-    author: context.author,
-    platform: context.platform,
-    kind: context.kind,
-    index,
-    label: media.label,
-    resolution: resolutionOf(media.label),
-    date: context.now.date,
-    time: context.now.time,
-    pubdate: context.published?.date,
-    pubtime: context.published?.time
-  }
-}
-
-function fileNameFor(
-  templates: FileNameTemplates,
-  context: NamingContext,
-  media: MediaSource,
-  index: number | undefined,
-  extension: string
-): string {
-  const template =
-    media.kind === 'image'
-      ? templates.images
-      : context.kind === '实况'
-        ? templates.live
-        : templates.video
-  const base = renderFileNameBase(template, namingFields(context, media, index))
-  const cleaned = truncateUtf8(base || media.fileNameBase, MAX_FILE_BASE_BYTES - extension.length)
-  return `${cleaned || media.fileNameBase}${extension}`
-}
-
 export function toPublicDirectResult(
   resolved: ResolvedMedia,
   templates: FileNameTemplates
 ): PublicDirectResult {
-  const context: NamingContext = {
-    now: dateTimeParts(Date.now()),
-    published: resolved.publishedAt ? dateTimeParts(resolved.publishedAt) : null,
-    platform: platformLabel(resolved.platform),
-    kind: kindLabel(resolved.kind),
-    title: resolved.title,
-    author: resolved.author
-  }
-
-  const items: PublicDirectItem[] = []
-  let imageIndex = 0
-  let videoIndex = 0
-  let lastVideoBase = ''
-
-  for (const media of resolved.items) {
-    const isImage = media.kind === 'image'
-    if (isImage) imageIndex += 1
-    else videoIndex += 1
-
-    const extension = extensionFor(media, media.direct)
-    let fileName = fileNameFor(
-      templates,
-      context,
-      media,
-      isImage ? imageIndex : videoIndex,
-      extension
-    )
-    if (media.kind === 'audio') {
-      const base = lastVideoBase || fileName.replace(extension, '')
-      fileName = `${truncateUtf8(`${base}_音频`, MAX_FILE_BASE_BYTES - extension.length)}${extension}`
-    } else if (media.kind !== 'image') {
-      lastVideoBase = fileName.replace(extension, '')
-    }
-
+  const named = nameMediaAssets(resolved, templates)
+  const items = resolved.items.map((media) => {
+    const fileName = named.names.get(media.index) ?? `${media.fileNameBase}.bin`
     const item: PublicDirectItem = {
       index: media.index,
       kind: media.kind,
@@ -274,14 +175,8 @@ export function toPublicDirectResult(
       ...(fetchUrlOf(media) ? { fetchUrl: fetchUrlOf(media) } : {}),
       ...(reasonOf(media) ? { reason: reasonOf(media) } : {})
     }
-    items.push(item)
-  }
-
-  const firstItem = resolved.items[0]
-  const archiveBase =
-    resolved.kind === 'images' && firstItem
-      ? renderFileNameBase(templates.images, namingFields(context, firstItem, undefined)) || null
-      : null
+    return item
+  })
 
   return {
     platform: resolved.platform,
@@ -294,7 +189,7 @@ export function toPublicDirectResult(
     ...(resolved.publishedAt ? { publishedAt: resolved.publishedAt } : {}),
     ...(resolved.live ? { live: resolved.live } : {}),
     ...(resolved.qualityFallback ? { qualityFallback: true } : {}),
-    archiveBase,
+    archiveBase: named.archiveBase,
     notices: resolved.directNotices ?? [],
     items
   }

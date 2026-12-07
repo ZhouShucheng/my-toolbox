@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { mediaPlanErrors, validateMediaPlan } from '@my-toolbox/contract'
 import { HttpResolver, ResolverError, type MediaPlan } from '../src/index.ts'
 
 const plan: MediaPlan = {
@@ -22,6 +23,10 @@ const plan: MediaPlan = {
     }
   ]
 }
+
+test('客户端示例 MediaPlan 与契约 schema 一致', () => {
+  assert.equal(validateMediaPlan(plan), true, JSON.stringify(mediaPlanErrors()))
+})
 
 test('HttpResolver 调用 /api/plan 并带上 Token', async () => {
   let called: { url: string; init?: RequestInit } | null = null

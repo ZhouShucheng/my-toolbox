@@ -17,5 +17,8 @@
     "@libsql/client": "^0.18.0",
     "@my-toolbox/media-core": "workspace:*",
     "fastify": "^5.2.0"
+  },
+  "devDependencies": {
+    "@my-toolbox/contract": "workspace:*"
   }
 }

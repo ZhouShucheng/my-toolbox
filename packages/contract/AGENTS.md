@@ -11,6 +11,7 @@
 - 不在契约里放 Cookie、Token、临时文件路径或服务器内部状态。
 - 示例数据用固定 JSON 样本，不写真实分享链接。
 - 改 schema 后跑 `pnpm -C packages/contract test`，并同步更新样例。
+- 校验统一走导出的 `validateMediaPlan`：服务端测试校验真实映射结果，`media-core` 测试校验客户端示例；不要在调用方重复配置 Ajv。
 
 ## 命令
 

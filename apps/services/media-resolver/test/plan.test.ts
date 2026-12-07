@@ -1,9 +1,17 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { mediaPlanErrors, validateMediaPlan } from '@my-toolbox/contract'
 import { config } from '../src/config.ts'
 import { DEFAULT_FILE_NAME_TEMPLATES } from '../src/filename.ts'
 import { toMediaPlan } from '../src/plan.ts'
 import type { ResolvedMedia } from '../src/platform.ts'
+
+/** 真实映射结果必须能通过客户端共用的契约 schema。 */
+function planned(resolved: ResolvedMedia) {
+  const plan = toMediaPlan(resolved, DEFAULT_FILE_NAME_TEMPLATES)
+  assert.equal(validateMediaPlan(plan), true, JSON.stringify(mediaPlanErrors()))
+  return plan
+}
 
 test('渐进式视频生成视频项和抽轨音频项', () => {
   const resolved: ResolvedMedia = {
@@ -37,7 +45,7 @@ test('渐进式视频生成视频项和抽轨音频项', () => {
     ]
   }
 
-  const plan = toMediaPlan(resolved, DEFAULT_FILE_NAME_TEMPLATES)
+  const plan = planned(resolved)
   assert.equal(plan.planVersion, 1)
   assert.equal(plan.format, 'progressive')
   assert.equal(plan.requiresMerge, false)
@@ -84,7 +92,7 @@ test('DASH 视频和音频分开，标记合流并带 B 站 Referer', () => {
     ]
   }
 
-  const plan = toMediaPlan(resolved, DEFAULT_FILE_NAME_TEMPLATES)
+  const plan = planned(resolved)
   assert.equal(plan.format, 'dash')
   assert.equal(plan.requiresMerge, true)
   assert.equal(plan.authRequired, false)
@@ -133,7 +141,7 @@ test('平台直给音频保留地址，抽轨音频才指向视频', () => {
     ]
   }
 
-  const plan = toMediaPlan(resolved, DEFAULT_FILE_NAME_TEMPLATES)
+  const plan = planned(resolved)
   assert.equal(plan.assets[1]?.url, 'https://cdn.example.com/audio.m4a')
   assert.equal(plan.assets[1]?.extractFromIndex, undefined)
   assert.deepEqual(plan.assets[0]?.headers, {
@@ -161,7 +169,7 @@ test('图文生成图片项和 archiveBase', () => {
     }))
   }
 
-  const plan = toMediaPlan(resolved, DEFAULT_FILE_NAME_TEMPLATES)
+  const plan = planned(resolved)
   assert.equal(plan.format, 'image')
   assert.ok(plan.archiveBase)
   assert.equal(plan.assets.length, 2)
@@ -199,7 +207,7 @@ test('实况计划保留格式、动图时长和可用性', () => {
     ]
   }
 
-  const plan = toMediaPlan(resolved, DEFAULT_FILE_NAME_TEMPLATES)
+  const plan = planned(resolved)
   assert.equal(plan.format, 'live')
   assert.equal(plan.live?.motionAvailable, true)
   assert.equal(plan.durationMs, 3000)

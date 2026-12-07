@@ -6,7 +6,7 @@
 
 ```text
 server.ts            启动入口：建目录、读 Token、起队列、监听 8787
-src/                 与平台无关的核心：配置、凭据、错误、任务队列、HTTP 路由、分块下载、解析缓存、直链探测（direct.ts）、标签映射（labels.ts）
+src/                 与平台无关的核心：配置、凭据、错误、任务队列、HTTP 路由、分块下载、解析缓存、直链探测（direct.ts）、命名映射（naming.ts，直链与计划共用）、标签映射（labels.ts）
 src/db.ts            账号数据库（libsql / Turso），只在 AUTH_ENABLED 时加载
 src/auth/            注册、登录、scrypt 密码、会话 Cookie / Bearer
 src/sync/            书签与平台 Cookie 同步、AES-256-GCM 加密

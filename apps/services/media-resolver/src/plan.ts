@@ -5,8 +5,8 @@ import type {
   MediaPlanLive
 } from '@my-toolbox/media-core'
 import { config } from './config.ts'
-import { toPublicDirectResult } from './direct.ts'
 import type { FileNameTemplates } from './filename.ts'
+import { nameMediaAssets } from './naming.ts'
 import type { MediaSource, ResolvedMedia } from './platform.ts'
 
 const BILIBILI_HEADERS = {
@@ -105,15 +105,12 @@ function assetOf(
 
 /** 把内部解析结果转换成客户端共用的 MediaPlan */
 export function toMediaPlan(resolved: ResolvedMedia, templates: FileNameTemplates): MediaPlan {
-  const publicResult = toPublicDirectResult(resolved, templates)
+  const named = nameMediaAssets(resolved, templates)
   const format = formatOf(resolved)
-  const byIndex = new Map(publicResult.items.map((item) => [item.index, item]))
 
-  const assets = resolved.items.map((media, position) => {
-    const item = byIndex.get(media.index)
-    const fallback = publicResult.items[position]
-    const fileName = item?.fileName ?? fallback?.fileName ?? `${media.fileNameBase}.bin`
-    return assetOf(resolved, media, fileName, item?.size ?? fallback?.size, format)
+  const assets = resolved.items.map((media) => {
+    const fileName = named.names.get(media.index) ?? `${media.fileNameBase}.bin`
+    return assetOf(resolved, media, fileName, media.direct?.size, format)
   })
 
   const plan: MediaPlan = {
@@ -124,8 +121,8 @@ export function toMediaPlan(resolved: ResolvedMedia, templates: FileNameTemplate
     format,
     requiresMerge: format === 'dash',
     authRequired: false,
-    archiveBase: publicResult.archiveBase ?? null,
-    notices: publicResult.notices,
+    archiveBase: named.archiveBase,
+    notices: resolved.directNotices ?? [],
     assets
   }
 

@@ -81,7 +81,6 @@ docs/
 当前缺口：
 
 - 没有 `MediaEngine` 抽象，ffmpeg 调用仍在解析服务里；APK 约 42 MB。
-- `/api/direct` 仍是独立实现，和 `/api/plan` 各算一遍直链。
 - iOS 只有方案占位，没有工程。
 
 ## 4. MediaPlan 契约（草案）
@@ -156,11 +155,11 @@ docs/
 - [x] 在 `packages/media-core` 提供 TS 类型、`ResolverClient` 接口、`HttpResolver`、错误映射。
 - [x] 服务端新增 `POST /api/plan`，内部复用现有 resolve 结果。
 - [x] 输出 `assets`、`requiresMerge`、`headers`、`fileName`；`expiresAt` 暂缺省。
-- [ ] `/api/direct` 改成由 `/api/plan` 映射，保持旧字段兼容（推迟到 P2，避免破坏 Web）。
+- [x] 直链与计划共用同一份命名映射（`src/naming.ts`）；两者仍按匿名 / 可带凭据的语义各自解析，不走整体映射。
 - [x] 契约单测：progressive / dash / images / live / extractAudio。
 - [x] 验证云端解析 B 站 1080P 的签名地址是否绑 IP（P3.5 已跨 IP 验证，未绑定解析服务器 IP）。
 
-验收：`/api/plan` 可返回 MediaPlan，schema、类型、服务端映射和客户端调用有测试；Web 仍走 `/api/direct`，客户端迁移在 P2 / P3 / P5。
+验收：`/api/plan` 可返回 MediaPlan，schema、类型、服务端映射和客户端调用有测试，服务端输出过同一份 schema；Web 仍走 `/api/direct`。
 
 ### P2：前端拆分（完成）
 
@@ -266,7 +265,7 @@ docs/
 - [x] 解析服务部署（限流、鉴权、`ALLOW_SERVER_DOWNLOAD=0`）。
 - [ ] Android APK 自动构建 / GitHub Releases：Node、ffmpeg 二进制不进 git，需先解决获取与缓存方式。
 - [ ] iOS TestFlight。
-- [ ] 契约测试三端共用：目前只有 `packages/contract` 的样本测试，服务端真实输出和客户端响应都还没用 schema 校验。
+- [x] 契约校验共用：`packages/contract` 导出 `validateMediaPlan`，服务端 `plan.test.ts` 校验真实映射结果，`media-core` 校验客户端示例。
 - [x] 文档收尾（见第 8 节）。
 
 ## 6. 关键风险

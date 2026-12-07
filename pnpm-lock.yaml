@@ -102,6 +102,10 @@ importers:
       fastify:
         specifier: ^5.2.0
         version: 5.12.8
+    devDependencies:
+      '@my-toolbox/contract':
+        specifier: workspace:*
+        version: link:../../../packages/contract
 
   apps/web:
     dependencies:
@@ -165,13 +169,16 @@ importers:
         version: 2.2.12(typescript@5.8.3)
 
   packages/contract:
-    devDependencies:
+    dependencies:
       ajv:
         specifier: ^8.20.0
         version: 8.20.0
 
   packages/media-core:
     devDependencies:
+      '@my-toolbox/contract':
+        specifier: workspace:*
+        version: link:../contract
       typescript:
         specifier: ~5.8.3
         version: 5.8.3

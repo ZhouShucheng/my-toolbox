@@ -1,0 +1,131 @@
+import {
+  dateTimeParts,
+  MAX_FILE_BASE_BYTES,
+  renderFileNameBase,
+  truncateUtf8,
+  type FileNameFields,
+  type FileNameTemplates
+} from './filename.ts'
+import { kindLabel, platformLabel, resolutionOf } from './labels.ts'
+import type { DirectInfo, MediaSource, ResolvedMedia } from './platform.ts'
+
+function imageExtension(url?: string): string {
+  const match = /\.(jpe?g|png|webp|gif|avif)(?:[?#]|$)/i.exec(url ?? '')
+  if (!match) return '.jpg'
+  return `.${match[1].toLowerCase().replace('jpeg', 'jpg')}`
+}
+
+function extensionFor(media: MediaSource, direct: DirectInfo | undefined): string {
+  if (media.kind === 'image')
+    return imageExtension(direct?.fetchUrl ?? direct?.openUrl ?? media.source)
+  if (media.kind === 'audio') return '.m4a'
+  return '.mp4'
+}
+
+interface NamingContext {
+  now: ReturnType<typeof dateTimeParts>
+  published: ReturnType<typeof dateTimeParts> | null
+  platform: string
+  kind: string
+  title: string
+  author?: string
+}
+
+function namingFields(
+  context: NamingContext,
+  media: MediaSource,
+  index: number | undefined
+): FileNameFields {
+  return {
+    title: context.title,
+    author: context.author,
+    platform: context.platform,
+    kind: context.kind,
+    index,
+    label: media.label,
+    resolution: resolutionOf(media.label),
+    date: context.now.date,
+    time: context.now.time,
+    pubdate: context.published?.date,
+    pubtime: context.published?.time
+  }
+}
+
+function fileNameFor(
+  templates: FileNameTemplates,
+  context: NamingContext,
+  media: MediaSource,
+  index: number | undefined,
+  extension: string
+): string {
+  const template =
+    media.kind === 'image'
+      ? templates.images
+      : context.kind === '实况'
+        ? templates.live
+        : templates.video
+  const base = renderFileNameBase(template, namingFields(context, media, index))
+  const cleaned = truncateUtf8(base || media.fileNameBase, MAX_FILE_BASE_BYTES - extension.length)
+  return `${cleaned || media.fileNameBase}${extension}`
+}
+
+export interface NamedMediaAssets {
+  /** 按 `media.index` 取文件名，调用方不再按数组下标配对 */
+  names: Map<number, string>
+  /** 图文压缩包的公共文件名；非图文为 null */
+  archiveBase: string | null
+}
+
+/**
+ * 直链结果和 MediaPlan 共用的文件名映射。
+ * 只做命名，不生成接口结构；/api/direct 与 /api/plan 都从这里取名字。
+ */
+export function nameMediaAssets(
+  resolved: ResolvedMedia,
+  templates: FileNameTemplates
+): NamedMediaAssets {
+  const context: NamingContext = {
+    now: dateTimeParts(Date.now()),
+    published: resolved.publishedAt ? dateTimeParts(resolved.publishedAt) : null,
+    platform: platformLabel(resolved.platform),
+    kind: kindLabel(resolved.kind),
+    title: resolved.title,
+    author: resolved.author
+  }
+
+  const names = new Map<number, string>()
+  let imageIndex = 0
+  let videoIndex = 0
+  let lastVideoBase = ''
+
+  for (const media of resolved.items) {
+    const isImage = media.kind === 'image'
+    if (isImage) imageIndex += 1
+    else videoIndex += 1
+
+    const extension = extensionFor(media, media.direct)
+    let fileName = fileNameFor(
+      templates,
+      context,
+      media,
+      isImage ? imageIndex : videoIndex,
+      extension
+    )
+    if (media.kind === 'audio') {
+      const base = lastVideoBase || fileName.replace(extension, '')
+      fileName = `${truncateUtf8(`${base}_音频`, MAX_FILE_BASE_BYTES - extension.length)}${extension}`
+    } else if (media.kind !== 'image') {
+      lastVideoBase = fileName.replace(extension, '')
+    }
+
+    names.set(media.index, fileName)
+  }
+
+  const firstItem = resolved.items[0]
+  const archiveBase =
+    resolved.kind === 'images' && firstItem
+      ? renderFileNameBase(templates.images, namingFields(context, firstItem, undefined)) || null
+      : null
+
+  return { names, archiveBase }
+}
