@@ -74,6 +74,7 @@ index.html
 - 解析服务默认走同源：Pages 的 `_worker.js` 把 `/api/*`、`/health` 转发到 Render，开发时 Vite `server.proxy` 转发到 `127.0.0.1:8787`。这样账号 Cookie 是第一方，不需要跨站 CORS。
 - 账号状态在 `src/stores/auth.ts`：启动时读 `/api/config` 判断 `authEnabled`，再调 `/api/auth/me`；登录 / 注册走 `HttpResolverApi`，会话存 `toolbox_sid` Cookie。切换解析服务地址会重新探测账号能力。
 - 书签同步在 `src/stores/bookmark-sync.ts`：开启后监听书签写入，防抖 PUT；服务端 `rev` 落后时返回 409，页面弹出「云端 / 本机 / 暂不同步」选择。
+- 线上账号 / 同步固定用页面同源（Pages Worker 代理），不跟随媒体设置里的解析服务地址；否则 Cookie 会变成跨站，刷新后登录丢失。
 - 当前假设部署在域名根路径 `/`。如果改到子路径：同步改 `index.html` 的 manifest 链接、manifest 的 `start_url`/`scope`、SW 注册的 `BASE_URL`。
 - iOS 限制：必须 Safari「添加到主屏幕」；无后台同步/蓝牙等；存储可能被系统回收。
 

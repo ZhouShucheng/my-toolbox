@@ -28,6 +28,7 @@
 - 默认解析地址是**同源**（`location.origin`）：线上由 `public/_worker.js` 把 `/api/*`、`/health` 转发到 Render，Cookie 会话才是第一方；开发时 Vite 代理到 `127.0.0.1:8787`。要指到别的服务才用 `VITE_RESOLVER_BASE_URL`。
 - 账号与同步入口统一在 `App.vue` 顶栏：账号按钮和「设置」齿轮都打开同一个设置弹窗，里面有账号（登录 / 注册 / 退出）和数据同步区域。后端 `AUTH_ENABLED` 关闭时账号按钮隐藏，但设置入口保留。
 - 账号状态在 `src/stores/auth.ts`；`refresh()` 会重新向服务端确认 Cookie 会话，同步操作前用它避免“请先登录”的滞后状态。
+- 线上（https）账号 / 同步请求**固定走页面同源**，不跟随媒体设置里的 `baseUrl`；否则旧设置指向 Render 时 Cookie 会变成跨站而无法保存。只有 http 本机开发 / 冒烟才允许用 `resolver.baseUrl` 指向 mock。
 - 书签同步：`src/stores/bookmark-sync.ts`，开关 / 版本号存 `json-toolbox:bookmark-sync`。本机写入通过 `bookmarks.onPersist` 触发 1.5 秒防抖；409 必须让用户选择云端或本机覆盖，不要静默覆盖。不要绕过 bookmarks store 直接改 localStorage。
 - `vite.config.ts` 的 `build.manifest` 生成 `dist/manifest.json`，SW 依赖它预缓存懒加载分块；不要关掉。
 - `public/_headers` 是 Cloudflare Pages 缓存头配置（`sw.js` / `index.html` 不缓存，`/assets/*` 长缓存）。

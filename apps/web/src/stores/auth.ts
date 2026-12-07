@@ -29,7 +29,20 @@ export const useAuthStore = defineStore('auth', () => {
   const sessionHint = ref(readSessionHint())
 
   const signedIn = computed(() => Boolean(user.value))
-  const api = () => new HttpResolverApi({ baseUrl: resolver.baseUrl, token: resolver.token })
+
+  /**
+   * 账号和同步必须和页面同源：线上是 Pages Worker 代理到解析服务，
+   * Cookie 才是第一方，刷新后才能继续带上会话。
+   * 媒体解析仍使用用户配置的 resolver.baseUrl。
+   * 本机 http 开发 / 冒烟允许指向独立服务，方便用 mock。
+   */
+  function accountBaseUrl(): string {
+    if (typeof window === 'undefined') return resolver.baseUrl
+    if (window.location.protocol !== 'https:') return resolver.baseUrl
+    return window.location.origin
+  }
+
+  const api = () => new HttpResolverApi({ baseUrl: accountBaseUrl() })
 
   function clearError() {
     error.value = ''
@@ -124,16 +137,14 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  // 换了服务地址就重新探测账号能力，避免停在旧服务的结果上
-  watch(
-    () => resolver.baseUrl,
-    () => {
-      ready.value = false
-      user.value = null
-      authEnabled.value = null
-      void init()
-    }
-  )
+  // 只有账号实际使用的地址发生变化时才重新探测；线上始终是同源，不会被媒体设置影响
+  watch(accountBaseUrl, (next, previous) => {
+    if (next === previous) return
+    ready.value = false
+    user.value = null
+    authEnabled.value = null
+    void init()
+  })
 
   return {
     user,
