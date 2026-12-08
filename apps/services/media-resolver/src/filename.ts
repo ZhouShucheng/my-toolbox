@@ -152,7 +152,15 @@ function renderRaw(template: string, fields: FileNameFields): string {
 }
 
 export function byteLength(value: string): number {
-  return Buffer.byteLength(value, 'utf8')
+  let bytes = 0
+  for (const char of value) {
+    const code = char.codePointAt(0) ?? 0
+    if (code <= 0x7f) bytes += 1
+    else if (code <= 0x7ff) bytes += 2
+    else if (code <= 0xffff) bytes += 3
+    else bytes += 4
+  }
+  return bytes
 }
 
 export function truncateUtf8(value: string, maxBytes: number): string {

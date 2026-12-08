@@ -172,4 +172,51 @@ assert.equal(renamed.job.result.media[0].fileName, '视频.mp4')
 const deleted = await windowObject.fetch(`/api/jobs/${jobId}`, { method: 'DELETE' })
 assert.equal(deleted.status, 204)
 
-console.log('本地接口：解析、下载、封面、改名与删除通过')
+// 失败路径：真实错误码和消息必须保留，不能退化成 INTERNAL。
+parse.parseInput = async () => ({
+  platform: 'bilibili',
+  kind: 'video',
+  title: '失败样本',
+  author: '作者',
+  items: [
+    {
+      index: 0,
+      kind: 'video',
+      label: '1920×1080',
+      fileNameBase: 'base',
+      source: 'https://cdn.example.com/video.mp4'
+    },
+    {
+      index: 1,
+      kind: 'audio',
+      label: '音频（AAC_抽轨）',
+      fileNameBase: 'base_audio',
+      source: 'https://cdn.example.com/video.mp4',
+      extractFromBase: 'base'
+    }
+  ],
+  coverCandidates: []
+})
+host.ffmpeg = () => JSON.stringify({ code: 1, output: 'boom' })
+
+const failedCreated = await windowObject
+  .fetch('/api/resolve', {
+    method: 'POST',
+    body: JSON.stringify({ text: 'https://www.bilibili.com/video/BV1fail' })
+  })
+  .then((response) => response.json())
+const failedId = failedCreated.job.id
+let failedJob = failedCreated.job
+for (let attempt = 0; attempt < 40; attempt += 1) {
+  await new Promise((resolve) => setTimeout(resolve, 40))
+  failedJob = await windowObject
+    .fetch(`/api/jobs/${failedId}`)
+    .then((response) => response.json())
+    .then((x) => x.job)
+  if (failedJob.status === 'ready' || failedJob.status === 'failed') break
+}
+assert.equal(failedJob.status, 'failed')
+assert.equal(failedJob.error.code, 'FFMPEG_FAILED')
+assert.match(failedJob.error.message, /音频抽取失败/)
+
+console.log('本地接口：解析、下载、封面、改名、删除与错误映射通过')

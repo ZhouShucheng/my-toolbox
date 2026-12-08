@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
+  byteLength,
   dateTimeParts,
   DEFAULT_FILE_NAME_TEMPLATES,
   MAX_FILE_BASE_BYTES,
@@ -24,6 +25,12 @@ const fields: FileNameFields = {
   pubdate: '20261120',
   pubtime: '090000'
 }
+
+test('UTF-8 字节计数与 Buffer 一致（WebView 不依赖 Buffer）', () => {
+  for (const value of ['abc', '测试', '🎬🌈', 'a测🎬b', '']) {
+    assert.equal(byteLength(value), Buffer.byteLength(value, 'utf8'))
+  }
+})
 
 test('默认视频模板按字段组合文件名', () => {
   assert.equal(

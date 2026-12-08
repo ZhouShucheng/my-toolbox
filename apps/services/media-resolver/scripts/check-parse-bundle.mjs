@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
-import { stat } from 'node:fs/promises'
+import { readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
+import vm from 'node:vm'
 import { build } from 'esbuild'
 
 const root = new URL('..', import.meta.url).pathname
@@ -93,8 +94,8 @@ await build({
   logLevel: 'silent'
 })
 
-const text = await import('node:fs/promises').then((fs) => fs.readFile(outfile, 'utf8'))
-for (const forbidden of ['node:', 'require(', 'process.', '__dirname', '__filename']) {
+const text = await readFile(outfile, 'utf8')
+for (const forbidden of ['node:', 'require(', 'process.', '__dirname', '__filename', 'Buffer.']) {
   assert.equal(text.includes(forbidden), false, `bundle 不应包含 ${forbidden}`)
 }
 
@@ -110,6 +111,36 @@ const input = 'https://www.bilibili.com/video/BV1test'
 const fromSource = await source.parseInput(input, AbortSignal.timeout(5_000), {}, fakeHost())
 const fromBundle = await bundle.parseInput(input, AbortSignal.timeout(5_000), {}, fakeHost())
 assert.deepEqual(fromBundle, fromSource)
+
+// WebView / JSC 没有 Node 的 Buffer；在无 Buffer 的上下文里跑命名路径，
+// 防止 bundle 再次把 Node 全局带进文件名生成。
+const iifeText = await readFile(iifeFile, 'utf8')
+const sandbox = vm.createContext({ console })
+vm.runInContext(iifeText, sandbox)
+const sample = {
+  platform: 'bilibili',
+  kind: 'video',
+  title: '固定样本',
+  author: '作者',
+  publishedAt: 1_700_000_000_000,
+  cover: 'https://i0.hdslb.com/sample.jpg',
+  items: [
+    {
+      index: 0,
+      kind: 'video',
+      label: '1920×1080',
+      fileNameBase: 'base',
+      source: 'https://example.com/video.m4a'
+    }
+  ]
+}
+const named = sandbox.ToolboxParse.nameMediaAssets(
+  sample,
+  sandbox.ToolboxParse.DEFAULT_FILE_NAME_TEMPLATES
+)
+assert.ok(named.names.get(0))
+const coverName = sandbox.ToolboxParse.nameCoverFileName(sample)
+assert.ok(coverName?.endsWith('_封面.jpg'))
 
 console.log(
   `parse bundle ${(size / 1024).toFixed(1)} KB，IIFE ${(iifeSize / 1024).toFixed(1)} KB，固定样本与源码一致`

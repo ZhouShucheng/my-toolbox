@@ -462,7 +462,12 @@
       setStatus(job, 'ready')
     } catch (error) {
       if (job.canceled) return finishCanceled(job)
-      const info = publicError(error)
+      const info = publicError(error).error || {
+        code: 'INTERNAL',
+        message: '本地解析失败',
+        action: 'retry',
+        retryable: true
+      }
       job.error = {
         code: info.code,
         message: info.message,

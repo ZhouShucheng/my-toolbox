@@ -35,7 +35,7 @@
 ### M3 可移植 bundle
 
 - `src/parse-entry.ts` 是唯一入口，导出 `parseInput`、命名和封面命名。
-- `pnpm build:parse` 同时产出 ESM 与 IIFE（`ToolboxParse`），并检查产物不含 `node:` / `require(` / `process.`。
+- `pnpm build:parse` 同时产出 ESM 与 IIFE（`ToolboxParse`），检查产物不含 `node:` / `require(` / `process.` / `Buffer.`，并在无 `Buffer` 的上下文里验证文件名生成。
 - 固定 B 站样本在 bundle 与源码上输出一致；bundle 约 100 KB。
 
 ### M4 / M5 Android

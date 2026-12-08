@@ -56,7 +56,7 @@ test/                单元测试（固定样本，不访问真实平台）
 
 `src/resolve-cache.ts` 提供内存短时缓存（默认 5 分钟、最多 50 条），键包含平台、规范化链接、`maxHeight`、平台凭据版本和第三方配置版本。命中返回深拷贝；下载失败（`DOWNLOAD_FAILED` / `URL_EXPIRED` / `RATE_LIMITED` / `FFMPEG_FAILED`）时主动删除对应缓存。缓存不落盘，不记录完整链接。
 
-解析代码通过 `MediaHost` 访问网络、哈希、状态与凭据；Node 宿主在 `src/host-node.ts`，Android 宿主在 App 的 `NativeHost.java` + `local-api.js`。`pnpm build:parse` 产出 ESM 与 IIFE 两份 bundle，并检查产物不含 `node:` / `require(` / `process.`。
+解析代码通过 `MediaHost` 访问网络、哈希、状态与凭据；Node 宿主在 `src/host-node.ts`，Android 宿主在 App 的 `NativeHost.java` + `local-api.js`。`pnpm build:parse` 产出 ESM 与 IIFE 两份 bundle，并检查产物不含 `node:` / `require(` / `process.` / `Buffer.`；文件名生成也会在无 `Buffer` 的 VM 上下文里跑固定样本。
 
 任务事件：`GET /api/jobs/:id/events` 返回 NDJSON，连接后立即推当前 `job`，进度变化时继续推，终态推最后一条并关闭；每 15 秒心跳。`GET /api/jobs/:id` 保留，作为前端事件流断开后的低频轮询兜底。
 
