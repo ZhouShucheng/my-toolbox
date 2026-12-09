@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 
-export type ThemeMode = 'system' | 'light' | 'dark' | 'custom'
+export type ThemeMode = 'system' | 'light' | 'dark' | 'custom' | 'preset'
 
 export interface CustomTheme {
   id: string
@@ -9,6 +9,53 @@ export interface CustomTheme {
   tokens: string
   updatedAt: number
 }
+
+export interface BuiltinPreset {
+  id: string
+  name: string
+  tokens: string
+}
+
+export const BUILTIN_PRESETS: BuiltinPreset[] = [
+  {
+    id: 'warm',
+    name: '暖砂纸',
+    tokens: [
+      '--bg: #f7f3ea;',
+      '--surface: #fffdf8;',
+      '--surface-2: #f1eadf;',
+      '--border: #e3d8c8;',
+      '--text: #241f19;',
+      '--muted: #7d6e5d;',
+      '--primary: #b45309;',
+      '--primary-soft: rgba(180, 83, 9, 0.12);',
+      '--on-primary: #ffffff;',
+      '--success: #2f7d5c;',
+      '--danger: #b91c1c;',
+      '--radius: 16px;',
+      '--font-size: 16px;'
+    ].join('\n')
+  },
+  {
+    id: 'midnight',
+    name: '深空黑',
+    tokens: [
+      '--bg: #05070b;',
+      '--surface: #0c1119;',
+      '--surface-2: #111824;',
+      '--border: #1e2838;',
+      '--text: #e9eff8;',
+      '--muted: #92a1b7;',
+      '--primary: #6ea8ff;',
+      '--primary-soft: rgba(110, 168, 255, 0.16);',
+      '--on-primary: #05070b;',
+      '--success: #34d399;',
+      '--danger: #fb7185;',
+      '--radius: 10px;',
+      '--font-size: 16px;'
+    ].join('\n')
+  }
+]
 
 const STORAGE_KEY = 'toolbox:appearance'
 const STYLE_ID = 'toolbox-custom-theme'
@@ -33,6 +80,8 @@ interface StoredAppearance {
   mode?: ThemeMode
   activeCustomId?: string
   customThemes?: CustomTheme[]
+  presetId?: string
+  quickButton?: boolean
   /** 旧版兼容字段 */
   useCustom?: boolean
   customLight?: string
@@ -40,7 +89,15 @@ interface StoredAppearance {
 }
 
 function normalizeMode(value: unknown): ThemeMode {
-  return value === 'light' || value === 'dark' || value === 'custom' ? value : 'system'
+  return value === 'light' || value === 'dark' || value === 'custom' || value === 'preset'
+    ? value
+    : 'system'
+}
+
+function normalizePresetId(value: unknown): string {
+  return typeof value === 'string' && BUILTIN_PRESETS.some((preset) => preset.id === value)
+    ? value
+    : BUILTIN_PRESETS[0].id
 }
 
 function normalizeThemes(value: unknown): CustomTheme[] {
@@ -114,7 +171,13 @@ function readStored(): StoredAppearance {
     }
     if (mode === 'custom' && !activeCustomId) mode = 'system'
 
-    return { mode, activeCustomId, customThemes }
+    return {
+      mode,
+      activeCustomId,
+      customThemes,
+      presetId: normalizePresetId(parsed.presetId),
+      quickButton: parsed.quickButton !== false
+    }
   } catch {
     return {}
   }
@@ -173,15 +236,19 @@ export const useAppearanceStore = defineStore('appearance', () => {
   const mode = ref<ThemeMode>(normalizeMode(initial.mode))
   const customThemes = ref<CustomTheme[]>(initial.customThemes ?? [])
   const activeCustomId = ref(initial.activeCustomId ?? '')
+  const presetId = ref(normalizePresetId(initial.presetId))
+  const quickButton = ref(initial.quickButton !== false)
   const systemDark = ref(false)
+  const previewTokens = ref<string | null>(null)
   let initialized = false
 
   const activeCustomTheme = computed(
     () => customThemes.value.find((theme) => theme.id === activeCustomId.value) ?? null
   )
 
-  const resolvedTheme = computed<'light' | 'dark' | 'custom'>(() => {
+  const resolvedTheme = computed<'light' | 'dark' | 'custom' | 'preset'>(() => {
     if (mode.value === 'custom') return 'custom'
+    if (mode.value === 'preset') return 'preset'
     return mode.value === 'system' ? (systemDark.value ? 'dark' : 'light') : mode.value
   })
 
@@ -192,7 +259,9 @@ export const useAppearanceStore = defineStore('appearance', () => {
         JSON.stringify({
           mode: mode.value,
           activeCustomId: activeCustomId.value,
-          customThemes: customThemes.value
+          customThemes: customThemes.value,
+          presetId: presetId.value,
+          quickButton: quickButton.value
         })
       )
     } catch {
@@ -213,10 +282,25 @@ export const useAppearanceStore = defineStore('appearance', () => {
 
   function apply() {
     if (typeof document === 'undefined') return
-    document.documentElement.dataset.theme = resolvedTheme.value
-
     const style = ensureStyle()
     if (!style) return
+
+    if (previewTokens.value !== null) {
+      const preview = sanitizeThemeTokens(previewTokens.value)
+      if (!preview.error) {
+        document.documentElement.dataset.theme = 'preview'
+        style.textContent = `:root[data-theme='preview'] {\n${preview.css}\n}`
+        return
+      }
+    }
+
+    document.documentElement.dataset.theme = resolvedTheme.value
+
+    if (mode.value === 'preset') {
+      const preset = BUILTIN_PRESETS.find((item) => item.id === presetId.value)
+      style.textContent = preset ? `:root[data-theme='preset'] {\n${preset.tokens}\n}` : ''
+      return
+    }
 
     if (mode.value !== 'custom' || !activeCustomTheme.value) {
       style.textContent = ''
@@ -252,6 +336,30 @@ export const useAppearanceStore = defineStore('appearance', () => {
     if (next === 'custom' && !activeCustomTheme.value) return
     mode.value = normalizeMode(next)
     persist()
+    apply()
+  }
+
+  function setPreset(id: string) {
+    if (!BUILTIN_PRESETS.some((preset) => preset.id === id)) return
+    presetId.value = id
+    mode.value = 'preset'
+    persist()
+    apply()
+  }
+
+  function setQuickButton(next: boolean) {
+    quickButton.value = next
+    persist()
+  }
+
+  function setPreview(tokens: string) {
+    previewTokens.value = tokens
+    apply()
+  }
+
+  function clearPreview() {
+    if (previewTokens.value === null) return
+    previewTokens.value = null
     apply()
   }
 
@@ -336,9 +444,16 @@ export const useAppearanceStore = defineStore('appearance', () => {
     customThemes,
     activeCustomId,
     activeCustomTheme,
+    presets: BUILTIN_PRESETS,
+    presetId,
     resolvedTheme,
+    quickButton,
     init,
     setMode,
+    setPreset,
+    setQuickButton,
+    setPreview,
+    clearPreview,
     selectCustomTheme,
     createCustomTheme,
     updateCustomTheme,

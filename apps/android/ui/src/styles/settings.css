@@ -1,3 +1,50 @@
+/* 设置页 */
+.settings-card {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.settings-card-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  font-size: 15px;
+}
+
+.settings-account-email {
+  margin: 0;
+  font-weight: 600;
+  word-break: break-all;
+}
+
+.settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.settings-conflict {
+  display: grid;
+  gap: 10px;
+}
+
+.settings-privacy {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 6px 2px 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
 /* 设置页样张：石墨蓝 · 极简效率 */
 
 .settings-page .tool-head {
@@ -144,10 +191,23 @@
   outline-offset: 2px;
 }
 
+.appearance-preset-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 4px;
+  border-top: 1px solid var(--border);
+}
+
+.appearance-preset-row .appearance-select-wrap {
+  max-width: 190px;
+}
+
 .appearance-theme-list {
   display: grid;
   gap: 8px;
-  padding-top: 4px;
+  padding-top: 8px;
   border-top: 1px solid var(--border);
 }
 
@@ -250,6 +310,24 @@
 .appearance-empty-inline {
   color: var(--muted);
   font-size: 13px;
+}
+
+.appearance-quick-toggle {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding-top: 4px;
+  color: var(--label);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.appearance-quick-toggle input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--primary);
 }
 
 /* 自定义主题编辑器 */

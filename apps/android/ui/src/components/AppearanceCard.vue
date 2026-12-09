@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, type Component } from 'vue'
+import { computed, ref, watch, type Component } from 'vue'
 import {
   ChevronDown,
   Monitor,
@@ -22,7 +22,7 @@ const open = ref(false)
 const editingId = ref<string | null>(null)
 const tokens = ref('')
 const error = ref('')
-const aiNotice = ref('')
+const editorNotice = ref('')
 const confirmDelete = ref(false)
 
 const modes: Array<{ id: BuiltinMode; label: string; icon: Component }> = [
@@ -54,22 +54,36 @@ const currentTheme = computed(() =>
 
 const currentSelectValue = computed(() => currentTheme.value?.id ?? '')
 
+watch(tokens, (value) => {
+  if (open.value) appearance.setPreview(value)
+})
+
 function onSelect(event: Event) {
   const id = (event.target as HTMLSelectElement).value
   if (id) appearance.selectCustomTheme(id)
+}
+
+function onPreset(event: Event) {
+  const id = (event.target as HTMLSelectElement).value
+  if (id) appearance.setPreset(id)
 }
 
 function editCurrent() {
   if (currentTheme.value) openEdit(currentTheme.value.id)
 }
 
+function toggleQuickButton(event: Event) {
+  appearance.setQuickButton((event.target as HTMLInputElement).checked)
+}
+
 function openCreate() {
   editingId.value = null
   tokens.value = DEFAULT_CUSTOM_TOKENS
   error.value = ''
-  aiNotice.value = ''
+  editorNotice.value = ''
   confirmDelete.value = false
   open.value = true
+  appearance.setPreview(tokens.value)
 }
 
 function openEdit(id: string) {
@@ -80,9 +94,10 @@ function openEdit(id: string) {
     ? theme.tokens
     : `/* 主题名称: ${theme.name} */\n${theme.tokens}`
   error.value = ''
-  aiNotice.value = ''
+  editorNotice.value = ''
   confirmDelete.value = false
   open.value = true
+  appearance.setPreview(tokens.value)
 }
 
 function save() {
@@ -94,7 +109,15 @@ function save() {
     return
   }
   error.value = ''
+  appearance.clearPreview()
   open.value = false
+}
+
+function closeEditor() {
+  appearance.clearPreview()
+  open.value = false
+  error.value = ''
+  editorNotice.value = ''
 }
 
 function removeEditing() {
@@ -103,6 +126,7 @@ function removeEditing() {
     confirmDelete.value = true
     return
   }
+  appearance.clearPreview()
   appearance.deleteCustomTheme(editingId.value)
   open.value = false
 }
@@ -147,9 +171,28 @@ ${currentTokens}
 
 async function copyAiPrompt() {
   const ok = await copyText(buildAiPrompt(tokens.value))
-  aiNotice.value = ok
+  editorNotice.value = ok
     ? '已复制提示词，去问 AI 生成主题吧。生成后把整段代码粘贴回来。'
     : '复制失败，请手动选择文本复制。'
+}
+
+async function copyCode() {
+  const ok = await copyText(tokens.value)
+  editorNotice.value = ok ? '已复制当前主题代码。' : '复制失败，请手动选择文本复制。'
+}
+
+async function pasteCode() {
+  try {
+    const text = await navigator.clipboard.readText()
+    if (!text.trim()) {
+      editorNotice.value = '剪贴板是空的。'
+      return
+    }
+    tokens.value = text
+    editorNotice.value = '已从剪贴板粘贴主题代码。'
+  } catch {
+    editorNotice.value = '无法读取剪贴板，请手动长按输入框粘贴。'
+  }
 }
 </script>
 
@@ -175,6 +218,23 @@ async function copyAiPrompt() {
             <component :is="item.icon" :size="14" :stroke-width="2" aria-hidden="true" />
             {{ item.label }}
           </button>
+        </div>
+      </div>
+
+      <div class="appearance-preset-row">
+        <span class="appearance-mode-label">内置预设</span>
+        <div class="appearance-select-wrap">
+          <select
+            :value="appearance.mode === 'preset' ? appearance.presetId : ''"
+            aria-label="选择内置预设"
+            @change="onPreset"
+          >
+            <option value="" disabled>未启用</option>
+            <option v-for="preset in appearance.presets" :key="preset.id" :value="preset.id">
+              {{ preset.name }}
+            </option>
+          </select>
+          <ChevronDown :size="14" aria-hidden="true" />
         </div>
       </div>
 
@@ -215,10 +275,15 @@ async function copyAiPrompt() {
           新建一套后，它会作为额外主题出现，不影响内置浅色和深色。
         </p>
       </div>
+
+      <label class="appearance-quick-toggle">
+        <input type="checkbox" :checked="appearance.quickButton" @change="toggleQuickButton" />
+        <span>显示全局快捷主题按钮</span>
+      </label>
     </div>
   </section>
 
-  <AppDialog :open="open" :title="dialogTitle" tall @close="open = false">
+  <AppDialog :open="open" :title="dialogTitle" tall @close="closeEditor">
     <div class="theme-editor">
       <p class="theme-editor-hint">
         只支持 CSS 变量，每行一个。第一行用 <code>/* 主题名称: ... */</code> 写名字。
@@ -242,10 +307,12 @@ async function copyAiPrompt() {
           <Sparkles :size="15" aria-hidden="true" />
           问 AI
         </button>
-        <p class="theme-editor-hint">点“问 AI”会复制提示词，去问任意 AI 生成主题代码。</p>
+        <button class="btn btn-sm" type="button" @click="copyCode">复制代码</button>
+        <button class="btn btn-sm" type="button" @click="pasteCode">粘贴代码</button>
       </div>
+      <p class="theme-editor-hint">点“问 AI”会复制提示词，去问任意 AI 生成主题代码。</p>
 
-      <p v-if="aiNotice" class="theme-ai-notice" role="status">{{ aiNotice }}</p>
+      <p v-if="editorNotice" class="theme-ai-notice" role="status">{{ editorNotice }}</p>
 
       <p class="theme-editor-hint">
         保存后作为一套独立主题加入列表；切换回内置浅色或深色不会保留这里的改动。
@@ -259,7 +326,7 @@ async function copyAiPrompt() {
         <Trash2 :size="14" aria-hidden="true" />
         {{ confirmDelete ? '确认删除' : '删除主题' }}
       </button>
-      <button class="btn btn-sm" type="button" @click="open = false">取消</button>
+      <button class="btn btn-sm" type="button" @click="closeEditor">取消</button>
       <button class="btn btn-primary btn-sm" type="button" @click="save">保存主题</button>
     </template>
   </AppDialog>

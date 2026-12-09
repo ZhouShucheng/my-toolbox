@@ -11,11 +11,15 @@
         const raw = localStorage.getItem('toolbox:appearance')
         const saved = raw ? JSON.parse(raw) : {}
         const mode =
-          saved && (saved.mode === 'light' || saved.mode === 'dark' || saved.mode === 'custom')
+          saved &&
+          (saved.mode === 'light' ||
+            saved.mode === 'dark' ||
+            saved.mode === 'custom' ||
+            saved.mode === 'preset')
             ? saved.mode
             : 'system'
-        if (mode === 'custom') {
-          document.documentElement.dataset.theme = 'custom'
+        if (mode === 'custom' || mode === 'preset') {
+          document.documentElement.dataset.theme = mode
         } else {
           const dark =
             mode === 'dark' ||

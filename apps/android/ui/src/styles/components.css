@@ -1,0 +1,125 @@
+/* 共享组件：按钮、面板、弹窗、输入与基础层级 */
+
+.panel {
+  border-radius: calc(var(--radius) + 4px);
+  background: var(--surface);
+  box-shadow: none;
+}
+
+.panel-head {
+  padding: 11px 14px;
+}
+
+.panel-title {
+  color: var(--label);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.panel-foot {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.btn {
+  min-height: 42px;
+  border-radius: 10px;
+  font-size: 14px;
+}
+
+.btn-sm {
+  min-height: 34px;
+  font-size: 13px;
+}
+
+.btn:focus-visible,
+.dialog-close:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.dialog-layer {
+  background: rgb(2 6 23 / 0.58);
+}
+
+.dialog-card {
+  border-radius: 18px;
+  box-shadow: 0 20px 60px rgb(2 6 23 / 0.24);
+}
+
+.dialog-head h2 {
+  font-size: 17px;
+}
+
+.dialog-body {
+  padding: 16px;
+}
+
+.dialog-foot {
+  padding-bottom: 14px;
+}
+
+.tool-head {
+  margin-bottom: 16px;
+}
+
+.tool-title h1 {
+  font-size: 28px;
+  letter-spacing: -0.035em;
+}
+
+.tool-title p {
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.code-area {
+  font-size: 13.5px;
+}
+
+.options-bar {
+  border-radius: calc(var(--radius) + 4px);
+  box-shadow: none;
+}
+
+.option-label {
+  color: var(--label);
+  font-weight: 500;
+}
+
+@media (max-width: 640px) {
+  .dialog-layer {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .dialog-card {
+    width: 100%;
+    max-width: none;
+    max-height: min(90dvh, calc(100dvh - env(safe-area-inset-top)));
+    border-right: 0;
+    border-bottom: 0;
+    border-left: 0;
+    border-radius: 18px 18px 0 0;
+  }
+
+  .dialog-card.is-tall {
+    height: min(90dvh, calc(100dvh - env(safe-area-inset-top)));
+    max-height: min(90dvh, calc(100dvh - env(safe-area-inset-top)));
+  }
+
+  .dialog-body {
+    padding: 16px;
+  }
+
+  .dialog-foot {
+    padding-bottom: calc(14px + env(safe-area-inset-bottom));
+  }
+
+  .code-area {
+    font-size: 16px;
+  }
+}

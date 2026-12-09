@@ -427,12 +427,41 @@ async function main() {
       '切换到浅色后 data-theme 不正确'
     )
 
+    await page.getByLabel('选择内置预设').selectOption({ label: '暖砂纸' })
+    assert.equal(
+      await page.evaluate(() => document.documentElement.dataset.theme),
+      'preset',
+      '选择内置预设后没有切到 preset'
+    )
+    assert(
+      await page.evaluate(() =>
+        Boolean(document.getElementById('toolbox-custom-theme')?.textContent?.includes('#f7f3ea'))
+      ),
+      '内置预设没有写入 style'
+    )
+    await page.getByRole('button', { name: '浅色' }).click()
+    assert.equal(
+      await page.evaluate(() => document.documentElement.dataset.theme),
+      'light',
+      '切回浅色后 data-theme 不正确'
+    )
+
     await page.getByRole('button', { name: '新建', exact: true }).click()
     const themeDialog = page.getByRole('dialog', { name: '新建自定义主题' })
     await themeDialog.waitFor()
     await themeDialog
       .locator('textarea.theme-textarea')
       .fill('/* 主题名称: 冒烟主题 */\n--primary: #ff7a45;\n--on-primary: #ffffff;')
+    assert.equal(
+      await page.evaluate(() => document.documentElement.dataset.theme),
+      'preview',
+      '编辑主题时没有实时预览'
+    )
+    await themeDialog.getByRole('button', { name: '复制代码' }).click()
+    assert(
+      (await themeDialog.locator('.theme-ai-notice').innerText()).includes('已复制'),
+      '复制主题代码没有成功提示'
+    )
     await themeDialog.getByRole('button', { name: '保存主题' }).click()
     assert.equal(
       await page.evaluate(() => document.documentElement.dataset.theme),
@@ -515,6 +544,11 @@ async function main() {
     await editDialog.getByRole('button', { name: '确认删除' }).click()
     assert.equal(await page.getByLabel('选择自定义主题').count(), 0, '自定义主题没有删除')
     await page.getByRole('button', { name: '跟随系统' }).click()
+    assert.equal(
+      await page.getByRole('button', { name: '快速切换主题' }).count(),
+      0,
+      '设置页不应显示全局快捷主题按钮'
+    )
 
     await page.getByRole('button', { name: '打开解析设置' }).click()
     const routedSettings = page.getByRole('dialog', { name: '解析服务' })
@@ -523,6 +557,11 @@ async function main() {
     await page.waitForTimeout(300)
     assert(page.url().endsWith('#/media'), `打开解析设置后没有回到解析页：${page.url()}`)
     await page.getByRole('heading', { level: 2, name: '冒烟测试视频' }).waitFor()
+    assert.equal(
+      await page.getByRole('button', { name: '快速切换主题' }).count(),
+      1,
+      '解析页缺少全局快捷主题按钮'
+    )
     console.log('✓ 设置页：账号 / 书签同步 / Cookie 同步 / 解析设置入口；切换页面保留解析结果')
 
     await page.screenshot({ path: `${SHOT_DIR}/smoke-app-media.png`, fullPage: true })

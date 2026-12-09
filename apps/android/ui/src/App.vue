@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { RouterLink, RouterView, useRoute } from 'vue-router'
 import { Bookmark, Clapperboard, Settings2, Wrench } from 'lucide-vue-next'
+import ThemeQuickButton from './components/ThemeQuickButton.vue'
 
 const route = useRoute()
 
@@ -44,6 +45,8 @@ const activeId = computed(() => {
         <span>{{ tab.label }}</span>
       </RouterLink>
     </nav>
+
+    <ThemeQuickButton />
   </div>
 </template>
 
