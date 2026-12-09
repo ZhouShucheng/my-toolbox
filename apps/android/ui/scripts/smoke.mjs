@@ -458,19 +458,22 @@ async function main() {
       .locator('textarea.theme-textarea')
       .fill('/* 主题名称: 冒烟主题 */\n--primary: #22c55e;\n--on-primary: #06210f;')
     await duplicateDialog.getByRole('button', { name: '保存主题' }).click()
-    assert.equal(
-      await page.getByRole('button', { name: '冒烟主题 2', exact: true }).count(),
-      1,
+    const themeSelect = page.getByLabel('选择自定义主题')
+    assert(
+      await themeSelect.evaluate((element) =>
+        Array.from(element.options).some((option) => option.textContent?.trim() === '冒烟主题 2')
+      ),
       '同名自定义主题没有自动加序号'
     )
-    await page.getByRole('button', { name: '编辑主题 冒烟主题 2' }).click()
+    await page.getByRole('button', { name: '编辑当前主题' }).click()
     const duplicateEditDialog = page.getByRole('dialog', { name: '编辑自定义主题' })
     await duplicateEditDialog.waitFor()
     await duplicateEditDialog.getByRole('button', { name: '删除主题' }).click()
     await duplicateEditDialog.getByRole('button', { name: '确认删除' }).click()
-    assert.equal(
-      await page.getByRole('button', { name: '冒烟主题 2', exact: true }).count(),
-      0,
+    assert(
+      await themeSelect.evaluate((element) =>
+        Array.from(element.options).every((option) => option.textContent?.trim() !== '冒烟主题 2')
+      ),
       '同名测试主题没有删除'
     )
 
@@ -497,7 +500,7 @@ async function main() {
       '切回内置深色后自定义主题仍残留'
     )
 
-    await page.getByRole('button', { name: '冒烟主题', exact: true }).click()
+    await themeSelect.selectOption({ label: '冒烟主题' })
     assert.equal(
       await page.evaluate(() => document.documentElement.dataset.theme),
       'custom',
@@ -505,16 +508,12 @@ async function main() {
     )
     await page.screenshot({ path: `${SHOT_DIR}/smoke-app-settings.png`, fullPage: true })
 
-    await page.getByRole('button', { name: '编辑主题 冒烟主题' }).click()
+    await page.getByRole('button', { name: '编辑当前主题' }).click()
     const editDialog = page.getByRole('dialog', { name: '编辑自定义主题' })
     await editDialog.waitFor()
     await editDialog.getByRole('button', { name: '删除主题' }).click()
     await editDialog.getByRole('button', { name: '确认删除' }).click()
-    assert.equal(
-      await page.getByRole('button', { name: '冒烟主题', exact: true }).count(),
-      0,
-      '自定义主题没有删除'
-    )
+    assert.equal(await page.getByLabel('选择自定义主题').count(), 0, '自定义主题没有删除')
     await page.getByRole('button', { name: '跟随系统' }).click()
 
     await page.getByRole('button', { name: '打开解析设置' }).click()

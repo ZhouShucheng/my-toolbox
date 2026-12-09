@@ -136,8 +136,8 @@
 
 .appearance-segmented button:focus-visible,
 .appearance-add:focus-visible,
-.appearance-theme-select:focus-visible,
-.appearance-theme-edit:focus-visible,
+.appearance-icon-btn:focus-visible,
+.appearance-select-wrap select:focus-visible,
 .theme-ai-btn:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
@@ -150,19 +150,83 @@
   border-top: 1px solid var(--border);
 }
 
-.appearance-theme-head {
+.appearance-current-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px;
+  min-width: 0;
+}
+
+.appearance-current-info {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.appearance-select-wrap {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+  max-width: 190px;
+}
+
+.appearance-select-wrap select {
+  width: 100%;
+  min-height: 38px;
+  padding: 0 28px 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  appearance: none;
+  cursor: pointer;
+}
+
+.appearance-select-wrap > svg {
+  position: absolute;
+  right: 8px;
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.appearance-current-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+
+.appearance-icon-btn {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.appearance-icon-btn:hover {
+  background: var(--surface-2);
+  color: var(--text);
 }
 
 .appearance-add {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  min-height: 32px;
-  padding: 0 10px;
+  min-height: 34px;
+  padding: 0 9px;
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--surface);
@@ -181,76 +245,9 @@
   line-height: 1.6;
 }
 
-.appearance-theme-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.appearance-theme-tile {
-  position: relative;
-  display: flex;
-  min-height: 62px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--surface);
-}
-
-.appearance-theme-tile.is-active {
-  border-color: color-mix(in srgb, var(--primary) 45%, var(--border));
-  background: var(--primary-soft);
-}
-
-.appearance-theme-select {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  min-height: 60px;
-  padding: 8px 30px 8px 10px;
-  border: 0;
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  font-size: 12.5px;
-  line-height: 1.35;
-  text-align: left;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.appearance-theme-tile.is-active .appearance-theme-select {
-  color: var(--primary);
-  font-weight: 600;
-}
-
-.appearance-theme-name {
-  overflow: hidden;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow-wrap: anywhere;
-}
-
-.appearance-theme-edit {
-  position: absolute;
-  right: 4px;
-  bottom: 4px;
-  display: grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  border: 0;
-  border-radius: 7px;
-  background: transparent;
+.appearance-empty-inline {
   color: var(--muted);
-  cursor: pointer;
-}
-
-.appearance-theme-edit:hover {
-  background: var(--surface-2);
-  color: var(--text);
+  font-size: 12.5px;
 }
 
 /* 自定义主题编辑器 */
@@ -344,6 +341,14 @@
   .appearance-segmented button {
     gap: 3px;
     font-size: 11.5px;
+  }
+
+  .appearance-select-wrap {
+    max-width: 150px;
+  }
+
+  .appearance-add {
+    padding: 0 7px;
   }
 
   .theme-textarea {

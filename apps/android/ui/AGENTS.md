@@ -10,13 +10,13 @@ App 专用前端入口。Android 的完整功能界面；Web 只做直链，不�
 - `src/views/ToolsView.vue` 列出工具；`src/views/JsonView.vue` 是 JSON 格式化 / 压缩 / 校验。
 - `src/views/SettingsView.vue`：外观（明暗模式 / 自定义主题）、账号（登录 / 注册 / 退出）、书签同步、平台 Cookie 同步，以及解析设置入口；设置页样式在 `src/styles/settings.css`。
 - `src/stores/appearance.ts` 保存明暗模式与多套自定义主题（`toolbox:appearance`）；内置浅色 / 深色与自定义主题互不影响，自定义主题只接受 `--bg` 等白名单 CSS 变量，不执行任意 CSS / JS。主题名从代码第一行 `/* 主题名称: ... */` 读取，重名自动加序号。
-- `src/components/AppearanceCard.vue` 用两列网格展示多套主题；新建 / 编辑没有独立名称输入框，代码框下方有「问 AI」按钮，会复制主题生成提示词。
+- `src/components/AppearanceCard.vue` 只展示当前启用的自定义主题，其他主题放在一行下拉里切换；新建 / 编辑没有独立名称输入框，代码框下方有「问 AI」按钮，会复制主题生成提示词。
 - `src/stores/resolver.ts` 保存 baseUrl / Token / 画质 / 模板；baseUrl 与 Token 由 `local-api.js` 在启动时写入页面同源配置，媒体请求走本地接口。
 - `src/stores/bookmarks.ts` 是书签树 / 回收站；`src/stores/bookmark-sync.ts` 负责书签云同步。
 - `src/stores/auth.ts` 是云端账号：登录时 `client: "app"`，Bearer 存 `toolbox:auth`；`src/stores/credential-sync.ts` 负责加密 Cookie 同步，本机明文本存在 `toolbox:credential-vault`。
 - 云端地址在 `src/utils/cloud.ts`，默认 Render，构建时可用 `VITE_CLOUD_BASE_URL` 覆盖；账号和同步请求直连云端，媒体解析仍走本机。
 - 共享类型和格式化来自 `@my-toolbox/media-core`，书签 / 回收站 / JSON 纯函数来自 `@my-toolbox/toolbox-core`；`src/utils/media.ts` 只是重导出。
-- 已有单元测试 `scripts/test-media.mjs`、本地接口测试 `scripts/test-local-api.mjs`、UI 冒烟 `scripts/smoke.mjs`（含四个标签、书签新增、JSON 格式化、明暗切换 / 自定义主题、设置页与解析设置入口）。
+- 已有单元测试 `scripts/test-media.mjs`、本地接口测试 `scripts/test-local-api.mjs`、UI 冒烟 `scripts/smoke.mjs`（含四个标签、书签新增、JSON 格式化、明暗切换 / 自定义主题 / 同名主题序号、设置页与解析设置入口）。
 
 ## 约束
 

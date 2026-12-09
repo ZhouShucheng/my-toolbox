@@ -1,6 +1,16 @@
 <script setup lang="ts">
 import { computed, ref, type Component } from 'vue'
-import { Check, Monitor, Moon, Palette, Pencil, Plus, Sparkles, Sun, Trash2 } from 'lucide-vue-next'
+import {
+  ChevronDown,
+  Monitor,
+  Moon,
+  Palette,
+  Pencil,
+  Plus,
+  Sparkles,
+  Sun,
+  Trash2
+} from 'lucide-vue-next'
 import AppDialog from './AppDialog.vue'
 import { copyText } from '../utils/clipboard'
 import { themeNameFromTokens, useAppearanceStore, type ThemeMode } from '../stores/appearance'
@@ -38,12 +48,19 @@ const DEFAULT_CUSTOM_TOKENS = `/* 主题名称: AI 生成 */
 
 const dialogTitle = computed(() => (editingId.value ? '编辑自定义主题' : '新建自定义主题'))
 
-function isActive(id: string) {
-  return appearance.mode === 'custom' && appearance.activeCustomId === id
+const currentTheme = computed(() =>
+  appearance.mode === 'custom' ? appearance.activeCustomTheme : null
+)
+
+const currentSelectValue = computed(() => currentTheme.value?.id ?? '')
+
+function onSelect(event: Event) {
+  const id = (event.target as HTMLSelectElement).value
+  if (id) appearance.selectCustomTheme(id)
 }
 
-function selectTheme(id: string) {
-  appearance.selectCustomTheme(id)
+function editCurrent() {
+  if (currentTheme.value) openEdit(currentTheme.value.id)
 }
 
 function openCreate() {
@@ -125,7 +142,7 @@ function buildAiPrompt(currentTokens: string): string {
 ${currentTokens}
 \`\`\`
 
-我的想法：请先问我想要什么风格、明暗倾向和使用场景。`
+我的想法：请先问我想要什么风格、明暗倾向。`
 }
 
 async function copyAiPrompt() {
@@ -162,39 +179,41 @@ async function copyAiPrompt() {
       </div>
 
       <div class="appearance-theme-list" aria-label="自定义主题">
-        <div class="appearance-theme-head">
-          <span class="appearance-mode-label">自定义主题</span>
-          <button class="appearance-add" type="button" @click="openCreate">
-            <Plus :size="14" aria-hidden="true" />
-            新建
-          </button>
-        </div>
+        <div class="appearance-current-row">
+          <div class="appearance-current-info">
+            <span class="appearance-mode-label">自定义主题</span>
+            <div v-if="appearance.customThemes.length" class="appearance-select-wrap">
+              <select :value="currentSelectValue" aria-label="选择自定义主题" @change="onSelect">
+                <option value="" disabled>未启用</option>
+                <option v-for="theme in appearance.customThemes" :key="theme.id" :value="theme.id">
+                  {{ theme.name }}
+                </option>
+              </select>
+              <ChevronDown :size="14" aria-hidden="true" />
+            </div>
+            <span v-else class="appearance-empty-inline">还没有</span>
+          </div>
 
-        <p v-if="appearance.customThemes.length === 0" class="appearance-empty">
-          还没有自定义主题。新建一套后，它会作为额外主题出现，不影响内置浅色和深色。
-        </p>
-
-        <div v-else class="appearance-theme-grid">
-          <div
-            v-for="theme in appearance.customThemes"
-            :key="theme.id"
-            class="appearance-theme-tile"
-            :class="{ 'is-active': isActive(theme.id) }"
-          >
-            <button class="appearance-theme-select" type="button" @click="selectTheme(theme.id)">
-              <span class="appearance-theme-name">{{ theme.name }}</span>
-              <Check v-if="isActive(theme.id)" :size="15" aria-hidden="true" />
-            </button>
+          <div class="appearance-current-actions">
             <button
-              class="appearance-theme-edit"
+              v-if="currentTheme"
+              class="appearance-icon-btn"
               type="button"
-              :aria-label="`编辑主题 ${theme.name}`"
-              @click="openEdit(theme.id)"
+              aria-label="编辑当前主题"
+              @click="editCurrent"
             >
-              <Pencil :size="13" aria-hidden="true" />
+              <Pencil :size="14" aria-hidden="true" />
+            </button>
+            <button class="appearance-add" type="button" @click="openCreate">
+              <Plus :size="14" aria-hidden="true" />
+              新建
             </button>
           </div>
         </div>
+
+        <p v-if="appearance.customThemes.length === 0" class="appearance-empty">
+          新建一套后，它会作为额外主题出现，不影响内置浅色和深色。
+        </p>
       </div>
     </div>
   </section>
