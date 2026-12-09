@@ -9,7 +9,7 @@ App 专用前端入口。Android 的完整功能界面；Web 只做直链，不�
 - `src/views/BookmarksView.vue` + `components/BookmarkTrash.vue` + `components/AppDialog.vue`：与 Web 一致的书签导入导出、文件夹、排序、拖动、搜索、回收站和批量操作。
 - `src/views/ToolsView.vue` 列出工具；`src/views/JsonView.vue` 是 JSON 格式化 / 压缩 / 校验。
 - `src/views/SettingsView.vue`：外观（明暗模式 / 自定义主题）、账号（登录 / 注册 / 退出）、书签同步、平台 Cookie 同步，以及解析设置入口；设置页样式在 `src/styles/settings.css`。
-- `src/stores/appearance.ts` 保存明暗模式与自定义主题变量（`toolbox:appearance`）；自定义主题只接受 `--bg` 等白名单 CSS 变量，不执行任意 CSS / JS。
+- `src/stores/appearance.ts` 保存明暗模式与多套自定义主题（`toolbox:appearance`）；内置浅色 / 深色与自定义主题互不影响，自定义主题只接受 `--bg` 等白名单 CSS 变量，不执行任意 CSS / JS。
 - `src/stores/resolver.ts` 保存 baseUrl / Token / 画质 / 模板；baseUrl 与 Token 由 `local-api.js` 在启动时写入页面同源配置，媒体请求走本地接口。
 - `src/stores/bookmarks.ts` 是书签树 / 回收站；`src/stores/bookmark-sync.ts` 负责书签云同步。
 - `src/stores/auth.ts` 是云端账号：登录时 `client: "app"`，Bearer 存 `toolbox:auth`；`src/stores/credential-sync.ts` 负责加密 Cookie 同步，本机明文本存在 `toolbox:credential-vault`。
@@ -28,7 +28,7 @@ App 专用前端入口。Android 的完整功能界面；Web 只做直链，不�
 - 新增依赖前确认必要性；不要引入 UI 组件库，图标优先 lucide，其次内联 SVG。
 - `vite.config.ts` 的 `base` 保持相对路径，Android WebView 按目录加载。
 - 数据只存本机；所有 localStorage / 文件读写包 `try/catch`。
-- 自定义主题只接受白名单 CSS 变量（颜色 / 圆角 / 字号），拒绝选择器、`@import`、远程 `url()` 和 JS；保存前校验，失败保留上一份可用主题。
+- 自定义主题是额外主题列表，不覆盖内置浅色 / 深色；只接受白名单 CSS 变量（颜色 / 圆角 / 字号），拒绝选择器、`@import`、远程 `url()` 和 JS；保存前校验，失败保留上一份可用主题。
 - App 不要求用户手填服务地址或 Token；`local-api.js` 启动时自动写入。设置里保留外观、画质、历史、Cookie、第三方、文件名模板和「账号与同步」。
 - Cookie 同步只对 App scope 生效；拉取后必须写进本地接口的 `/api/credentials`，不要另建解析路径。删除云端副本时必须同时关闭同步开关。
 - Cookie 明文只留在 `toolbox-native` SharedPreferences 和 WebView localStorage；上传走共享客户端 `/api/sync/credentials`，不要发给第三方。

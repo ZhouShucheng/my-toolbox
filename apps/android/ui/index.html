@@ -11,11 +11,17 @@
         const raw = localStorage.getItem('toolbox:appearance')
         const saved = raw ? JSON.parse(raw) : {}
         const mode =
-          saved && (saved.mode === 'light' || saved.mode === 'dark') ? saved.mode : 'system'
-        const dark =
-          mode === 'dark' ||
-          (mode === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)
-        document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+          saved && (saved.mode === 'light' || saved.mode === 'dark' || saved.mode === 'custom')
+            ? saved.mode
+            : 'system'
+        if (mode === 'custom') {
+          document.documentElement.dataset.theme = 'custom'
+        } else {
+          const dark =
+            mode === 'dark' ||
+            (mode === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)
+          document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+        }
       } catch {
         document.documentElement.dataset.theme = 'light'
       }

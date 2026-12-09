@@ -413,7 +413,7 @@ async function main() {
     )
     assert((await page.getByLabel('平台 Cookie 同步').count()) === 1, '设置页缺少 Cookie 同步区域')
 
-    // 外观：明暗切换、自定义主题、恢复默认
+    // 外观：内置主题独立、自定义主题独立叠加
     await page.getByRole('button', { name: '深色' }).click()
     assert.equal(
       await page.evaluate(() => document.documentElement.dataset.theme),
@@ -427,13 +427,19 @@ async function main() {
       '切换到浅色后 data-theme 不正确'
     )
 
-    await page.locator('button.appearance-entry').click()
-    const themeDialog = page.getByRole('dialog', { name: '自定义主题' })
+    await page.getByRole('button', { name: '新建', exact: true }).click()
+    const themeDialog = page.getByRole('dialog', { name: '新建自定义主题' })
     await themeDialog.waitFor()
+    await themeDialog.getByLabel('主题名称').fill('冒烟主题')
     await themeDialog
       .locator('textarea.theme-textarea')
       .fill('--primary: #ff7a45;\n--on-primary: #ffffff;')
     await themeDialog.getByRole('button', { name: '保存主题' }).click()
+    assert.equal(
+      await page.evaluate(() => document.documentElement.dataset.theme),
+      'custom',
+      '保存自定义主题后没有切到 custom'
+    )
     assert(
       await page.evaluate(() =>
         Boolean(
@@ -444,15 +450,49 @@ async function main() {
       ),
       '自定义主题没有写入 style'
     )
-    await page.locator('button.appearance-entry').click()
-    await themeDialog.getByRole('button', { name: '恢复默认' }).click()
+
+    await page.getByRole('button', { name: '浅色' }).click()
+    assert.equal(
+      await page.evaluate(() => document.documentElement.dataset.theme),
+      'light',
+      '切回浅色后 data-theme 不正确'
+    )
     assert.equal(
       await page.evaluate(() => document.getElementById('toolbox-custom-theme')?.textContent ?? ''),
       '',
-      '恢复默认后仍残留自定义主题'
+      '切回内置浅色后自定义主题仍残留'
+    )
+    await page.getByRole('button', { name: '深色' }).click()
+    assert.equal(
+      await page.evaluate(() => document.documentElement.dataset.theme),
+      'dark',
+      '切回深色后 data-theme 不正确'
+    )
+    assert.equal(
+      await page.evaluate(() => document.getElementById('toolbox-custom-theme')?.textContent ?? ''),
+      '',
+      '切回内置深色后自定义主题仍残留'
+    )
+
+    await page.getByRole('button', { name: '冒烟主题', exact: true }).click()
+    assert.equal(
+      await page.evaluate(() => document.documentElement.dataset.theme),
+      'custom',
+      '选择自定义主题后没有切到 custom'
+    )
+    await page.screenshot({ path: `${SHOT_DIR}/smoke-app-settings.png`, fullPage: true })
+
+    await page.getByRole('button', { name: '编辑主题 冒烟主题' }).click()
+    const editDialog = page.getByRole('dialog', { name: '编辑自定义主题' })
+    await editDialog.waitFor()
+    await editDialog.getByRole('button', { name: '删除主题' }).click()
+    await editDialog.getByRole('button', { name: '确认删除' }).click()
+    assert.equal(
+      await page.getByRole('button', { name: '冒烟主题', exact: true }).count(),
+      0,
+      '自定义主题没有删除'
     )
     await page.getByRole('button', { name: '跟随系统' }).click()
-    await page.screenshot({ path: `${SHOT_DIR}/smoke-app-settings.png`, fullPage: true })
 
     await page.getByRole('button', { name: '打开解析设置' }).click()
     const routedSettings = page.getByRole('dialog', { name: '解析服务' })

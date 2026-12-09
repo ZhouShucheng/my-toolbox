@@ -1,7 +1,14 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 
-export type ThemeMode = 'system' | 'light' | 'dark'
+export type ThemeMode = 'system' | 'light' | 'dark' | 'custom'
+
+export interface CustomTheme {
+  id: string
+  name: string
+  tokens: string
+  updatedAt: number
+}
 
 const STORAGE_KEY = 'toolbox:appearance'
 const STYLE_ID = 'toolbox-custom-theme'
@@ -24,13 +31,33 @@ const TOKEN_TYPES: Record<string, 'color' | 'radius' | 'font-size'> = {
 
 interface StoredAppearance {
   mode?: ThemeMode
+  activeCustomId?: string
+  customThemes?: CustomTheme[]
+  /** 旧版兼容字段 */
   useCustom?: boolean
   customLight?: string
   customDark?: string
 }
 
 function normalizeMode(value: unknown): ThemeMode {
-  return value === 'light' || value === 'dark' ? value : 'system'
+  return value === 'light' || value === 'dark' || value === 'custom' ? value : 'system'
+}
+
+function normalizeThemes(value: unknown): CustomTheme[] {
+  if (!Array.isArray(value)) return []
+  const themes: CustomTheme[] = []
+  for (const item of value) {
+    if (!item || typeof item !== 'object') continue
+    const raw = item as Partial<CustomTheme>
+    if (typeof raw.id !== 'string' || typeof raw.tokens !== 'string') continue
+    themes.push({
+      id: raw.id,
+      name: typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim() : '未命名主题',
+      tokens: raw.tokens,
+      updatedAt: typeof raw.updatedAt === 'number' ? raw.updatedAt : Date.now()
+    })
+  }
+  return themes
 }
 
 function readStored(): StoredAppearance {
@@ -38,12 +65,40 @@ function readStored(): StoredAppearance {
     const raw = localStorage.getItem(STORAGE_KEY)
     if (!raw) return {}
     const parsed = JSON.parse(raw) as StoredAppearance
-    return {
-      mode: normalizeMode(parsed.mode),
-      useCustom: parsed.useCustom === true,
-      customLight: typeof parsed.customLight === 'string' ? parsed.customLight : '',
-      customDark: typeof parsed.customDark === 'string' ? parsed.customDark : ''
+    const customThemes = normalizeThemes(parsed.customThemes)
+
+    // 旧版是“覆盖层”结构，迁移成一套独立自定义主题。
+    if (customThemes.length === 0) {
+      const legacyLight = typeof parsed.customLight === 'string' ? parsed.customLight : ''
+      const legacyDark = typeof parsed.customDark === 'string' ? parsed.customDark : ''
+      const legacyTokens =
+        parsed.mode === 'dark' ? legacyDark || legacyLight : legacyLight || legacyDark
+      if (legacyTokens.trim()) {
+        customThemes.push({
+          id: 'custom-legacy',
+          name: '我的主题',
+          tokens: legacyTokens,
+          updatedAt: Date.now()
+        })
+      }
     }
+
+    let activeCustomId =
+      typeof parsed.activeCustomId === 'string'
+        ? parsed.activeCustomId
+        : (customThemes[0]?.id ?? '')
+    if (!customThemes.some((theme) => theme.id === activeCustomId)) {
+      activeCustomId = customThemes[0]?.id ?? ''
+    }
+
+    let mode = normalizeMode(parsed.mode)
+    if (parsed.useCustom === true && customThemes.length > 0) mode = 'custom'
+    if (mode === 'custom' && !activeCustomId && customThemes.length > 0) {
+      activeCustomId = customThemes[0].id
+    }
+    if (mode === 'custom' && !activeCustomId) mode = 'system'
+
+    return { mode, activeCustomId, customThemes }
   } catch {
     return {}
   }
@@ -100,15 +155,19 @@ export function sanitizeThemeTokens(text: string): { css: string; error: string 
 export const useAppearanceStore = defineStore('appearance', () => {
   const initial = readStored()
   const mode = ref<ThemeMode>(normalizeMode(initial.mode))
-  const useCustom = ref(initial.useCustom === true)
-  const customLight = ref(initial.customLight ?? '')
-  const customDark = ref(initial.customDark ?? '')
+  const customThemes = ref<CustomTheme[]>(initial.customThemes ?? [])
+  const activeCustomId = ref(initial.activeCustomId ?? '')
   const systemDark = ref(false)
   let initialized = false
 
-  const resolvedMode = computed<'light' | 'dark'>(() =>
-    mode.value === 'system' ? (systemDark.value ? 'dark' : 'light') : mode.value
+  const activeCustomTheme = computed(
+    () => customThemes.value.find((theme) => theme.id === activeCustomId.value) ?? null
   )
+
+  const resolvedTheme = computed<'light' | 'dark' | 'custom'>(() => {
+    if (mode.value === 'custom') return 'custom'
+    return mode.value === 'system' ? (systemDark.value ? 'dark' : 'light') : mode.value
+  })
 
   function persist() {
     try {
@@ -116,9 +175,8 @@ export const useAppearanceStore = defineStore('appearance', () => {
         STORAGE_KEY,
         JSON.stringify({
           mode: mode.value,
-          useCustom: useCustom.value,
-          customLight: customLight.value,
-          customDark: customDark.value
+          activeCustomId: activeCustomId.value,
+          customThemes: customThemes.value
         })
       )
     } catch {
@@ -139,32 +197,23 @@ export const useAppearanceStore = defineStore('appearance', () => {
 
   function apply() {
     if (typeof document === 'undefined') return
-    document.documentElement.dataset.theme = resolvedMode.value
+    document.documentElement.dataset.theme = resolvedTheme.value
 
     const style = ensureStyle()
     if (!style) return
-    if (!useCustom.value) {
+
+    if (mode.value !== 'custom' || !activeCustomTheme.value) {
       style.textContent = ''
       return
     }
 
-    const light = sanitizeThemeTokens(customLight.value)
-    const dark = sanitizeThemeTokens(customDark.value)
-    if (light.error || dark.error) {
+    const result = sanitizeThemeTokens(activeCustomTheme.value.tokens)
+    if (result.error) {
       style.textContent = ''
       return
     }
 
-    style.textContent = [
-      `:root[data-theme='light'] {`,
-      light.css,
-      `}`,
-      `:root[data-theme='dark'] {`,
-      dark.css,
-      `}`
-    ]
-      .filter(Boolean)
-      .join('\n')
+    style.textContent = `:root[data-theme='custom'] {\n${result.css}\n}`
   }
 
   function init() {
@@ -184,50 +233,80 @@ export const useAppearanceStore = defineStore('appearance', () => {
   }
 
   function setMode(next: ThemeMode) {
+    if (next === 'custom' && !activeCustomTheme.value) return
     mode.value = normalizeMode(next)
     persist()
     apply()
   }
 
-  function setUseCustom(next: boolean) {
-    useCustom.value = next
+  function selectCustomTheme(id: string) {
+    const theme = customThemes.value.find((item) => item.id === id)
+    if (!theme) return
+    activeCustomId.value = theme.id
+    mode.value = 'custom'
     persist()
     apply()
   }
 
-  /** 保存前同时校验浅色和深色，任何一边失败都不写入。 */
-  function saveCustom(light: string, dark: string): string {
-    const lightResult = sanitizeThemeTokens(light)
-    if (lightResult.error) return `浅色：${lightResult.error}`
-    const darkResult = sanitizeThemeTokens(dark)
-    if (darkResult.error) return `深色：${darkResult.error}`
+  function createCustomTheme(name: string, tokens: string): string {
+    const result = sanitizeThemeTokens(tokens)
+    if (result.error) return result.error
 
-    customLight.value = light
-    customDark.value = dark
-    useCustom.value = true
+    const theme: CustomTheme = {
+      id: `custom-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
+      name: name.trim() || '未命名主题',
+      tokens,
+      updatedAt: Date.now()
+    }
+    customThemes.value = [...customThemes.value, theme]
+    activeCustomId.value = theme.id
+    mode.value = 'custom'
     persist()
     apply()
     return ''
   }
 
-  function resetCustom() {
-    customLight.value = ''
-    customDark.value = ''
-    useCustom.value = false
+  function updateCustomTheme(id: string, name: string, tokens: string): string {
+    const result = sanitizeThemeTokens(tokens)
+    if (result.error) return result.error
+
+    const index = customThemes.value.findIndex((theme) => theme.id === id)
+    if (index < 0) return '主题不存在'
+
+    const next = [...customThemes.value]
+    next[index] = {
+      ...next[index],
+      name: name.trim() || '未命名主题',
+      tokens,
+      updatedAt: Date.now()
+    }
+    customThemes.value = next
+    persist()
+    apply()
+    return ''
+  }
+
+  function deleteCustomTheme(id: string) {
+    customThemes.value = customThemes.value.filter((theme) => theme.id !== id)
+    if (activeCustomId.value === id) {
+      activeCustomId.value = customThemes.value[0]?.id ?? ''
+    }
+    if (mode.value === 'custom' && !activeCustomId.value) mode.value = 'system'
     persist()
     apply()
   }
 
   return {
     mode,
-    useCustom,
-    customLight,
-    customDark,
-    resolvedMode,
+    customThemes,
+    activeCustomId,
+    activeCustomTheme,
+    resolvedTheme,
     init,
     setMode,
-    setUseCustom,
-    saveCustom,
-    resetCustom
+    selectCustomTheme,
+    createCustomTheme,
+    updateCustomTheme,
+    deleteCustomTheme
   }
 })
