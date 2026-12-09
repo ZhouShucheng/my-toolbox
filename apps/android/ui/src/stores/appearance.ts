@@ -46,18 +46,34 @@ function normalizeMode(value: unknown): ThemeMode {
 function normalizeThemes(value: unknown): CustomTheme[] {
   if (!Array.isArray(value)) return []
   const themes: CustomTheme[] = []
+  const names = new Set<string>()
   for (const item of value) {
     if (!item || typeof item !== 'object') continue
     const raw = item as Partial<CustomTheme>
     if (typeof raw.id !== 'string' || typeof raw.tokens !== 'string') continue
+
+    const base = typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim() : '未命名主题'
+    let name = base
+    let index = 2
+    while (names.has(name.toLowerCase())) {
+      name = `${base} ${index}`
+      index += 1
+    }
+    names.add(name.toLowerCase())
+
     themes.push({
       id: raw.id,
-      name: typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim() : '未命名主题',
+      name,
       tokens: raw.tokens,
       updatedAt: typeof raw.updatedAt === 'number' ? raw.updatedAt : Date.now()
     })
   }
   return themes
+}
+
+export function themeNameFromTokens(text: string): string {
+  const match = text.match(/\/\*\s*(?:主题名称|主题名|theme\s*name)\s*[:：]\s*([^*\n]+?)\s*\*\//i)
+  return match ? match[1].trim().slice(0, 40) : ''
 }
 
 function readStored(): StoredAppearance {
@@ -248,13 +264,30 @@ export const useAppearanceStore = defineStore('appearance', () => {
     apply()
   }
 
-  function createCustomTheme(name: string, tokens: string): string {
+  /** 名称不区分大小写去重；重名自动加序号，不再允许两个相同主题名。 */
+  function uniqueThemeName(base: string, excludeId?: string): string {
+    const clean = base.trim().slice(0, 40) || 'AI 生成'
+    const used = new Set(
+      customThemes.value
+        .filter((theme) => theme.id !== excludeId)
+        .map((theme) => theme.name.toLowerCase())
+    )
+    let name = clean
+    let index = 2
+    while (used.has(name.toLowerCase())) {
+      name = `${clean} ${index}`
+      index += 1
+    }
+    return name
+  }
+
+  function createCustomTheme(tokens: string): string {
     const result = sanitizeThemeTokens(tokens)
     if (result.error) return result.error
 
     const theme: CustomTheme = {
       id: `custom-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
-      name: name.trim() || '未命名主题',
+      name: uniqueThemeName(themeNameFromTokens(tokens) || 'AI 生成'),
       tokens,
       updatedAt: Date.now()
     }
@@ -266,17 +299,19 @@ export const useAppearanceStore = defineStore('appearance', () => {
     return ''
   }
 
-  function updateCustomTheme(id: string, name: string, tokens: string): string {
+  function updateCustomTheme(id: string, tokens: string): string {
     const result = sanitizeThemeTokens(tokens)
     if (result.error) return result.error
 
     const index = customThemes.value.findIndex((theme) => theme.id === id)
     if (index < 0) return '主题不存在'
 
+    const current = customThemes.value[index]
+    const parsedName = themeNameFromTokens(tokens)
     const next = [...customThemes.value]
     next[index] = {
-      ...next[index],
-      name: name.trim() || '未命名主题',
+      ...current,
+      name: uniqueThemeName(parsedName || current.name, id),
       tokens,
       updatedAt: Date.now()
     }

@@ -430,10 +430,9 @@ async function main() {
     await page.getByRole('button', { name: '新建', exact: true }).click()
     const themeDialog = page.getByRole('dialog', { name: '新建自定义主题' })
     await themeDialog.waitFor()
-    await themeDialog.getByLabel('主题名称').fill('冒烟主题')
     await themeDialog
       .locator('textarea.theme-textarea')
-      .fill('--primary: #ff7a45;\n--on-primary: #ffffff;')
+      .fill('/* 主题名称: 冒烟主题 */\n--primary: #ff7a45;\n--on-primary: #ffffff;')
     await themeDialog.getByRole('button', { name: '保存主题' }).click()
     assert.equal(
       await page.evaluate(() => document.documentElement.dataset.theme),
@@ -449,6 +448,30 @@ async function main() {
         )
       ),
       '自定义主题没有写入 style'
+    )
+
+    // 同名主题自动加序号，不出现两个同名项
+    await page.getByRole('button', { name: '新建', exact: true }).click()
+    const duplicateDialog = page.getByRole('dialog', { name: '新建自定义主题' })
+    await duplicateDialog.waitFor()
+    await duplicateDialog
+      .locator('textarea.theme-textarea')
+      .fill('/* 主题名称: 冒烟主题 */\n--primary: #22c55e;\n--on-primary: #06210f;')
+    await duplicateDialog.getByRole('button', { name: '保存主题' }).click()
+    assert.equal(
+      await page.getByRole('button', { name: '冒烟主题 2', exact: true }).count(),
+      1,
+      '同名自定义主题没有自动加序号'
+    )
+    await page.getByRole('button', { name: '编辑主题 冒烟主题 2' }).click()
+    const duplicateEditDialog = page.getByRole('dialog', { name: '编辑自定义主题' })
+    await duplicateEditDialog.waitFor()
+    await duplicateEditDialog.getByRole('button', { name: '删除主题' }).click()
+    await duplicateEditDialog.getByRole('button', { name: '确认删除' }).click()
+    assert.equal(
+      await page.getByRole('button', { name: '冒烟主题 2', exact: true }).count(),
+      0,
+      '同名测试主题没有删除'
     )
 
     await page.getByRole('button', { name: '浅色' }).click()

@@ -1,17 +1,18 @@
 <script setup lang="ts">
 import { computed, ref, type Component } from 'vue'
-import { Check, Monitor, Moon, Palette, Pencil, Plus, Sun, Trash2 } from 'lucide-vue-next'
+import { Check, Monitor, Moon, Palette, Pencil, Plus, Sparkles, Sun, Trash2 } from 'lucide-vue-next'
 import AppDialog from './AppDialog.vue'
-import { useAppearanceStore, type ThemeMode } from '../stores/appearance'
+import { copyText } from '../utils/clipboard'
+import { themeNameFromTokens, useAppearanceStore, type ThemeMode } from '../stores/appearance'
 
 type BuiltinMode = Extract<ThemeMode, 'system' | 'light' | 'dark'>
 
 const appearance = useAppearanceStore()
 const open = ref(false)
 const editingId = ref<string | null>(null)
-const themeName = ref('')
 const tokens = ref('')
 const error = ref('')
+const aiNotice = ref('')
 const confirmDelete = ref(false)
 
 const modes: Array<{ id: BuiltinMode; label: string; icon: Component }> = [
@@ -20,7 +21,8 @@ const modes: Array<{ id: BuiltinMode; label: string; icon: Component }> = [
   { id: 'dark', label: '深色', icon: Moon }
 ]
 
-const DEFAULT_CUSTOM_TOKENS = `--bg: #f5f7fa;
+const DEFAULT_CUSTOM_TOKENS = `/* 主题名称: AI 生成 */
+--bg: #f5f7fa;
 --surface: #ffffff;
 --surface-2: #eef2f7;
 --border: #dfe5ee;
@@ -46,9 +48,9 @@ function selectTheme(id: string) {
 
 function openCreate() {
   editingId.value = null
-  themeName.value = '我的主题'
   tokens.value = DEFAULT_CUSTOM_TOKENS
   error.value = ''
+  aiNotice.value = ''
   confirmDelete.value = false
   open.value = true
 }
@@ -57,17 +59,19 @@ function openEdit(id: string) {
   const theme = appearance.customThemes.find((item) => item.id === id)
   if (!theme) return
   editingId.value = theme.id
-  themeName.value = theme.name
-  tokens.value = theme.tokens
+  tokens.value = themeNameFromTokens(theme.tokens)
+    ? theme.tokens
+    : `/* 主题名称: ${theme.name} */\n${theme.tokens}`
   error.value = ''
+  aiNotice.value = ''
   confirmDelete.value = false
   open.value = true
 }
 
 function save() {
   const message = editingId.value
-    ? appearance.updateCustomTheme(editingId.value, themeName.value, tokens.value)
-    : appearance.createCustomTheme(themeName.value, tokens.value)
+    ? appearance.updateCustomTheme(editingId.value, tokens.value)
+    : appearance.createCustomTheme(tokens.value)
   if (message) {
     error.value = message
     return
@@ -84,6 +88,51 @@ function removeEditing() {
   }
   appearance.deleteCustomTheme(editingId.value)
   open.value = false
+}
+
+function appTypeLabel(): string {
+  if (typeof window !== 'undefined' && window.ToolboxNative) {
+    return 'Android App（WebView 内的移动端界面）'
+  }
+  const agent = navigator.userAgent
+  if (/Electron/i.test(agent)) return '桌面端'
+  if (/Android|iPhone|iPad|iPod|Mobile/i.test(agent)) return '手机网页'
+  return '电脑网页'
+}
+
+function buildAiPrompt(currentTokens: string): string {
+  return `你是一个设计主题的 AI。当前应用类型：${appTypeLabel()}。
+
+请先不要直接给最终主题代码。先根据我的需求生成 4 个主题方向选项，或者先复述并确认我的想法，等我选定后再创作。
+
+要求：
+1. 主题名称写在代码第一行注释里，格式为 /* 主题名称: AI 生成 */，请把“AI 生成”替换成贴合主题的中文名。
+2. 只输出 CSS 变量声明，不要写选择器、@import、url() 或任何 JavaScript。
+3. 可用变量只有：--bg、--surface、--surface-2、--border、--text、--muted、--primary、--primary-soft、--on-primary、--success、--danger、--radius、--font-size。
+4. 颜色要考虑文字对比度、移动端可读性和深色/浅色场景。
+5. 先生成 4 个方向，每个方向写：主题名称、背景色、主色、文字色、整体气质。
+6. 我选定一个方向后，你再输出完整主题代码，格式如下：
+
+/* 主题名称: 夜间橙 */
+--bg: #0f1115;
+--surface: #171a21;
+--text: #f2f5f9;
+--primary: #ff8a3d;
+--radius: 16px;
+
+当前主题代码（可在此基础上改）：
+\`\`\`css
+${currentTokens}
+\`\`\`
+
+我的想法：请先问我想要什么风格、明暗倾向和使用场景。`
+}
+
+async function copyAiPrompt() {
+  const ok = await copyText(buildAiPrompt(tokens.value))
+  aiNotice.value = ok
+    ? '已复制提示词，去问 AI 生成主题吧。生成后把整段代码粘贴回来。'
+    : '复制失败，请手动选择文本复制。'
 }
 </script>
 
@@ -125,24 +174,26 @@ function removeEditing() {
           还没有自定义主题。新建一套后，它会作为额外主题出现，不影响内置浅色和深色。
         </p>
 
-        <div
-          v-for="theme in appearance.customThemes"
-          :key="theme.id"
-          class="appearance-theme-row"
-          :class="{ 'is-active': isActive(theme.id) }"
-        >
-          <button class="appearance-theme-select" type="button" @click="selectTheme(theme.id)">
-            <Check v-if="isActive(theme.id)" :size="15" aria-hidden="true" />
-            <span>{{ theme.name }}</span>
-          </button>
-          <button
-            class="appearance-theme-edit"
-            type="button"
-            :aria-label="`编辑主题 ${theme.name}`"
-            @click="openEdit(theme.id)"
+        <div v-else class="appearance-theme-grid">
+          <div
+            v-for="theme in appearance.customThemes"
+            :key="theme.id"
+            class="appearance-theme-tile"
+            :class="{ 'is-active': isActive(theme.id) }"
           >
-            <Pencil :size="14" aria-hidden="true" />
-          </button>
+            <button class="appearance-theme-select" type="button" @click="selectTheme(theme.id)">
+              <span class="appearance-theme-name">{{ theme.name }}</span>
+              <Check v-if="isActive(theme.id)" :size="15" aria-hidden="true" />
+            </button>
+            <button
+              class="appearance-theme-edit"
+              type="button"
+              :aria-label="`编辑主题 ${theme.name}`"
+              @click="openEdit(theme.id)"
+            >
+              <Pencil :size="13" aria-hidden="true" />
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -150,17 +201,13 @@ function removeEditing() {
 
   <AppDialog :open="open" :title="dialogTitle" tall @close="open = false">
     <div class="theme-editor">
-      <label class="theme-name-field">
-        <span>主题名称</span>
-        <input v-model="themeName" type="text" maxlength="40" placeholder="例如：暖色夜间" />
-      </label>
-
       <p class="theme-editor-hint">
-        只支持 CSS 变量，每行一个。可用变量：<code>--bg</code>、<code>--surface</code>、
-        <code>--surface-2</code>、<code>--border</code>、<code>--text</code>、
-        <code>--muted</code>、<code>--primary</code>、<code>--primary-soft</code>、
-        <code>--on-primary</code>、<code>--success</code>、<code>--danger</code>、
-        <code>--radius</code>、<code>--font-size</code>。
+        只支持 CSS 变量，每行一个。第一行用 <code>/* 主题名称: ... */</code> 写名字。
+        可用变量：<code>--bg</code>、<code>--surface</code>、<code>--surface-2</code>、
+        <code>--border</code>、<code>--text</code>、<code>--muted</code>、
+        <code>--primary</code>、<code>--primary-soft</code>、<code>--on-primary</code>、
+        <code>--success</code>、<code>--danger</code>、<code>--radius</code>、
+        <code>--font-size</code>。
       </p>
 
       <textarea
@@ -168,8 +215,18 @@ function removeEditing() {
         class="theme-textarea"
         spellcheck="false"
         aria-label="主题 CSS 变量"
-        placeholder="--bg: #f5f7fa;"
+        placeholder="/* 主题名称: AI 生成 */&#10;--bg: #f5f7fa;"
       ></textarea>
+
+      <div class="theme-ai-row">
+        <button class="theme-ai-btn" type="button" @click="copyAiPrompt">
+          <Sparkles :size="15" aria-hidden="true" />
+          问 AI
+        </button>
+        <p class="theme-editor-hint">点“问 AI”会复制提示词，去问任意 AI 生成主题代码。</p>
+      </div>
+
+      <p v-if="aiNotice" class="theme-ai-notice" role="status">{{ aiNotice }}</p>
 
       <p class="theme-editor-hint">
         保存后作为一套独立主题加入列表；切换回内置浅色或深色不会保留这里的改动。
