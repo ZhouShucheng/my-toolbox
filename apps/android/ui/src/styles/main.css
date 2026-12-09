@@ -3,8 +3,9 @@
   --surface: #ffffff;
   --surface-2: #eef2f7;
   --border: #dfe5ee;
-  --text: #0e1726;
-  --muted: #64748b;
+  --text: #0b1220;
+  --muted: #5f6f84;
+  --label: color-mix(in srgb, var(--text) 70%, var(--muted));
   --primary: #2f6bff;
   --primary-soft: rgba(47, 107, 255, 0.12);
   --on-primary: #ffffff;
@@ -22,8 +23,9 @@
   --surface: #111827;
   --surface-2: #0d1420;
   --border: #1f2a3a;
-  --text: #e6edf7;
-  --muted: #8fa0b5;
+  --text: #f2f6fc;
+  --muted: #9fb0c6;
+  --label: color-mix(in srgb, var(--text) 70%, var(--muted));
   --primary: #7aa2ff;
   --primary-soft: rgba(122, 162, 255, 0.16);
   --on-primary: #0a0f18;
@@ -1402,8 +1404,9 @@ textarea.code-area {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  color: var(--muted);
-  font-size: 12.5px;
+  color: var(--label);
+  font-size: 13px;
+  font-weight: 500;
 }
 
 .media-field input,
@@ -1498,7 +1501,7 @@ textarea.code-area {
   margin: 0;
   padding: 0 14px 10px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 12.5px;
   line-height: 1.6;
 }
 
@@ -2371,8 +2374,10 @@ textarea.code-area {
   padding: 8px 0;
   border-radius: 9px;
   background: transparent;
-  color: var(--muted);
+  color: var(--label);
   font: inherit;
+  font-size: 14px;
+  font-weight: 500;
   cursor: pointer;
 }
 
@@ -2420,8 +2425,9 @@ textarea.code-area {
 
 .media-account-state {
   margin: 0;
-  font-size: 13px;
-  color: var(--muted);
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--label);
 }
 
 .media-account-state.is-synced {
@@ -3456,6 +3462,6 @@ textarea.code-area {
   gap: 6px;
   margin: 6px 2px 0;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 12.5px;
   line-height: 1.6;
 }

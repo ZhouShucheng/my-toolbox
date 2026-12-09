@@ -80,8 +80,9 @@ const activeId = computed(() => {
   min-height: 48px;
   padding: 6px 4px;
   border-radius: 12px;
-  color: var(--muted);
-  font-size: 11.5px;
+  color: var(--label);
+  font-size: 12px;
+  font-weight: 500;
   text-decoration: none;
   -webkit-tap-highlight-color: transparent;
   transition:
