@@ -1,32 +1,35 @@
 :root {
-  --bg: #f6f7fb;
+  --bg: #f5f7fa;
   --surface: #ffffff;
-  --surface-2: #eef1f8;
-  --border: #e2e6ef;
-  --text: #0f172a;
+  --surface-2: #eef2f7;
+  --border: #dfe5ee;
+  --text: #0e1726;
   --muted: #64748b;
-  --primary: #4f46e5;
-  --primary-soft: rgba(99, 102, 241, 0.12);
-  --success: #059669;
-  --danger: #dc2626;
-  --shadow: 0 1px 2px rgba(15, 23, 42, 0.05), 0 10px 30px rgba(15, 23, 42, 0.06);
-  --radius: 14px;
+  --primary: #2f6bff;
+  --primary-soft: rgba(47, 107, 255, 0.12);
+  --on-primary: #ffffff;
+  --success: #0f9f6e;
+  --danger: #e5484d;
+  --shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --radius: 12px;
+  --font-size: 16px;
   --mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
   color-scheme: light;
 }
 
 :root[data-theme='dark'] {
-  --bg: #0b1120;
-  --surface: #111a2e;
-  --surface-2: #0d1526;
-  --border: #1e293b;
-  --text: #e2e8f0;
-  --muted: #94a3b8;
-  --primary: #a5b4fc;
-  --primary-soft: rgba(129, 140, 248, 0.16);
+  --bg: #0a0f18;
+  --surface: #111827;
+  --surface-2: #0d1420;
+  --border: #1f2a3a;
+  --text: #e6edf7;
+  --muted: #8fa0b5;
+  --primary: #7aa2ff;
+  --primary-soft: rgba(122, 162, 255, 0.16);
+  --on-primary: #0a0f18;
   --success: #34d399;
   --danger: #f87171;
-  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 12px 32px rgba(0, 0, 0, 0.35);
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
   color-scheme: dark;
 }
 
@@ -54,11 +57,10 @@ body {
     'Noto Sans SC',
     'Microsoft YaHei',
     sans-serif;
-  font-size: 16px;
+  font-size: var(--font-size);
   line-height: 1.5;
   color: var(--text);
-  background:
-    radial-gradient(1000px 520px at 12% -8%, var(--primary-soft), transparent 62%), var(--bg);
+  background: var(--bg);
   transition:
     background-color 0.2s ease,
     color 0.2s ease;
@@ -884,13 +886,13 @@ body {
 
 .btn-primary {
   border-color: transparent;
-  background: linear-gradient(135deg, #6366f1, #7c3aed);
-  color: #ffffff;
-  box-shadow: 0 6px 16px rgba(99, 102, 241, 0.3);
+  background: var(--primary);
+  color: var(--on-primary);
+  box-shadow: none;
 }
 
 .btn-primary:hover {
-  color: #ffffff;
+  color: var(--on-primary);
   filter: brightness(1.05);
 }
 

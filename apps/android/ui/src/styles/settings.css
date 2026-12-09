@@ -1,0 +1,273 @@
+/* 设置页样张：石墨蓝 · 极简效率 */
+
+.settings-page .tool-head {
+  margin-bottom: 18px;
+}
+
+.settings-page .tool-title h1 {
+  font-size: 28px;
+  letter-spacing: -0.035em;
+}
+
+.settings-page .tool-title p {
+  max-width: 34rem;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.settings-page .settings-card {
+  gap: 10px;
+  margin: 0 0 12px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) + 4px);
+  background: var(--surface);
+  box-shadow: none;
+  overflow: hidden;
+}
+
+.settings-page .settings-card-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 14px 16px 8px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.settings-page .settings-card-title svg {
+  color: var(--muted);
+}
+
+.settings-page .settings-card > :not(.settings-card-title) {
+  margin-right: 16px;
+  margin-left: 16px;
+}
+
+.settings-page .settings-card > :last-child {
+  margin-bottom: 16px;
+}
+
+.settings-page .settings-card .media-hint {
+  padding: 0;
+}
+
+.settings-page .settings-card .media-form {
+  padding: 0;
+}
+
+.settings-page .settings-card .media-account-tabs {
+  margin-top: 0;
+  margin-bottom: 12px;
+}
+
+.settings-page .settings-card .media-account-notice {
+  margin-top: 0;
+  margin-bottom: 12px;
+}
+
+.settings-page .settings-card .settings-actions {
+  margin-top: 2px;
+}
+
+/* 外观卡片 */
+
+.settings-page .settings-card > .settings-card-body {
+  margin-right: 0;
+  margin-left: 0;
+}
+
+.settings-page .settings-card > .settings-card-body:last-child {
+  margin-bottom: 0;
+}
+
+.appearance-card .settings-card-body {
+  display: grid;
+  gap: 10px;
+  padding: 0 16px 16px;
+}
+
+.appearance-mode {
+  display: grid;
+  gap: 8px;
+}
+
+.appearance-mode-label {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.appearance-segmented {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+
+.appearance-segmented button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 40px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.appearance-segmented button.is-active {
+  background: var(--surface);
+  color: var(--primary);
+  box-shadow: 0 1px 2px rgb(15 23 42 / 8%);
+}
+
+.appearance-segmented button:focus-visible,
+.appearance-entry:focus-visible,
+.theme-tabs button:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.appearance-entry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  padding: 10px 0 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.appearance-entry-text {
+  display: grid;
+  gap: 3px;
+}
+
+.appearance-entry-text > span {
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.appearance-entry-text small {
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.appearance-entry-text .appearance-entry-state {
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.appearance-entry > svg {
+  flex: none;
+  color: var(--muted);
+}
+
+/* 自定义主题编辑器 */
+
+.theme-editor {
+  display: grid;
+  gap: 12px;
+  min-height: 0;
+}
+
+.theme-editor-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+.theme-editor-hint code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--surface-2);
+  font-family: var(--mono);
+  font-size: 11.5px;
+}
+
+.theme-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+
+.theme-tabs button {
+  min-height: 36px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.theme-tabs button.is-active {
+  background: var(--surface);
+  color: var(--primary);
+  box-shadow: 0 1px 2px rgb(15 23 42 / 8%);
+}
+
+.theme-textarea {
+  width: 100%;
+  min-height: 220px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 12.5px;
+  line-height: 1.7;
+  resize: vertical;
+}
+
+.theme-textarea:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+
+.theme-error {
+  margin: 0;
+  color: var(--danger);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+@media (max-width: 420px) {
+  .appearance-segmented button {
+    gap: 3px;
+    font-size: 11.5px;
+  }
+
+  .theme-textarea {
+    min-height: 180px;
+  }
+}

@@ -12,6 +12,7 @@ import {
   UserRound
 } from 'lucide-vue-next'
 import { useRouter } from 'vue-router'
+import AppearanceCard from '../components/AppearanceCard.vue'
 import { useAuthStore } from '../stores/auth'
 import { useBookmarkSyncStore } from '../stores/bookmark-sync'
 import { useCredentialSyncStore } from '../stores/credential-sync'
@@ -165,13 +166,15 @@ onMounted(() => {
 </script>
 
 <template>
-  <section class="tool">
+  <section class="tool settings-page">
     <div class="tool-head">
       <div class="tool-title">
         <h1>设置</h1>
-        <p>账号与数据同步；解析画质、Cookie 和文件名模板在解析页的解析设置里。</p>
+        <p>外观、账号与数据同步；解析画质、Cookie 和文件名模板在解析页的解析设置里。</p>
       </div>
     </div>
+
+    <AppearanceCard />
 
     <section class="settings-card" aria-label="账号">
       <h2 class="settings-card-title">

@@ -412,6 +412,48 @@ async function main() {
       '设置页没有说明书签与 Web 共用'
     )
     assert((await page.getByLabel('平台 Cookie 同步').count()) === 1, '设置页缺少 Cookie 同步区域')
+
+    // 外观：明暗切换、自定义主题、恢复默认
+    await page.getByRole('button', { name: '深色' }).click()
+    assert.equal(
+      await page.evaluate(() => document.documentElement.dataset.theme),
+      'dark',
+      '切换到深色后 data-theme 不正确'
+    )
+    await page.getByRole('button', { name: '浅色' }).click()
+    assert.equal(
+      await page.evaluate(() => document.documentElement.dataset.theme),
+      'light',
+      '切换到浅色后 data-theme 不正确'
+    )
+
+    await page.locator('button.appearance-entry').click()
+    const themeDialog = page.getByRole('dialog', { name: '自定义主题' })
+    await themeDialog.waitFor()
+    await themeDialog
+      .locator('textarea.theme-textarea')
+      .fill('--primary: #ff7a45;\n--on-primary: #ffffff;')
+    await themeDialog.getByRole('button', { name: '保存主题' }).click()
+    assert(
+      await page.evaluate(() =>
+        Boolean(
+          document
+            .getElementById('toolbox-custom-theme')
+            ?.textContent?.includes('--primary: #ff7a45')
+        )
+      ),
+      '自定义主题没有写入 style'
+    )
+    await page.locator('button.appearance-entry').click()
+    await themeDialog.getByRole('button', { name: '恢复默认' }).click()
+    assert.equal(
+      await page.evaluate(() => document.getElementById('toolbox-custom-theme')?.textContent ?? ''),
+      '',
+      '恢复默认后仍残留自定义主题'
+    )
+    await page.getByRole('button', { name: '跟随系统' }).click()
+    await page.screenshot({ path: `${SHOT_DIR}/smoke-app-settings.png`, fullPage: true })
+
     await page.getByRole('button', { name: '打开解析设置' }).click()
     const routedSettings = page.getByRole('dialog', { name: '解析服务' })
     await routedSettings.waitFor()

@@ -170,6 +170,13 @@ P0 结构占位、P1 契约与 `/api/plan`、P2 前端拆分、P3 共享客户�
 - [ ] Android APK 自动构建 / GitHub Releases：ffmpeg / ffprobe 共约 5.9 MB，不进 git；需决定上传 Release 或改用 CI 缓存，并把 `build-apk.sh` 的 qemu 依赖改成 x86 runner 可用。
 - [ ] iOS TestFlight（等 iOS 工程创建后）。
 
+### Android UI
+
+- [x] 设置页视觉样张：石墨蓝 token、明暗模式、CSS 变量自定义主题。
+- [ ] 解析 / 书签 / JSON 铺开同一套 token 与组件。
+- [ ] 全局快捷主题入口（悬浮按钮）。
+- [ ] 全量视觉精修与截图验收。
+
 ### 账号
 
 - [ ] 删除账号与级联清理（`sessions` / `user_data`）。

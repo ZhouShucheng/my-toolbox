@@ -68,9 +68,8 @@ const activeId = computed(() => {
   gap: 4px;
   padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
   border-top: 1px solid var(--border);
-  background: color-mix(in srgb, var(--surface) 92%, transparent);
-  backdrop-filter: blur(14px);
-  box-shadow: 0 -6px 24px rgb(15 23 42 / 6%);
+  background: var(--surface);
+  box-shadow: 0 -4px 16px rgb(15 23 42 / 4%);
 }
 
 .app-tab {
