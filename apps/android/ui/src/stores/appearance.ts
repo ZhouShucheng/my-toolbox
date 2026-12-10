@@ -6,7 +6,7 @@ import {
   buildPackArchive,
   openPackArchive
 } from '../themes/archive'
-import { normalizeThemeCss } from '../themes/css'
+import { parseThemeSource } from '../themes/source'
 import { builtinFontUrl, formatFromPath, normalizeFont, type FontRecord } from '../themes/fonts'
 import {
   BUILTIN_PACKS,
@@ -37,7 +37,6 @@ import {
   TOKEN_DOCS,
   THEME_TOKENS,
   currentThemeTokens,
-  parseThemeText,
   schemeFromTokens,
   themeNameFromTokens,
   themeTemplateText
@@ -152,7 +151,7 @@ function migrateFromV1(raw: StoredAppearanceV1): {
 
   for (const item of items) {
     if (!item.tokens.trim()) continue
-    const parsed = parseThemeText(item.tokens)
+    const parsed = parseThemeSource(item.tokens)
     if (parsed.error || Object.keys(parsed.tokens).length === 0) continue
 
     let id = /^[a-z0-9][a-z0-9-]{0,63}$/.test(item.id) ? item.id : `pack-${legacy.length}`
@@ -169,6 +168,7 @@ function migrateFromV1(raw: StoredAppearanceV1): {
       tokens: parsed.tokens,
       base: schemeFromTokens(parsed.tokens) ?? 'light'
     })
+    if (parsed.css) pack.css = parsed.css
     legacy.push({
       pack,
       source: 'editor',
@@ -301,8 +301,7 @@ export const useAppearanceStore = defineStore('appearance', () => {
   const storageError = ref('')
   const loaded = ref(false)
   const systemDark = ref(false)
-  const previewTokens = ref<string | null>(null)
-  const previewCss = ref('')
+  const previewSource = ref<string | null>(null)
   let initialized = false
 
   const allEntries = computed<ThemePackEntry[]>(() => [...builtinEntries(), ...installed.value])
@@ -464,11 +463,11 @@ export const useAppearanceStore = defineStore('appearance', () => {
 
     const families = availableFamilies.value
 
-    if (previewTokens.value !== null) {
-      const preview = parseThemeText(previewTokens.value)
+    if (previewSource.value !== null) {
+      const preview = parseThemeSource(previewSource.value, { families })
       if (!preview.error) {
         theme = 'preview'
-        css = buildPreviewCss(preview.tokens, previewCss.value, families)
+        css = buildPreviewCss(preview.tokens, preview.css, families)
       }
     }
 
@@ -600,16 +599,14 @@ export const useAppearanceStore = defineStore('appearance', () => {
     persist()
   }
 
-  function setPreview(tokens: string, cssText = '') {
-    previewTokens.value = tokens
-    previewCss.value = cssText
+  function setPreview(source: string) {
+    previewSource.value = source
     apply()
   }
 
   function clearPreview() {
-    if (previewTokens.value === null) return
-    previewTokens.value = null
-    previewCss.value = ''
+    if (previewSource.value === null) return
+    previewSource.value = null
     apply()
   }
 
@@ -620,13 +617,10 @@ export const useAppearanceStore = defineStore('appearance', () => {
     apply()
   }
 
-  async function createCustomTheme(text: string, cssText = ''): Promise<string> {
-    const parsed = parseThemeText(text, { families: availableFamilies.value })
+  async function createCustomTheme(text: string): Promise<string> {
+    const parsed = parseThemeSource(text, { families: availableFamilies.value })
     if (parsed.error) return parsed.error
     if (Object.keys(parsed.tokens).length === 0) return '主题里没有变量'
-
-    const extra = normalizeThemeCss(cssText)
-    if (extra.error) return `高级样式：${extra.error}`
 
     const name = uniquePackName(parsed.name || 'AI 生成', usedNames.value)
     const id = nextPackId(allEntries.value)
@@ -636,7 +630,7 @@ export const useAppearanceStore = defineStore('appearance', () => {
       tokens: parsed.tokens,
       base: schemeFromTokens(parsed.tokens) ?? detectScheme()
     })
-    if (extra.css) pack.css = extra.css
+    if (parsed.css) pack.css = parsed.css
     const entry: ThemePackEntry = {
       pack,
       source: 'editor',
@@ -652,17 +646,14 @@ export const useAppearanceStore = defineStore('appearance', () => {
     return ''
   }
 
-  async function updateCustomTheme(id: string, text: string, cssText = ''): Promise<string> {
+  async function updateCustomTheme(id: string, text: string): Promise<string> {
     const entry = installed.value.find((item) => item.pack.id === id)
     if (!entry) return '主题不存在'
     if (entry.source === 'builtin') return '内置主题不能编辑，先另存为我的主题'
 
-    const parsed = parseThemeText(text, { families: availableFamilies.value })
+    const parsed = parseThemeSource(text, { families: availableFamilies.value })
     if (parsed.error) return parsed.error
     if (Object.keys(parsed.tokens).length === 0) return '主题里没有变量'
-
-    const extra = normalizeThemeCss(cssText)
-    if (extra.error) return `高级样式：${extra.error}`
 
     const others = usedNames.value.filter((name) => name !== entry.pack.name)
     const pack: ThemePack = {
@@ -671,7 +662,7 @@ export const useAppearanceStore = defineStore('appearance', () => {
       tokens: parsed.tokens,
       base: schemeFromTokens(parsed.tokens) ?? entry.pack.base
     }
-    if (extra.css) pack.css = extra.css
+    if (parsed.css) pack.css = parsed.css
     else delete pack.css
     const next: ThemePackEntry = {
       ...entry,
@@ -814,84 +805,14 @@ export const useAppearanceStore = defineStore('appearance', () => {
     file: File,
     options: { replace?: boolean } = {}
   ): Promise<InstallResult> {
-    if (file.size > MAX_ARCHIVE_BYTES) return { error: '主题包太大了（上限 32MB）', conflict: null }
+    if (file.size > MAX_ARCHIVE_BYTES) {
+      return { error: '主题包太大了（上限 32MB）', conflict: null }
+    }
     const bytes = new Uint8Array(await file.arrayBuffer())
+    if (!(bytes[0] === 0x50 && bytes[1] === 0x4b)) {
+      return { error: '不是有效的主题包，请选择 .tooltheme 文件', conflict: null }
+    }
     return installArchive(bytes, options)
-  }
-
-  function exportThemes(): string {
-    const themes = installed.value
-      .filter((entry) => entry.source === 'editor')
-      .map((entry) => ({
-        name: entry.pack.name,
-        tokens: Object.entries(entry.pack.tokens)
-          .map(([name, value]) => `${name}: ${value};`)
-          .join('\n')
-      }))
-    return JSON.stringify({ version: 1, type: 'toolbox-theme', themes }, null, 2)
-  }
-
-  async function importThemes(json: string): Promise<{ added: number; error: string }> {
-    let parsed: unknown
-    try {
-      parsed = JSON.parse(json)
-    } catch {
-      return { added: 0, error: 'JSON 格式不正确' }
-    }
-    if (!parsed || typeof parsed !== 'object') {
-      return { added: 0, error: 'JSON 内容不是主题文件' }
-    }
-    const data = parsed as { version?: unknown; type?: unknown; themes?: unknown }
-    if (data.type !== 'toolbox-theme' || !Array.isArray(data.themes)) {
-      return { added: 0, error: '不是有效的主题文件' }
-    }
-
-    const added: ThemePackEntry[] = []
-    const names = usedNames.value.slice()
-    const ids = allEntries.value.slice()
-
-    for (let index = 0; index < data.themes.length; index += 1) {
-      const item = data.themes[index] as { name?: unknown; tokens?: unknown }
-      if (!item || typeof item.tokens !== 'string') {
-        return { added: 0, error: `第 ${index + 1} 套主题缺少 tokens` }
-      }
-      const tokenized = parseThemeText(item.tokens)
-      if (tokenized.error) {
-        return { added: 0, error: `第 ${index + 1} 套主题：${tokenized.error}` }
-      }
-      const name = uniquePackName(
-        (typeof item.name === 'string' && item.name.trim()) || tokenized.name || 'AI 生成',
-        names
-      )
-      names.push(name)
-      const id = nextPackId(ids)
-      const pack = makePack({
-        id,
-        name,
-        tokens: tokenized.tokens,
-        base: schemeFromTokens(tokenized.tokens) ?? 'light'
-      })
-      const entry: ThemePackEntry = {
-        pack,
-        source: 'editor',
-        files: {},
-        bytes: packBytes(pack),
-        updatedAt: Date.now()
-      }
-      ids.push(entry)
-      added.push(entry)
-    }
-
-    if (added.length === 0) return { added: 0, error: '文件里没有主题' }
-
-    for (const entry of added) {
-      const result = await savePackEntry(entry)
-      if (!result.ok) return { added: 0, error: result.error }
-    }
-    installed.value = [...installed.value, ...added]
-    persist()
-    apply()
-    return { added: added.length, error: '' }
   }
 
   return {
@@ -924,8 +845,6 @@ export const useAppearanceStore = defineStore('appearance', () => {
     installArchive,
     installFile,
     exportPack,
-    exportThemes,
-    importThemes,
     isBuiltin: (id: string) => Boolean(findBuiltinEntry(id))
   }
 })

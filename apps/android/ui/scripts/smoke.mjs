@@ -516,7 +516,7 @@ async function main() {
       '切回浅色后 data-theme 不正确'
     )
 
-    await page.getByRole('button', { name: '新建', exact: true }).click()
+    await page.getByRole('button', { name: '新建自定义主题' }).click()
     const themeDialog = page.getByRole('dialog', { name: '新建自定义主题' })
     await themeDialog.waitFor()
     const defaultTokens = await themeDialog.locator('textarea.theme-textarea').inputValue()
@@ -671,7 +671,7 @@ async function main() {
       { tokens: '--motion-scale: 3;', expect: '0 到 1.5' }
     ]
     for (const item of invalidTokens) {
-      await page.getByRole('button', { name: '新建', exact: true }).click()
+      await page.getByRole('button', { name: '新建自定义主题' }).click()
       const dialog = page.getByRole('dialog', { name: '新建自定义主题' })
       await dialog.waitFor()
       await dialog.locator('textarea.theme-textarea').fill(item.tokens)
@@ -684,41 +684,6 @@ async function main() {
       await page.evaluate(() => document.documentElement.dataset.theme),
       'pack',
       '取消编辑后没有回到原主题'
-    )
-
-    // 主题 JSON 导出 / 导入
-    await page.getByRole('button', { name: '导出 JSON' }).click()
-    const exportDialog = page.getByRole('dialog', { name: '导出主题' })
-    await exportDialog.waitFor()
-    assert(
-      (await exportDialog.locator('textarea.theme-textarea').inputValue()).includes(
-        'toolbox-theme'
-      ),
-      '导出的主题 JSON 格式不正确'
-    )
-    await exportDialog.getByRole('button', { name: '取消' }).click()
-
-    await page.getByRole('button', { name: '导入 JSON' }).click()
-    const importDialog = page.getByRole('dialog', { name: '导入主题' })
-    await importDialog.waitFor()
-    await importDialog
-      .locator('textarea.theme-textarea')
-      .fill(
-        '{"version":1,"type":"toolbox-theme","themes":[{"name":"导入主题","tokens":"/* 主题名称: 导入主题 */\\n--primary: #22c55e;"}]}'
-      )
-    await importDialog.getByRole('button', { name: '导入主题' }).click()
-    await page.waitForFunction(() => {
-      const select = document.querySelector('select[aria-label="选择自定义主题"]')
-      if (!select) return false
-      return Array.from(select.options).some((option) => option.textContent?.trim() === '导入主题')
-    })
-    assert(
-      await page
-        .getByLabel('选择自定义主题')
-        .evaluate((element) =>
-          Array.from(element.options).some((option) => option.textContent?.trim() === '导入主题')
-        ),
-      '导入主题没有进入下拉列表'
     )
 
     // 安装 .tooltheme 主题包 → 生效 → 导出 → 卸载
@@ -800,12 +765,7 @@ async function main() {
     ]) {
       await page.setInputFiles('input.appearance-file-input', brokenThemePack(kind))
       await page.waitForFunction(
-        (text) =>
-          Boolean(
-            document
-              .querySelector('.appearance-card .appearance-transfer-notice')
-              ?.textContent?.includes(text)
-          ),
+        (text) => Boolean(document.querySelector('.app-toast')?.textContent?.includes(text)),
         expect
       )
     }
@@ -848,7 +808,7 @@ async function main() {
     )
 
     // 同名主题自动加序号，不出现两个同名项
-    await page.getByRole('button', { name: '新建', exact: true }).click()
+    await page.getByRole('button', { name: '新建自定义主题' }).click()
     const duplicateDialog = page.getByRole('dialog', { name: '新建自定义主题' })
     await duplicateDialog.waitFor()
     await duplicateDialog
@@ -980,7 +940,7 @@ async function main() {
       )
     )
 
-    await page.getByRole('button', { name: '新建', exact: true }).click()
+    await page.getByRole('button', { name: '新建自定义主题' }).click()
     const fontDialog = page.getByRole('dialog', { name: '新建自定义主题' })
     await fontDialog.waitFor()
     await fontDialog
@@ -1013,7 +973,7 @@ async function main() {
     })
 
     // 字体已经没人用了，应该被回收：再引用同一个族名会被拒绝
-    await page.getByRole('button', { name: '新建', exact: true }).click()
+    await page.getByRole('button', { name: '新建自定义主题' }).click()
     const goneDialog = page.getByRole('dialog', { name: '新建自定义主题' })
     await goneDialog.waitFor()
     await goneDialog
@@ -1024,27 +984,37 @@ async function main() {
     assert(fontGone.includes('sans / serif / mono'), `卸载后字体没有被回收：${fontGone}`)
     await goneDialog.getByRole('button', { name: '取消' }).click()
 
-    // 编辑器里的高级样式：非法属性 / 选择器要拦住，合法样式能保存生效
-    await page.getByRole('button', { name: '新建', exact: true }).click()
+    // 变量和高级样式在同一个输入框：非法属性要拦住，合法样式能保存生效
+    await page.getByRole('button', { name: '新建自定义主题' }).click()
     const cssDialog = page.getByRole('dialog', { name: '新建自定义主题' })
     await cssDialog.waitFor()
     await cssDialog
       .locator('textarea.theme-textarea')
-      .fill('/* 主题名称: 样式主题 */\n--bg: #101820;\n--text: #ffffff;')
-    await cssDialog.getByRole('button', { name: '展开' }).click()
-    await cssDialog.locator('textarea.theme-css-textarea').fill('.btn { position: fixed; }')
+      .fill(
+        '/* 主题名称: 样式主题 */\n--bg: #101820;\n--text: #ffffff;\n\n.btn { position: fixed; }'
+      )
     await cssDialog.getByRole('button', { name: '保存主题' }).click()
     const cssError = await cssDialog.locator('.theme-error').innerText()
     assert(cssError.includes('不支持的属性 position'), `非法高级样式没有拦住：${cssError}`)
 
-    await cssDialog.getByRole('button', { name: '问 AI 要样式' }).click()
+    // 新提示词要同时覆盖变量和高级样式
+    await cssDialog.getByRole('textbox', { name: '风格描述' }).fill('暗色霓虹')
+    await cssDialog.getByRole('button', { name: '问 AI' }).click()
     const cssPrompt = await page.evaluate(() => navigator.clipboard.readText())
     assert(
       cssPrompt.includes('.settings-card') && cssPrompt.includes('box-shadow'),
-      '高级样式提示词没有列出可用选择器和属性'
+      'AI 提示词没有列出可用选择器和属性'
+    )
+    assert(
+      cssPrompt.includes('三、可选的高级样式') && cssPrompt.includes('暗色霓虹'),
+      'AI 提示词没有带高级样式说明或风格描述'
     )
 
-    await cssDialog.locator('textarea.theme-css-textarea').fill('.btn { border-radius: 6px; }')
+    await cssDialog
+      .locator('textarea.theme-textarea')
+      .fill(
+        '/* 主题名称: 样式主题 */\n--bg: #101820;\n--text: #ffffff;\n\n.btn { border-radius: 6px; }'
+      )
     await cssDialog.getByRole('button', { name: '保存主题' }).click()
     await page.waitForFunction(() => {
       const button = document.querySelector('.btn')
@@ -1058,11 +1028,11 @@ async function main() {
     await page.getByRole('button', { name: '编辑当前主题' }).click()
     const cssEditDialog = page.getByRole('dialog', { name: '编辑自定义主题' })
     await cssEditDialog.waitFor()
+    const editedSource = await cssEditDialog.locator('textarea.theme-textarea').inputValue()
     assert(
-      (await cssEditDialog.locator('textarea.theme-css-textarea').inputValue()).includes(
-        'border-radius: 6px'
-      ),
-      '编辑主题时没有带出已有高级样式'
+      editedSource.includes('border-radius: 6px') &&
+        editedSource.indexOf('--bg:') < editedSource.indexOf('.btn'),
+      '编辑主题时没有把变量和样式拼回同一段文本'
     )
     await cssEditDialog.getByRole('button', { name: '删除主题' }).click()
     await cssEditDialog.getByRole('button', { name: '确认删除' }).click()

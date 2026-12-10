@@ -16,11 +16,13 @@ import {
   Upload
 } from 'lucide-vue-next'
 import AppDialog from './AppDialog.vue'
+import AppToast from './AppToast.vue'
 import { copyText } from '../utils/clipboard'
 import { saveBlob } from '../utils/download'
 import { useAppearanceStore, type InstallConflict, type ThemeMode } from '../stores/appearance'
 import { cssGuideText } from '../themes/css'
-import { currentThemeTokens, themeTemplateText, tokensToCss } from '../themes/tokens'
+import { serializeThemeSource } from '../themes/source'
+import { currentThemeTokens, themeTemplateText } from '../themes/tokens'
 import type { ThemePackEntry } from '../themes/types'
 
 type BuiltinMode = Extract<ThemeMode, 'system' | 'light' | 'dark'>
@@ -28,24 +30,21 @@ type BuiltinMode = Extract<ThemeMode, 'system' | 'light' | 'dark'>
 const appearance = useAppearanceStore()
 const open = ref(false)
 const editingId = ref<string | null>(null)
-const tokens = ref('')
-const extraCss = ref('')
-const cssOpen = ref(false)
+const source = ref('')
+const wish = ref('')
 const error = ref('')
 const editorNotice = ref('')
 const confirmDelete = ref(false)
-const appearanceNotice = ref('')
-const appearanceNoticeKind = ref<'ok' | 'error'>('ok')
-const transferOpen = ref(false)
-const transferMode = ref<'import' | 'export'>('import')
-const transferText = ref('')
-const transferError = ref('')
+const notice = ref('')
+const noticeKind = ref<'ok' | 'error'>('ok')
 const fileInput = ref<HTMLInputElement | null>(null)
 const confirmRemoveId = ref('')
 const busy = ref(false)
 const pendingFile = ref<File | null>(null)
 const conflict = ref<InstallConflict | null>(null)
 const conflictOpen = ref(false)
+
+let noticeTimer = 0
 
 const modes: Array<{ id: BuiltinMode; label: string; icon: Component }> = [
   { id: 'system', label: '跟随系统', icon: Monitor },
@@ -54,17 +53,14 @@ const modes: Array<{ id: BuiltinMode; label: string; icon: Component }> = [
 ]
 
 const dialogTitle = computed(() => (editingId.value ? '编辑自定义主题' : '新建自定义主题'))
-const transferTitle = computed(() => (transferMode.value === 'export' ? '导出主题' : '导入主题'))
 
 const builtinPacks = computed(() =>
   appearance.allEntries.filter((item) => item.source === 'builtin')
 )
-const userPacks = computed(() =>
+const editorPacks = computed(() =>
   appearance.installedPacks.filter((item) => item.source === 'editor')
 )
-const installedPacks = computed(() =>
-  appearance.installedPacks.filter((item) => item.source === 'zip')
-)
+const zipPacks = computed(() => appearance.installedPacks.filter((item) => item.source === 'zip'))
 
 const canEdit = computed(
   () => Boolean(appearance.activeEntry) && appearance.activeEntry?.source !== 'builtin'
@@ -77,22 +73,88 @@ const currentSelectValue = computed(() =>
   appearance.mode === 'pack' && appearance.activePackId ? `pack:${appearance.activePackId}` : ''
 )
 
-function pushPreview() {
-  appearance.setPreview(tokens.value, extraCss.value)
-}
-
-watch([tokens, extraCss], () => {
-  if (open.value) pushPreview()
+watch(source, (value) => {
+  if (open.value) appearance.setPreview(value)
 })
 
 function notify(message: string, kind: 'ok' | 'error' = 'ok') {
-  appearanceNotice.value = message
-  appearanceNoticeKind.value = kind
+  notice.value = message
+  noticeKind.value = kind
+  window.clearTimeout(noticeTimer)
+  noticeTimer = window.setTimeout(() => {
+    notice.value = ''
+  }, 2600)
 }
 
 function onSelect(event: Event) {
   const value = (event.target as HTMLSelectElement).value
   if (value.startsWith('pack:')) appearance.selectPack(value.slice('pack:'.length))
+}
+
+function toggleQuickButton(event: Event) {
+  appearance.setQuickButton((event.target as HTMLInputElement).checked)
+}
+
+function openCreate() {
+  editingId.value = null
+  source.value = `/* 主题名称: AI 生成 */\n${currentThemeTokens()}`
+  wish.value = ''
+  error.value = ''
+  editorNotice.value = ''
+  confirmDelete.value = false
+  open.value = true
+  appearance.setPreview(source.value)
+}
+
+function openEdit(id: string) {
+  const entry = appearance.allEntries.find((item) => item.pack.id === id)
+  if (!entry) return
+  editingId.value = id
+  source.value = serializeThemeSource(entry.pack.name, entry.pack.tokens, entry.pack.css ?? '')
+  wish.value = ''
+  error.value = ''
+  editorNotice.value = ''
+  confirmDelete.value = false
+  open.value = true
+  appearance.setPreview(source.value)
+}
+
+async function save() {
+  busy.value = true
+  try {
+    const message = editingId.value
+      ? await appearance.updateCustomTheme(editingId.value, source.value)
+      : await appearance.createCustomTheme(source.value)
+    if (message) {
+      error.value = message
+      return
+    }
+    error.value = ''
+    appearance.clearPreview()
+    open.value = false
+    notify(editingId.value ? '主题已更新。' : '主题已保存，可以直接用。')
+  } finally {
+    busy.value = false
+  }
+}
+
+function closeEditor() {
+  appearance.clearPreview()
+  open.value = false
+  error.value = ''
+  editorNotice.value = ''
+}
+
+async function removeEditing() {
+  if (!editingId.value) return
+  if (!confirmDelete.value) {
+    confirmDelete.value = true
+    return
+  }
+  appearance.clearPreview()
+  await appearance.deletePack(editingId.value)
+  open.value = false
+  notify('主题已删除。')
 }
 
 function editCurrent() {
@@ -115,109 +177,7 @@ async function duplicateCurrent() {
   }
 }
 
-function toggleQuickButton(event: Event) {
-  appearance.setQuickButton((event.target as HTMLInputElement).checked)
-}
-
-function openCreate() {
-  editingId.value = null
-  // 字体是全局资源，新建主题可以继续引用当前字体
-  tokens.value = `/* 主题名称: AI 生成 */\n${currentThemeTokens()}`
-  extraCss.value = ''
-  cssOpen.value = false
-  error.value = ''
-  editorNotice.value = ''
-  confirmDelete.value = false
-  open.value = true
-  pushPreview()
-}
-
-function openEdit(id: string) {
-  const entry = appearance.allEntries.find((item) => item.pack.id === id)
-  if (!entry) return
-  editingId.value = id
-  tokens.value = `/* 主题名称: ${entry.pack.name} */\n${tokensToCss(entry.pack.tokens)}`
-  extraCss.value = entry.pack.css ?? ''
-  cssOpen.value = Boolean(entry.pack.css)
-  error.value = ''
-  editorNotice.value = ''
-  confirmDelete.value = false
-  open.value = true
-  pushPreview()
-}
-
-async function save() {
-  busy.value = true
-  try {
-    const message = editingId.value
-      ? await appearance.updateCustomTheme(editingId.value, tokens.value, extraCss.value)
-      : await appearance.createCustomTheme(tokens.value, extraCss.value)
-    if (message) {
-      error.value = message
-      return
-    }
-    error.value = ''
-    appearance.clearPreview()
-    open.value = false
-    notify(editingId.value ? '主题已更新。' : '主题已保存，可以直接用。')
-  } finally {
-    busy.value = false
-  }
-}
-
-function closeEditor() {
-  appearance.clearPreview()
-  open.value = false
-  error.value = ''
-  editorNotice.value = ''
-}
-
-function openExport() {
-  transferMode.value = 'export'
-  transferText.value = appearance.exportThemes()
-  transferError.value = ''
-  notify('')
-  transferOpen.value = true
-}
-
-function openImport() {
-  transferMode.value = 'import'
-  transferText.value = ''
-  transferError.value = ''
-  notify('')
-  transferOpen.value = true
-}
-
-async function copyTransfer() {
-  const ok = await copyText(transferText.value)
-  notify(ok ? '已复制主题 JSON。' : '复制失败，请手动选择文本。', ok ? 'ok' : 'error')
-}
-
-async function importTransfer() {
-  const result = await appearance.importThemes(transferText.value)
-  if (result.error) {
-    transferError.value = result.error
-    return
-  }
-  transferError.value = ''
-  transferOpen.value = false
-  notify(`已导入 ${result.added} 套主题。`)
-}
-
-async function removeEditing() {
-  if (!editingId.value) return
-  if (!confirmDelete.value) {
-    confirmDelete.value = true
-    return
-  }
-  appearance.clearPreview()
-  await appearance.deletePack(editingId.value)
-  open.value = false
-  notify('主题已删除。')
-}
-
 function pickFile() {
-  notify('')
   fileInput.value?.click()
 }
 
@@ -280,7 +240,12 @@ async function exportActive() {
       return
     }
     const saved = await saveBlob(result.blob, result.name)
-    notify(saved ? `已导出 ${result.name}` : '导出失败，请检查本机存储权限', saved ? 'ok' : 'error')
+    notify(
+      saved
+        ? `已导出 ${result.name}（${formatBytes(result.blob.size)}）`
+        : '导出失败，请检查本机存储权限',
+      saved ? 'ok' : 'error'
+    )
   } finally {
     busy.value = false
   }
@@ -312,7 +277,6 @@ function packMeta(entry: ThemePackEntry): string {
   else if (entry.pack.tokens['--font-family'] && entry.pack.tokens['--font-family'] !== 'sans') {
     parts.push(`字体 ${entry.pack.tokens['--font-family']}`)
   }
-  if (entry.pack.css?.trim()) parts.push('含高级样式')
   return parts.join(' · ')
 }
 
@@ -330,81 +294,73 @@ function appTypeLabel(): string {
   return '电脑网页'
 }
 
-function buildAiPrompt(currentTokens: string): string {
+const AI_EXAMPLE = `/* 主题名称: 夜间橙 */
+--bg: #0f1220;
+--surface: #161b2c;
+--surface-2: #1b2436;
+--border: #2a3550;
+--text: #eef2ff;
+--muted: #93a3c4;
+--primary: #f0883e;
+--primary-soft: rgba(240, 136, 62, 0.16);
+--on-primary: #1a1207;
+--success: #3fb950;
+--danger: #f85149;
+--radius: 8px;
+--font-size: 16px;
+
+.btn { border-radius: 0; box-shadow: 3px 3px 0 #000000; }`
+
+/** 一段话把变量、样式、字体和限制全说清楚，AI 一次就能给出完整主题。 */
+function buildAiPrompt(currentSource: string): string {
   const families = appearance.availableFamilies
-  return `你是一个设计移动端 App 主题的 AI。当前应用类型：${appTypeLabel()}。
+  const styleWish = wish.value.trim()
 
-这个 App 的主题不是 CSS 文件，而是一段「只包含 CSS 变量声明」的文本：一行一个 --变量: 值;，应用会把它挂到页面根节点上，全站的颜色、圆角、字号、间距都从这里取。所以你不能写选择器、@media、@import、url()、var() 或任何 JavaScript，写了整段会被拒绝。注释只能写在这一行的分号后面。
+  return `你是一个给移动端应用设计主题的 AI。当前应用类型：${appTypeLabel()}。
 
-一、主题模板
-下面是完整的可自定义字段，每个变量后面的注释是它的用途，以「必填」开头的必须给出，以「可选」开头的按需保留或删除：
+产出物是「一段纯文本」，用户会把你的整段输出原样粘贴回 App，所以格式必须严格。
 
-/* 主题名称: 夜间橙 */
+一、输出格式
+第一行是主题名称注释，接着是变量（一行一个，变量在前），最后可以跟可选的高级样式（样式在后，用类名选择器）。下面是一个完整示例：
+
+${AI_EXAMPLE}
+
+二、全部可自定义变量
+以「必填」开头的一个都不能少，以「可选」开头的按需给或删掉：
 ${themeTemplateText(families)}
 
-二、硬性要求
-1. 只能使用上面列出的变量名，不要自造变量，也不要输出选择器、@import、url()、var() 或 JavaScript。
-2. --primary-soft 用 rgba(主色, 0.12~0.18) 写，不要写成不透明色。
-3. 深色主题要保证 --text 与 --bg、--on-primary 与 --primary 都有足够对比度。
-4. --font-size 只能是固定 px（14~18px）；--density 只能在 0.95~1.05；--letter-spacing 只能是 -0.05em 到 0.1em；--font-family 只能是 ${['sans', 'serif', 'mono', ...families].join(' / ')}。
-5. 输出时不要带注释，只保留 --变量: 值; 这样的行和第一行的主题名称注释。
+三、可选的高级样式（写在变量后面）
+${cssGuideText()}
 
-三、工作方式
-1. 先根据我的需求给 4 个方向，每个方向写：主题名称、背景色、主色、文字色、整体气质。
-2. 等我选定一个方向后，再输出完整主题代码。
+四、可用字体
+--font-family 只能写 sans、serif、mono${families.length ? `，或者已安装的字体族名：${families.join(' / ')}` : ''}。
 
-当前主题代码（当前正在使用的主题，可在此基础上改）：
-\`\`\`css
-${currentTokens}
+五、硬性规则
+1. 只能出现变量行、注释和上面白名单里的 CSS 规则；不要写 @import、url()、var()、!important、position、display、z-index、宽高、内外边距、transform。
+2. --primary-soft 用 rgba(主色, 0.12~0.18)。
+3. 深色主题要保证 --text 与 --bg、--on-primary 与 --primary 对比足够。
+4. --font-size 只能是 14~18px 的固定值；--density 0.95~1.05；--letter-spacing -0.05em~0.1em；opacity 只允许 0.3~1。
+5. 直接输出完整主题文本，不要分步骤、不要解释、不要在代码块外加说明。可以先用一行写下你的设计方向，然后立刻给出主题。
+
+六、当前主题（可在此基础上改）
+\`\`\`
+${currentSource}
 \`\`\`
 
-我的想法：请先问我想要什么风格、明暗倾向。`
+七、我想要的效果
+${styleWish || '（我没写，请按当前主题的气质做一版更精致的；如果当前是默认浅色，就做一套有辨识度的深色主题）'}`
 }
 
 async function copyAiPrompt() {
-  const ok = await copyText(buildAiPrompt(tokens.value))
+  const ok = await copyText(buildAiPrompt(source.value))
   editorNotice.value = ok
-    ? '已复制提示词，去问 AI 生成主题吧。生成后把整段代码粘贴回来。'
+    ? '已复制提示词，去问 AI 吧。把整段输出粘贴回来就能用。'
     : '复制失败，请手动选择文本复制。'
-}
-
-async function copyCssAiPrompt() {
-  const ok = await copyText(buildCssAiPrompt(tokens.value))
-  editorNotice.value = ok
-    ? '已复制高级样式提示词，生成后粘贴到下面的样式框。'
-    : '复制失败，请手动选择文本复制。'
-}
-
-/** 高级样式是单独一段，避免和变量混在同一个输入框里。 */
-function buildCssAiPrompt(currentTokens: string): string {
-  return `你是一个给移动端 App 写主题样式的 AI。当前应用类型：${appTypeLabel()}。
-
-这个 App 允许主题自带一小段 CSS，但有严格沙箱：只能写下面列出的类名和属性，写了别的一律会被拒绝。不能改位置、显隐、层级、尺寸，也不能引用图片或外部资源。
-
-${cssGuideText()}
-
-写法要求：
-1. 只能写普通规则：选择器 { 属性: 值; }，不支持嵌套、@规则、> + ~ 组合器，也不要用 !important。
-2. 只能用上面列出的类名和属性；背景图只允许 linear-gradient / radial-gradient。
-3. opacity 只能写 0.3 到 1。
-4. 只输出 CSS，不要解释文字，不要写注释。
-
-当前主题变量（配色参考）：
-\`\`\`css
-${currentTokens}
-\`\`\`
-
-我的想法：请先问我想要什么观感，再输出样式。`
-}
-
-async function copyCss() {
-  const ok = await copyText(extraCss.value)
-  editorNotice.value = ok ? '已复制高级样式。' : '复制失败，请手动选择文本复制。'
 }
 
 async function copyCode() {
-  const ok = await copyText(tokens.value)
-  editorNotice.value = ok ? '已复制当前主题代码。' : '复制失败，请手动选择文本复制。'
+  const ok = await copyText(source.value)
+  editorNotice.value = ok ? '已复制当前主题文本。' : '复制失败，请手动选择文本复制。'
 }
 
 async function pasteCode() {
@@ -414,8 +370,8 @@ async function pasteCode() {
       editorNotice.value = '剪贴板是空的。'
       return
     }
-    tokens.value = text
-    editorNotice.value = '已从剪贴板粘贴主题代码。'
+    source.value = text
+    editorNotice.value = '已从剪贴板粘贴。'
   } catch {
     editorNotice.value = '无法读取剪贴板，请手动长按输入框粘贴。'
   }
@@ -448,71 +404,95 @@ async function pasteCode() {
       </div>
 
       <div class="appearance-theme-list" aria-label="自定义主题">
-        <div class="appearance-current-row">
-          <div class="appearance-current-info">
-            <span class="appearance-mode-label">自定义主题</span>
-            <div class="appearance-select-wrap">
-              <select :value="currentSelectValue" aria-label="选择自定义主题" @change="onSelect">
-                <option value="" disabled>未启用</option>
-                <optgroup label="内置主题">
-                  <option
-                    v-for="entry in builtinPacks"
-                    :key="entry.pack.id"
-                    :value="`pack:${entry.pack.id}`"
-                  >
-                    {{ entry.pack.name }}
-                  </option>
-                </optgroup>
-                <optgroup v-if="userPacks.length" label="我的主题">
-                  <option
-                    v-for="entry in userPacks"
-                    :key="entry.pack.id"
-                    :value="`pack:${entry.pack.id}`"
-                  >
-                    {{ entry.pack.name }}
-                  </option>
-                </optgroup>
-                <optgroup v-if="installedPacks.length" label="已安装">
-                  <option
-                    v-for="entry in installedPacks"
-                    :key="entry.pack.id"
-                    :value="`pack:${entry.pack.id}`"
-                  >
-                    {{ entry.pack.name }}
-                  </option>
-                </optgroup>
-              </select>
-              <ChevronDown :size="14" aria-hidden="true" />
-            </div>
-          </div>
+        <span class="appearance-mode-label">自定义主题</span>
 
-          <div class="appearance-current-actions">
-            <button
-              v-if="canEdit"
-              class="appearance-icon-btn"
-              type="button"
-              aria-label="编辑当前主题"
-              @click="editCurrent"
-            >
-              <Pencil :size="14" aria-hidden="true" />
-            </button>
-            <button
-              v-if="canDuplicate"
-              class="appearance-icon-btn"
-              type="button"
-              aria-label="另存为我的主题"
-              @click="duplicateCurrent"
-            >
-              <Copy :size="14" aria-hidden="true" />
-            </button>
-            <button class="appearance-add" type="button" @click="openCreate">
-              <Plus :size="14" aria-hidden="true" />
-              新建
-            </button>
-          </div>
+        <div class="appearance-select-wrap appearance-select-full">
+          <select :value="currentSelectValue" aria-label="选择自定义主题" @change="onSelect">
+            <option value="" disabled>未启用</option>
+            <optgroup label="内置主题">
+              <option
+                v-for="entry in builtinPacks"
+                :key="entry.pack.id"
+                :value="`pack:${entry.pack.id}`"
+              >
+                {{ entry.pack.name }}
+              </option>
+            </optgroup>
+            <optgroup v-if="editorPacks.length" label="我的主题">
+              <option
+                v-for="entry in editorPacks"
+                :key="entry.pack.id"
+                :value="`pack:${entry.pack.id}`"
+              >
+                {{ entry.pack.name }}
+              </option>
+            </optgroup>
+            <optgroup v-if="zipPacks.length" label="已安装">
+              <option
+                v-for="entry in zipPacks"
+                :key="entry.pack.id"
+                :value="`pack:${entry.pack.id}`"
+              >
+                {{ entry.pack.name }}
+              </option>
+            </optgroup>
+          </select>
+          <ChevronDown :size="14" aria-hidden="true" />
         </div>
 
-        <p v-if="!userPacks.length && !installedPacks.length" class="appearance-empty">
+        <div class="appearance-actions">
+          <button
+            v-if="canEdit"
+            class="appearance-icon-btn"
+            type="button"
+            aria-label="编辑当前主题"
+            title="编辑当前主题"
+            @click="editCurrent"
+          >
+            <Pencil :size="15" aria-hidden="true" />
+          </button>
+          <button
+            v-if="canDuplicate"
+            class="appearance-icon-btn"
+            type="button"
+            aria-label="另存为我的主题"
+            title="另存为我的主题"
+            @click="duplicateCurrent"
+          >
+            <Copy :size="15" aria-hidden="true" />
+          </button>
+          <button
+            class="appearance-icon-btn is-primary"
+            type="button"
+            aria-label="新建自定义主题"
+            title="新建自定义主题"
+            @click="openCreate"
+          >
+            <Plus :size="15" aria-hidden="true" />
+          </button>
+          <button
+            class="appearance-icon-btn"
+            type="button"
+            aria-label="安装主题包"
+            title="安装主题包（.tooltheme）"
+            :disabled="busy"
+            @click="pickFile"
+          >
+            <Upload :size="15" aria-hidden="true" />
+          </button>
+          <button
+            class="appearance-icon-btn"
+            type="button"
+            aria-label="导出主题包"
+            title="导出当前主题包"
+            :disabled="busy || !appearance.activePack"
+            @click="exportActive"
+          >
+            <Download :size="15" aria-hidden="true" />
+          </button>
+        </div>
+
+        <p v-if="!editorPacks.length && !zipPacks.length" class="appearance-empty">
           内置主题可直接选择；新建或安装后会出现在这里。
         </p>
 
@@ -520,53 +500,12 @@ async function pasteCode() {
           当前主题包的文件已不在本机，只能按缓存显示外观；重新安装可以恢复编辑和字体。
         </p>
 
-        <div class="appearance-transfer-row">
-          <button class="appearance-link" type="button" :disabled="busy" @click="pickFile">
-            <Upload :size="13" aria-hidden="true" />
-            安装主题包
-          </button>
-          <button
-            class="appearance-link"
-            type="button"
-            :disabled="busy || !appearance.activePack"
-            @click="exportActive"
-          >
-            <Download :size="13" aria-hidden="true" />
-            导出主题包
-          </button>
-        </div>
-
-        <div class="appearance-transfer-row">
-          <button class="appearance-link" type="button" @click="openImport">
-            <Upload :size="13" aria-hidden="true" />
-            导入 JSON
-          </button>
-          <button
-            class="appearance-link"
-            type="button"
-            :disabled="!userPacks.length"
-            @click="openExport"
-          >
-            <Download :size="13" aria-hidden="true" />
-            导出 JSON
-          </button>
-        </div>
-
-        <p
-          v-if="appearanceNotice"
-          class="appearance-transfer-notice"
-          :class="{ 'is-error': appearanceNoticeKind === 'error' }"
-          role="status"
-        >
-          {{ appearanceNotice }}
-        </p>
-
         <p v-if="appearance.storageKind === 'local'" class="appearance-empty">
           当前环境不能存本地数据库，只能安装纯颜色主题包，字体需要数据库支持。
         </p>
 
-        <ul v-if="installedPacks.length" class="appearance-pack-list" aria-label="已安装主题包">
-          <li v-for="entry in installedPacks" :key="entry.pack.id" class="appearance-pack-item">
+        <ul v-if="zipPacks.length" class="appearance-pack-list" aria-label="已安装主题包">
+          <li v-for="entry in zipPacks" :key="entry.pack.id" class="appearance-pack-item">
             <Layers :size="15" aria-hidden="true" class="appearance-pack-icon" />
             <div class="appearance-pack-info">
               <span class="appearance-pack-name">{{ entry.pack.name }}</span>
@@ -586,9 +525,9 @@ async function pasteCode() {
           </li>
         </ul>
 
-        <p v-if="installedPacks.length || appearance.fontRecords.length" class="appearance-empty">
-          已安装 {{ installedPacks.length }} 个主题包<template v-if="appearance.fontRecords.length">
-            、{{ appearance.fontRecords.length }} 个字体</template
+        <p v-if="zipPacks.length || appearance.fontRecords.length" class="appearance-empty">
+          已安装 {{ zipPacks.length }} 个主题包<template v-if="appearance.fontRecords.length"
+            >、{{ appearance.fontRecords.length }} 个字体</template
           >，共占 {{ formatBytes(appearance.installedBytes) }}
         </p>
       </div>
@@ -609,19 +548,29 @@ async function pasteCode() {
     </div>
   </section>
 
+  <AppToast :text="notice" :kind="noticeKind" />
+
   <AppDialog :open="open" :title="dialogTitle" tall @close="closeEditor">
     <div class="theme-editor">
       <p class="theme-editor-hint">
-        只支持 CSS 变量，每行一个；第一行用注释写主题名称，基础 13 个变量必填，其余可选。
+        一段文本搞定：第一行注释写主题名称，接着是变量（一行一个），最后可以跟高级样式。
       </p>
 
       <textarea
-        v-model="tokens"
+        v-model="source"
         class="theme-textarea"
         spellcheck="false"
-        aria-label="主题 CSS 变量"
-        placeholder="/* 主题名称: AI 生成 */&#10;--bg: #f5f7fa;"
+        aria-label="主题文本"
+        placeholder="/* 主题名称: 我的主题 */&#10;--bg: #0f1220;&#10;--text: #eef2ff;&#10;&#10;.btn { border-radius: 0; }"
       ></textarea>
+
+      <input
+        v-model="wish"
+        class="theme-wish"
+        type="text"
+        aria-label="风格描述"
+        placeholder="想要什么风格？例如：暗色赛博朋克，霓虹青"
+      />
 
       <div class="theme-ai-row">
         <button class="theme-ai-btn" type="button" @click="copyAiPrompt">
@@ -631,41 +580,12 @@ async function pasteCode() {
         <button class="btn btn-sm" type="button" @click="copyCode">复制代码</button>
         <button class="btn btn-sm" type="button" @click="pasteCode">粘贴代码</button>
       </div>
-      <p class="theme-editor-hint">点“问 AI”会复制提示词，去问任意 AI 生成主题代码。</p>
-
-      <p v-if="editorNotice" class="theme-ai-notice" role="status">{{ editorNotice }}</p>
-
-      <div class="theme-css-head">
-        <span class="appearance-mode-label">高级样式（可选）</span>
-        <button class="appearance-link" type="button" @click="cssOpen = !cssOpen">
-          {{ cssOpen ? '收起' : '展开' }}
-        </button>
-      </div>
-
-      <template v-if="cssOpen">
-        <textarea
-          v-model="extraCss"
-          class="theme-textarea theme-css-textarea"
-          spellcheck="false"
-          aria-label="主题高级样式"
-          placeholder=".btn { border-radius: 0; box-shadow: 3px 3px 0 #000; }"
-        ></textarea>
-        <div class="theme-ai-row">
-          <button class="theme-ai-btn" type="button" @click="copyCssAiPrompt">
-            <Sparkles :size="15" aria-hidden="true" />
-            问 AI 要样式
-          </button>
-          <button class="btn btn-sm" type="button" @click="copyCss">复制样式</button>
-        </div>
-        <p class="theme-editor-hint">
-          只允许白名单里的类名和外观属性：改得到描边、阴影、字体、渐变，改不了位置、显隐和层级。
-        </p>
-      </template>
-
       <p class="theme-editor-hint">
-        保存后作为一套独立主题加入列表；切换回内置浅色或深色不会保留这里的改动。
+        点「问 AI」会复制一段完整提示词（含全部变量、可选样式和限制），把 AI
+        的整段输出粘贴回来即可。
       </p>
 
+      <p v-if="editorNotice" class="theme-ai-notice" role="status">{{ editorNotice }}</p>
       <p v-if="error" class="theme-error" role="alert">{{ error }}</p>
     </div>
 
@@ -692,43 +612,6 @@ async function pasteCode() {
       <button class="btn btn-sm" type="button" @click="cancelReplace">取消</button>
       <button class="btn btn-primary btn-sm" type="button" :disabled="busy" @click="confirmReplace">
         覆盖更新
-      </button>
-    </template>
-  </AppDialog>
-
-  <AppDialog :open="transferOpen" :title="transferTitle" tall @close="transferOpen = false">
-    <div class="theme-editor">
-      <p class="theme-editor-hint">
-        {{
-          transferMode === 'export'
-            ? '复制下面的 JSON，保存为 .json 文件即可备份。'
-            : '粘贴之前导出的主题 JSON，导入后会加入「我的主题」。'
-        }}
-      </p>
-      <textarea
-        v-model="transferText"
-        class="theme-textarea"
-        :readonly="transferMode === 'export'"
-        spellcheck="false"
-        aria-label="主题 JSON"
-        placeholder='{"version":1,"type":"toolbox-theme","themes":[]}'
-      ></textarea>
-      <p v-if="transferError" class="theme-error" role="alert">{{ transferError }}</p>
-      <p v-if="appearanceNotice" class="theme-ai-notice" role="status">{{ appearanceNotice }}</p>
-    </div>
-
-    <template #footer>
-      <button class="btn btn-sm" type="button" @click="transferOpen = false">取消</button>
-      <button
-        v-if="transferMode === 'export'"
-        class="btn btn-primary btn-sm"
-        type="button"
-        @click="copyTransfer"
-      >
-        复制 JSON
-      </button>
-      <button v-else class="btn btn-primary btn-sm" type="button" @click="importTransfer">
-        导入主题
       </button>
     </template>
   </AppDialog>
