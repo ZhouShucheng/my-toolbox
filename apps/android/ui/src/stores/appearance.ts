@@ -6,6 +6,7 @@ import {
   buildPackArchive,
   openPackArchive
 } from '../themes/archive'
+import { builtinAssetUrl } from '../themes/assets'
 import {
   BUILTIN_PACKS,
   RESERVED_PACK_IDS,
@@ -340,6 +341,14 @@ export const useAppearanceStore = defineStore('appearance', () => {
 
   function fontUrlsFor(entry: ThemePackEntry | null): Record<string, string> {
     if (!entry || !entry.pack.fonts?.length) return {}
+    if (entry.source === 'builtin') {
+      const urls: Record<string, string> = {}
+      for (const font of entry.pack.fonts) {
+        const url = builtinAssetUrl(entry.pack.id, font.path)
+        if (url) urls[font.path] = url
+      }
+      return urls
+    }
     const key = `${entry.updatedAt}:${Object.keys(entry.files).join(',')}`
     const cached = fontUrlCache.get(entry.pack.id)
     if (cached?.key === key) return cached.urls
@@ -580,8 +589,10 @@ export const useAppearanceStore = defineStore('appearance', () => {
     if (!entry) return { blob: null, name: '', error: '主题不存在' }
     const built = await buildPackArchive(entry.pack, entry.files, {
       resolveFile: async (path) => {
+        const href = entry.source === 'builtin' ? builtinAssetUrl(entry.pack.id, path) : null
+        if (!href) return null
         try {
-          const response = await fetch(path)
+          const response = await fetch(href)
           if (!response.ok) return null
           return new Uint8Array(await response.arrayBuffer())
         } catch {

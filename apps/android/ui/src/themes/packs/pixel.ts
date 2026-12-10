@@ -1,13 +1,29 @@
+import fontUrl from './pixel-font.woff2?url'
+import licenseText from './pixel-font.LICENSE.txt?raw'
+import { registerBuiltinAsset, registerBuiltinText } from '../assets'
 import type { ThemePack } from '../types'
 
-/** 像素：方角、粗描边、硬边投影、等宽字体。 */
+/**
+ * 像素风用的字体：Fusion Pixel 12px Proportional SC。
+ *
+ * 来源 https://github.com/TakWolf/fusion-pixel-font，OFL-1.1，作者 TakWolf。
+ * 字体和授权文本跟包放在一起，导出主题包时会一起打回 zip。
+ */
+const FONT_PATH = 'fonts/fusion-pixel-12px-proportional-sc.woff2'
+const FONT_FAMILY = 'Fusion Pixel 12px Proportional SC'
+
+registerBuiltinAsset('pixel', FONT_PATH, fontUrl)
+registerBuiltinText('pixel', 'LICENSE-fusion-pixel.txt', licenseText)
+
+/** 像素：方角、粗描边、硬边投影、像素字体。 */
 export const pixelPack: ThemePack = {
   schema: 1,
   id: 'pixel',
   name: '像素',
-  version: '1.0.0',
+  version: '1.1.0',
   author: '内置',
-  description: '方角、粗描边、硬边投影，复古掌机风',
+  description: '方角、粗描边、硬边投影加像素字体，复古掌机风',
+  license: 'OFL-1.1 · TakWolf · Fusion Pixel 12px Proportional SC',
   base: 'dark',
   tokens: {
     '--bg': '#1b1b2f',
@@ -38,7 +54,8 @@ export const pixelPack: ThemePack = {
     '--backdrop-blur': '0px',
     '--motion-scale': '0.4',
     '--focus-ring': '#ffcc00',
-    '--font-family': 'mono',
+    '--font-family': FONT_FAMILY,
     '--font-size': '16px'
-  }
+  },
+  fonts: [{ path: FONT_PATH, family: FONT_FAMILY, weight: 400, style: 'normal' }]
 }

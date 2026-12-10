@@ -1,3 +1,4 @@
+import { builtinFiles, builtinFileSize } from './assets'
 import type { ThemePack, ThemePackEntry } from './types'
 import { limePack } from './packs/lime'
 import { pixelPack } from './packs/pixel'
@@ -9,8 +10,8 @@ export const BUILTIN_PACKS: ThemePack[] = [warmPack, limePack, pixelPack]
 const builtinEntryList: ThemePackEntry[] = BUILTIN_PACKS.map((pack) => ({
   pack,
   source: 'builtin',
-  files: {},
-  bytes: 0,
+  files: builtinFiles(pack.id),
+  bytes: builtinFileSize(pack.id),
   updatedAt: 0
 }))
 

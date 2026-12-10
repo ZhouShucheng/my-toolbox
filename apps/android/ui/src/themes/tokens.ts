@@ -330,7 +330,7 @@ export const TOKEN_DOCS: TokenDoc[] = [
     name: '--font-family',
     label: '字体',
     hint: 'sans',
-    desc: '正文字体，只能写 sans、serif、mono 三者之一',
+    desc: '正文字体，写 sans、serif、mono，或当前主题包自带的字体名；不写就是系统默认',
     optional: true
   }
 ]
@@ -536,6 +536,13 @@ export function tokensToCss(tokens: Record<string, string>): string {
   return Object.entries(tokens)
     .map(([name, value]) => `${name}: ${value};`)
     .join('\n')
+}
+
+/** 新建主题不继承字体：包内字体名换回 sans，否则保存时会被校验拦住。 */
+export function resetFontFamilyToKeyword(text: string): string {
+  return text.replace(/^--font-family:\s*([^;\n]+);/m, (line: string, value: string) =>
+    (FONT_KEYWORDS as readonly string[]).includes(value.trim()) ? line : '--font-family: sans;'
+  )
 }
 
 export function themeNameFromTokens(text: string): string {

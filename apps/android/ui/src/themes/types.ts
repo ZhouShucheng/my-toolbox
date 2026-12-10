@@ -22,6 +22,8 @@ export interface ThemePack {
   version: string
   author?: string
   description?: string
+  /** 授权说明，带字体的包建议写，例如 «OFL-1.1 · TakWolf» */
+  license?: string
   /** 没有可用背景亮度时用哪个明暗兜底 */
   base: 'light' | 'dark'
   /** 变量名带 `--` 前缀，值不带尾部分号 */

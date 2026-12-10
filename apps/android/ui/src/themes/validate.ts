@@ -154,6 +154,7 @@ export function validatePack(raw: unknown): ValidationResult<ThemePack> {
     tokens: tokens.value,
     ...(text(input.author, MAX_NAME_LENGTH) ? { author: text(input.author, MAX_NAME_LENGTH) } : {}),
     ...(text(input.description, 160) ? { description: text(input.description, 160) } : {}),
+    ...(text(input.license, 60) ? { license: text(input.license, 60) } : {}),
     ...(css ? { css } : {}),
     ...(fonts.value.length ? { fonts: fonts.value } : {}),
     ...(preview ? { preview } : {})

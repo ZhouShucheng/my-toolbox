@@ -136,6 +136,7 @@ export async function buildPackArchive(
   }
   if (pack.author) manifest.author = pack.author
   if (pack.description) manifest.description = pack.description
+  if (pack.license) manifest.license = pack.license
   if (pack.css) manifest.css = pack.css
   if (pack.fonts?.length) manifest.fonts = pack.fonts
   if (pack.preview) manifest.preview = pack.preview

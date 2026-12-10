@@ -18,7 +18,12 @@ import AppDialog from './AppDialog.vue'
 import { copyText } from '../utils/clipboard'
 import { saveBlob } from '../utils/download'
 import { useAppearanceStore, type ThemeMode } from '../stores/appearance'
-import { currentThemeTokens, themeTemplateText, tokensToCss } from '../themes/tokens'
+import {
+  currentThemeTokens,
+  resetFontFamilyToKeyword,
+  themeTemplateText,
+  tokensToCss
+} from '../themes/tokens'
 import type { ThemePackEntry } from '../themes/types'
 
 type BuiltinMode = Extract<ThemeMode, 'system' | 'light' | 'dark'>
@@ -87,7 +92,7 @@ function toggleQuickButton(event: Event) {
 
 function openCreate() {
   editingId.value = null
-  tokens.value = `/* 主题名称: AI 生成 */\n${currentThemeTokens()}`
+  tokens.value = `/* 主题名称: AI 生成 */\n${resetFontFamilyToKeyword(currentThemeTokens())}`
   error.value = ''
   editorNotice.value = ''
   confirmDelete.value = false
@@ -235,9 +240,15 @@ function formatBytes(bytes: number): string {
 
 function packMeta(entry: ThemePackEntry): string {
   const parts = [`v${entry.pack.version}`, formatBytes(entry.bytes)]
-  if (entry.pack.fonts?.length) parts.push(`${entry.pack.fonts.length} 个字体`)
+  const fonts = entry.pack.fonts ?? []
+  if (fonts.length === 1) parts.push(`字体 ${fonts[0].family}`)
+  else if (fonts.length > 1) parts.push(`${fonts.length} 个字体`)
   if (entry.pack.css?.trim()) parts.push('含高级样式')
   return parts.join(' · ')
+}
+
+function packLicense(entry: ThemePackEntry): string {
+  return entry.pack.license ?? ''
 }
 
 function appTypeLabel(): string {
@@ -448,6 +459,9 @@ async function pasteCode() {
             <div class="appearance-pack-info">
               <span class="appearance-pack-name">{{ entry.pack.name }}</span>
               <span class="appearance-pack-meta">{{ packMeta(entry) }}</span>
+              <span v-if="packLicense(entry)" class="appearance-pack-meta">
+                {{ packLicense(entry) }}
+              </span>
             </div>
             <button
               class="appearance-link"

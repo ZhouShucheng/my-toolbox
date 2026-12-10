@@ -185,7 +185,7 @@ P0 结构占位、P1 契约与 `/api/plan`、P2 前端拆分、P3 共享客户�
 - [x] 已安装主题包存 IndexedDB（可放字体、预览图），`toolbox:appearance` 只留轻量字段，v1 数据自动迁移并留备份。
 - [x] `.tooltheme`（zip）安装 / 导出 / 卸载：只认 `theme.json`、`fonts/*.woff2`、`preview.*`、`LICENSE`，拒绝路径穿越与超限体积。
 - [x] Android WebView 文件选择器：主题包、书签、JSON 导入都能选文件。
-- [ ] 中文像素字体主题包（OFL 授权、GB2312 子集），字体随包分发，`--font-family` 支持包内字体名。
+- [x] 中文像素字体主题包：内置 Fusion Pixel 12px（OFL-1.1，589KB woff2），字体随包分发，`--font-family` 支持包内字体名，导出包带字体与授权。
 - [ ] 高级 CSS：限定选择器 + 属性白名单，能改按钮 / 卡片细节但改不了位置和显隐。
 - [ ] 主题包管理：体积统计、同 ID 更新、从链接安装。
 

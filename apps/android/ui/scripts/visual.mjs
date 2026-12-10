@@ -191,6 +191,8 @@ async function main() {
         (expected) => document.documentElement.dataset.theme === expected,
         theme.theme
       )
+      // 字体是异步加载的，等它落地再截图，避免基线抖动
+      await page.evaluate(() => document.fonts.ready)
 
       for (const item of pages) {
         await page.goto(`${APP_URL}/${item.path}`)

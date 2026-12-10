@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { createServer } from 'node:http'
-import { existsSync, mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync, statSync } from 'node:fs'
 import { chromium } from 'playwright'
 import { brokenThemePack, themePackFile } from './theme-fixture.mjs'
 
@@ -442,6 +442,32 @@ async function main() {
       ),
       '内置主题没有写入 style'
     )
+    // 像素主题包自带字体：字体文件要真的加载进来
+    await page.getByLabel('选择自定义主题').selectOption({ label: '像素' })
+    await page.waitForFunction(() =>
+      getComputedStyle(document.body).fontFamily.includes('Fusion Pixel')
+    )
+    await page.waitForFunction(() =>
+      Array.from(document.fonts).some(
+        (face) => face.family.includes('Fusion Pixel') && face.status === 'loaded'
+      )
+    )
+    assert(
+      await page.evaluate(() =>
+        document.fonts.check('16px "Fusion Pixel 12px Proportional SC"', '视频解析')
+      ),
+      '像素字体没有覆盖中文'
+    )
+
+    // 内置包导出时要把字体二进制一起打进去
+    const fontPackDownload = page.waitForEvent('download')
+    await page.getByRole('button', { name: '导出主题包' }).click()
+    const fontPackPath = await (await fontPackDownload).path()
+    assert(
+      statSync(fontPackPath).size > 500_000,
+      `像素主题包没有带上字体：${statSync(fontPackPath).size} 字节`
+    )
+
     await page.getByRole('button', { name: '浅色' }).click()
     assert.equal(
       await page.evaluate(() => document.documentElement.dataset.theme),
@@ -492,11 +518,10 @@ async function main() {
     )
     await themeDialog.getByRole('button', { name: '保存主题' }).click()
     // 保存要写 IndexedDB，等真正生效再断言
-    await page.waitForFunction(() =>
-      Boolean(
-        document.getElementById('toolbox-custom-theme')?.textContent?.includes('--primary: #ff7a45')
-      )
-    )
+    await page.waitForFunction(() => {
+      const style = document.getElementById('toolbox-custom-theme')?.textContent ?? ''
+      return document.documentElement.dataset.theme === 'pack' && style.includes('#ff7a45')
+    })
     assert.equal(
       await page.evaluate(() => document.documentElement.dataset.theme),
       'pack',
