@@ -93,3 +93,21 @@ export function saveBlobNative(blob: Blob, fileName: string): Promise<boolean> {
     reader.readAsDataURL(blob)
   })
 }
+
+/** 统一保存入口：App 走原生桥，浏览器回退到 <a download>。 */
+export async function saveBlob(blob: Blob, fileName: string): Promise<boolean> {
+  if (await saveBlobNative(blob, fileName)) return true
+  try {
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = fileName
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+    return true
+  } catch {
+    return false
+  }
+}

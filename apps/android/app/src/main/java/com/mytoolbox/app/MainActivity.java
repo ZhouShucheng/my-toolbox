@@ -23,6 +23,7 @@ import android.view.ViewGroup;
 import android.webkit.DownloadListener;
 import android.webkit.JavascriptInterface;
 import android.webkit.URLUtil;
+import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
@@ -46,6 +47,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 public class MainActivity extends android.app.Activity {
     private static final String TAG = "MyToolboxApp";
     private static final int NOTIFICATION_REQUEST = 1;
+    private static final int FILE_CHOOSER_REQUEST = 0x2c01;
     private static final String LOCAL_ORIGIN = "http://127.0.0.1:18787";
     private static final String DOWNLOAD_CHANNEL_ID = "toolbox-download";
     private static final AtomicInteger DOWNLOAD_NOTIFICATION_ID = new AtomicInteger(1000);
@@ -55,6 +57,7 @@ public class MainActivity extends android.app.Activity {
     private NativeHost host;
     private StaticServer server;
     private volatile boolean pageLoaded = false;
+    private ValueCallback<Uri[]> pendingFileChooser;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -121,7 +124,39 @@ public class MainActivity extends android.app.Activity {
             WebView.setWebContentsDebuggingEnabled(true);
         }
 
-        webView.setWebChromeClient(new WebChromeClient());
+        webView.setWebChromeClient(new WebChromeClient() {
+            /** 主题包安装、书签导入、JSON 导入都走 <input type="file">，必须接住。 */
+            @Override
+            public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback,
+                                             FileChooserParams params) {
+                if (pendingFileChooser != null) {
+                    pendingFileChooser.onReceiveValue(null);
+                    pendingFileChooser = null;
+                }
+                pendingFileChooser = callback;
+                try {
+                    Intent intent;
+                    try {
+                        intent = params.createIntent();
+                    } catch (Exception ignored) {
+                        intent = null;
+                    }
+                    if (intent == null) {
+                        intent = new Intent(Intent.ACTION_GET_CONTENT);
+                        intent.addCategory(Intent.CATEGORY_OPENABLE);
+                        intent.setType("*/*");
+                    }
+                    intent.addCategory(Intent.CATEGORY_OPENABLE);
+                    startActivityForResult(Intent.createChooser(intent, "选择文件"), FILE_CHOOSER_REQUEST);
+                    return true;
+                } catch (Exception error) {
+                    Log.w(TAG, "cannot open file chooser", error);
+                    pendingFileChooser = null;
+                    callback.onReceiveValue(null);
+                    return false;
+                }
+            }
+        });
         webView.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
@@ -286,6 +321,18 @@ public class MainActivity extends android.app.Activity {
     }
 
     @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (requestCode == FILE_CHOOSER_REQUEST) {
+            if (pendingFileChooser != null) {
+                pendingFileChooser.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(resultCode, data));
+                pendingFileChooser = null;
+            }
+            return;
+        }
+        super.onActivityResult(requestCode, resultCode, data);
+    }
+
+    @Override
     public void onBackPressed() {
         if (webView != null && webView.canGoBack()) {
             webView.goBack();
@@ -296,6 +343,10 @@ public class MainActivity extends android.app.Activity {
 
     @Override
     protected void onDestroy() {
+        if (pendingFileChooser != null) {
+            pendingFileChooser.onReceiveValue(null);
+            pendingFileChooser = null;
+        }
         if (server != null) {
             server.stop();
             server = null;

@@ -9,8 +9,10 @@ App 专用前端入口。Android 的完整功能界面；Web 只做直链，不�
 - `src/views/BookmarksView.vue` + `components/BookmarkTrash.vue` + `components/AppDialog.vue`：与 Web 一致的书签导入导出、文件夹、排序、拖动、搜索、回收站和批量操作。
 - `src/views/ToolsView.vue` 列出工具；`src/views/JsonView.vue` 是 JSON 格式化 / 压缩 / 校验。
 - `src/views/SettingsView.vue`：外观（明暗模式 / 自定义主题）、账号、书签同步、平台 Cookie 同步、解析设置入口；设置项使用 `settings-row` 列表行，样式在 `src/styles/settings.css`。
-- `src/stores/appearance.ts` 保存明暗模式与多套自定义主题（`toolbox:appearance`）；内置浅色 / 深色与自定义主题互不影响。自定义主题只接受白名单里的 37 个 CSS 变量（`THEME_TOKENS`），不执行任意 CSS / JS；主题名从代码第一行 `/* 主题名称: ... */` 读取，重名自动加序号。自定义主题和预设会按 `--bg` 亮度自动补 `color-scheme`，原生控件不会串色。变量分四组：调色板、圆角 / 阴影 / 状态色、排版（字号 / 字距 / 字重 / 行高 / 字体关键字）、质感（背景渐变 / 毛玻璃 / 动效倍数 / 间距密度 / 描边粗细 / 图标线宽）。
-- `src/components/AppearanceCard.vue` 只展示当前启用的自定义主题，其他主题放在一行下拉里切换；新建 / 编辑没有独立名称输入框，代码框下方有「问 AI」、复制代码、粘贴代码。编辑时实时预览，取消恢复原主题；支持主题 JSON 导入 / 导出。「问 AI」复制的提示词包含完整主题模板、全部变量用途和取值限制，由 `TOKEN_DOCS` 生成，加变量时不用再手改文案。
+- `src/stores/appearance.ts` 是主题的唯一入口：`mode` 为 `system` / `light` / `dark` / `pack`，选主题包就是 `mode: 'pack'` + `activePackId`。内置浅色 / 深色与主题包互不影响。只接受白名单里的 37 个 CSS 变量（`THEME_TOKENS`），不执行任意 CSS / JS；主题名从代码第一行 `/* 主题名称: ... */` 读取，重名自动加序号。主题包按 `--bg` 亮度自动补 `color-scheme`，原生控件不会串色。变量分四组：调色板、圆角 / 阴影 / 状态色、排版（字号 / 字距 / 字重 / 行高 / 字体族）、质感（背景渐变 / 毛玻璃 / 动效倍数 / 间距密度 / 描边粗细 / 图标线宽）。
+- `src/themes/` 是主题包实现：`types.ts` 契约、`tokens.ts` 变量沙箱与解析、`validate.ts` 包校验、`registry.ts` 内置 + 已装 + 自建的合成列表、`storage.ts` IndexedDB（不可用时回退 localStorage 且只支持无资源包）、`runtime.ts` 生成 `@font-face` + 变量块、`archive.ts` `.tooltheme`（zip）读写；`packs/*.ts` 每套内置主题一个文件。新增内置主题只加一个 `packs/xxx.ts` 并在 `registry.ts` 注册。
+- 主题包契约版本 2：`toolbox:appearance` 只存 `mode` / `activePackId` / `quickButton` / 首屏快照，包本体和字体在 IndexedDB；启动先把快照铺上去再异步补包，避免首屏闪烁。v1 数据（`presetId` / `customThemes`）自动迁移，原文备份在 `toolbox:appearance.backup`。
+- `src/components/AppearanceCard.vue` 只展示当前启用的主题，内置 / 我的主题 / 已安装分组放在一行下拉里切换；新建 / 编辑没有独立名称输入框，代码框下方有「问 AI」、复制代码、粘贴代码。编辑时实时预览，取消恢复原主题；支持 `.tooltheme` 安装 / 导出（含体积、版本、卸载列表）与旧的 JSON 导入 / 导出。「问 AI」复制的提示词包含完整主题模板、全部变量用途和取值限制，由 `TOKEN_DOCS` 生成，加变量时不用再手改文案。
 - `src/components/AppEmpty.vue`、`AppLoading.vue`、`AppError.vue` 是统一空 / 加载 / 错误状态组件，Media、Bookmarks、JSON 已接入。
 - `src/components/ThemeQuickButton.vue` 在非设置页提供全局快捷主题入口；`src/stores/appearance.ts` 还提供暖砂纸 / 青柠夜 / 像素三套内置主题，和用户主题一起在下拉里选择。
 - 样式拆为 `styles/tokens.css`、`base.css`、`dialogs.css`、`components.css`、`responsive.css`、`pages/*.css` 与 `settings.css`；字号统一走 `--fs-*` token（由 `--font-size` 派生），间距统一走 `calc(Npx * var(--density))`，页面使用共享组件，不再往单个文件里堆样式。
@@ -19,7 +21,7 @@ App 专用前端入口。Android 的完整功能界面；Web 只做直链，不�
 - `src/stores/auth.ts` 是云端账号：登录时 `client: "app"`，Bearer 存 `toolbox:auth`；`src/stores/credential-sync.ts` 负责加密 Cookie 同步，本机明文本存在 `toolbox:credential-vault`。
 - 云端地址在 `src/utils/cloud.ts`，默认 Render，构建时可用 `VITE_CLOUD_BASE_URL` 覆盖；账号和同步请求直连云端，媒体解析仍走本机。
 - 共享类型和格式化来自 `@my-toolbox/media-core`，书签 / 回收站 / JSON 纯函数来自 `@my-toolbox/toolbox-core`；`src/utils/media.ts` 只是重导出。
-- 已有单元测试 `scripts/test-media.mjs`、本地接口测试 `scripts/test-local-api.mjs`、UI 冒烟 `scripts/smoke.mjs`（含四个标签、书签新增、JSON 格式化、明暗切换 / 内置主题 / 自定义主题 / 同名主题序号 / 实时预览 / 全局快捷入口、主题变量生效与非法值拦截、设置页与解析设置入口）。
+- 已有单元测试 `scripts/test-media.mjs`、本地接口测试 `scripts/test-local-api.mjs`、UI 冒烟 `scripts/smoke.mjs`（含四个标签、书签新增、JSON 格式化、明暗切换 / 内置主题 / 自定义主题 / 同名主题序号 / 实时预览 / 全局快捷入口、主题变量生效与非法值拦截、主题包安装 → 导出 → 卸载往返、坏包拦截、设置页与解析设置入口）。`scripts/theme-fixture.mjs` 生成 `.tooltheme` 测试包，冒烟和视觉回归都走真实安装流程。
 - `scripts/visual.mjs` 用 `tests/visual/baseline` 做 6 种主题（浅色 / 深色 / 暖砂纸 / 青柠夜 / 像素 / 全量自定义）× 5 个页面的截图回归，按像素差异率比对，0.1% 以内算抗锯齿噪声；更新基线用 `pnpm -C apps/android/ui visual:update`。
 
 ## 约束
@@ -33,8 +35,10 @@ App 专用前端入口。Android 的完整功能界面；Web 只做直链，不�
 - 新增依赖前确认必要性；不要引入 UI 组件库，图标优先 lucide，其次内联 SVG。
 - `vite.config.ts` 的 `base` 保持相对路径，Android WebView 按目录加载。
 - 数据只存本机；所有 localStorage / 文件读写包 `try/catch`。
-- 自定义主题是额外主题列表，不覆盖内置浅色 / 深色；只接受 `THEME_TOKENS` 白名单里的变量（颜色、圆角、阴影、字号、字距、字重、行高倍数、`--density`、`--border-width`、`--icon-stroke`、`--motion-scale`、`--bg-image` 渐变、`--backdrop-blur`、`--font-family` 关键字），拒绝选择器、`@import`、远程 `url()`、`var()`、`image-set()` 和 JS；保存前校验，失败保留上一份可用主题。主题名写在代码第一行 `/* 主题名称: ... */`，名称重复时自动加序号。
-- 新增主题 token 时要同步 `tokens.css` 默认值、`THEME_TOKENS` 校验规则、`TOKEN_DOCS` 说明，AI 提示词会跟着 `TOKEN_DOCS` 自动生成；默认值必须做到像素级不变，再重跑视觉基线。
+- 主题包是额外主题列表，不覆盖内置浅色 / 深色；只接受 `THEME_TOKENS` 白名单里的变量（颜色、圆角、阴影、字号、字距、字重、行高倍数、`--density`、`--border-width`、`--icon-stroke`、`--motion-scale`、`--bg-image` 渐变、`--backdrop-blur`、`--font-family`），拒绝选择器、`@import`、远程 `url()`、`var()`、`image-set()` 和 JS；保存前校验，失败保留上一份可用主题。主题名写在代码第一行 `/* 主题名称: ... */`，名称重复时自动加序号。
+- `.tooltheme` 只认 `theme.json`、`fonts/*.woff2|woff|ttf`、`preview.png|jpg|jpeg|webp`、`LICENSE*`；拒绝 `..`、绝对路径、超过 30 个条目、单文件 8MB / 解压总量 16MB / 压缩包 32MB。解压只在内存里做，不落盘。同 ID 已存在时拒绝安装，不静默覆盖。
+- 主题文本里永远不能出现 `url()`：字体由作者只声明 `family`，地址由 `runtime.ts` 生成（内置用构建产物地址，外部包用 `URL.createObjectURL`），切换或卸载时要 `revokeObjectURL`。
+- 新增主题 token 时要同步 `tokens.css` 默认值、`themes/tokens.ts` 的 `THEME_TOKENS` 与 `TOKEN_DOCS`、对应样式替换，AI 提示词会跟着 `TOKEN_DOCS` 自动生成；默认值必须做到像素级不变，再重跑视觉基线。内置包不需要逐条抄变量，改了默认值仍要确认它们在包里的版本是否同步。
 - App 不要求用户手填服务地址或 Token；`local-api.js` 启动时自动写入。设置里保留外观、画质、历史、Cookie、第三方、文件名模板和「账号与同步」。
 - Cookie 同步只对 App scope 生效；拉取后必须写进本地接口的 `/api/credentials`，不要另建解析路径。删除云端副本时必须同时关闭同步开关。
 - Cookie 明文只留在 `toolbox-native` SharedPreferences 和 WebView localStorage；上传走共享客户端 `/api/sync/credentials`，不要发给第三方。

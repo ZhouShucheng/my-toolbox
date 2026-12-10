@@ -312,6 +312,60 @@
   accent-color: var(--primary);
 }
 
+.appearance-file-input {
+  display: none;
+}
+
+.appearance-pack-list {
+  display: grid;
+  gap: calc(6px * var(--density));
+  margin: 0;
+  padding: calc(8px * var(--density)) 0 0;
+  list-style: none;
+  border-top: var(--border-width) solid var(--border);
+}
+
+.appearance-pack-item {
+  display: flex;
+  align-items: center;
+  gap: calc(9px * var(--density));
+  min-width: 0;
+  padding: calc(8px * var(--density)) calc(10px * var(--density));
+  border: var(--border-width) solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+
+.appearance-pack-icon {
+  flex: none;
+  color: var(--muted);
+}
+
+.appearance-pack-info {
+  display: grid;
+  flex: 1;
+  gap: calc(2px * var(--density));
+  min-width: 0;
+}
+
+.appearance-pack-name {
+  overflow: hidden;
+  color: var(--text);
+  font-size: var(--fs-md);
+  font-weight: var(--weight-strong);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.appearance-pack-meta {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+
+.appearance-pack-item .appearance-link {
+  flex: none;
+}
+
 /* 自定义主题编辑器 */
 
 .theme-editor {
@@ -511,7 +565,15 @@
   cursor: not-allowed;
 }
 
+.appearance-link.is-danger {
+  color: var(--danger);
+}
+
 .appearance-transfer-notice {
-  color: var(--muted);
+  color: var(--success);
   font-size: var(--fs-sm);
+}
+
+.appearance-transfer-notice.is-error {
+  color: var(--danger);
 }

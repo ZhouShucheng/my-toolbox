@@ -17,23 +17,18 @@ const modes: Array<{ id: Extract<ThemeMode, 'system' | 'light' | 'dark'>; label:
   { id: 'dark', label: '深色' }
 ]
 
-const selectValue = computed(() => {
-  if (appearance.mode === 'preset') return `preset:${appearance.presetId}`
-  if (appearance.mode === 'custom' && appearance.activeCustomId) {
-    return `custom:${appearance.activeCustomId}`
-  }
-  return ''
-})
+const builtinPacks = computed(() =>
+  appearance.allEntries.filter((item) => item.source === 'builtin')
+)
+const customPacks = computed(() => appearance.installedPacks)
+
+const selectValue = computed(() =>
+  appearance.mode === 'pack' && appearance.activePackId ? `pack:${appearance.activePackId}` : ''
+)
 
 function onSelect(event: Event) {
   const value = (event.target as HTMLSelectElement).value
-  if (value.startsWith('preset:')) {
-    appearance.setPreset(value.slice('preset:'.length))
-    return
-  }
-  if (value.startsWith('custom:')) {
-    appearance.selectCustomTheme(value.slice('custom:'.length))
-  }
+  if (value.startsWith('pack:')) appearance.selectPack(value.slice('pack:'.length))
 }
 
 function openSettings() {
@@ -81,20 +76,20 @@ function openSettings() {
             <option value="" disabled>未启用</option>
             <optgroup label="内置主题">
               <option
-                v-for="preset in appearance.presets"
-                :key="preset.id"
-                :value="`preset:${preset.id}`"
+                v-for="entry in builtinPacks"
+                :key="entry.pack.id"
+                :value="`pack:${entry.pack.id}`"
               >
-                {{ preset.name }}
+                {{ entry.pack.name }}
               </option>
             </optgroup>
-            <optgroup v-if="appearance.customThemes.length" label="我的主题">
+            <optgroup v-if="customPacks.length" label="我的主题 / 已安装">
               <option
-                v-for="theme in appearance.customThemes"
-                :key="theme.id"
-                :value="`custom:${theme.id}`"
+                v-for="entry in customPacks"
+                :key="entry.pack.id"
+                :value="`pack:${entry.pack.id}`"
               >
-                {{ theme.name }}
+                {{ entry.pack.name }}
               </option>
             </optgroup>
           </select>

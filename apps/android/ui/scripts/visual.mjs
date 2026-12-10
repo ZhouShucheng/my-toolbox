@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { chromium } from 'playwright'
+import { themePackFile } from './theme-fixture.mjs'
 
 const APP_URL = process.env.VISUAL_URL ?? 'http://127.0.0.1:4174'
 const APP_PORT = new URL(APP_URL).port || '4174'
@@ -43,18 +44,38 @@ const CUSTOM_TOKENS = `/* 主题名称: 截图主题 */
 --bar-bg: rgba(17, 25, 36, 0.72);
 --backdrop-blur: 16px;`
 
+const CUSTOM_TOKENS_MAP = Object.fromEntries(
+  CUSTOM_TOKENS.split('\n')
+    .map((line) => line.replace(/\/\*[\s\S]*?\*\//g, '').trim())
+    .filter((line) => line.startsWith('--'))
+    .map((line) => {
+      const at = line.indexOf(':')
+      return [
+        line.slice(0, at).trim(),
+        line
+          .slice(at + 1)
+          .replace(/;$/, '')
+          .trim()
+      ]
+    })
+)
+
 const themes = [
-  { id: 'light', storage: { mode: 'light' } },
-  { id: 'dark', storage: { mode: 'dark' } },
-  { id: 'warm', storage: { mode: 'preset', presetId: 'warm' } },
-  { id: 'lime', storage: { mode: 'preset', presetId: 'lime' } },
-  { id: 'pixel', storage: { mode: 'preset', presetId: 'pixel' } },
+  { id: 'light', theme: 'light', storage: { version: 2, mode: 'light' } },
+  { id: 'dark', theme: 'dark', storage: { version: 2, mode: 'dark' } },
+  { id: 'warm', theme: 'pack', storage: { version: 2, mode: 'pack', activePackId: 'warm' } },
+  { id: 'lime', theme: 'pack', storage: { version: 2, mode: 'pack', activePackId: 'lime' } },
+  { id: 'pixel', theme: 'pack', storage: { version: 2, mode: 'pack', activePackId: 'pixel' } },
   {
     id: 'custom',
-    storage: {
-      mode: 'custom',
-      activeCustomId: 'visual-custom',
-      customThemes: [{ id: 'visual-custom', name: '截图主题', tokens: CUSTOM_TOKENS, updatedAt: 1 }]
+    theme: 'pack',
+    storage: { version: 2, mode: 'pack', activePackId: 'visual-custom' },
+    // 走真实的安装流程，包契约改了这里会跟着报错
+    install: {
+      id: 'visual-custom',
+      name: '截图主题',
+      base: 'dark',
+      tokens: CUSTOM_TOKENS_MAP
     }
   }
 ]
@@ -157,11 +178,19 @@ async function main() {
         reducedMotion: 'reduce'
       })
       const page = await context.newPage()
-      await page.goto(`${APP_URL}/#/media`)
+      await page.goto(`${APP_URL}/#/settings`)
+      if (theme.install) {
+        await page.setInputFiles('input.appearance-file-input', themePackFile(theme.install))
+        await page.waitForFunction(() => document.documentElement.dataset.theme === 'pack')
+      }
       await page.evaluate((value) => {
         localStorage.setItem('toolbox:appearance', JSON.stringify(value))
       }, theme.storage)
       await page.reload()
+      await page.waitForFunction(
+        (expected) => document.documentElement.dataset.theme === expected,
+        theme.theme
+      )
 
       for (const item of pages) {
         await page.goto(`${APP_URL}/${item.path}`)

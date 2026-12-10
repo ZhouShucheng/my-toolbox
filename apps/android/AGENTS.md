@@ -50,6 +50,7 @@ apps/android/scripts/build-apk.sh
 - 解析在设备本地：`apps/services/media-resolver` 打包出的同一份 parse bundle 在 WebView 里运行。不要为了体积把解析改走云端，也不要在 Java 里复制平台适配器。
 - 不把 Node、ffmpeg 可执行文件打进 iOS；iOS 走 AVFoundation。
 - 前端不要求用户手填服务地址或 Token；`local-api.js` 启动时把解析地址设为页面同源并写入本地占位 Token。
+- `<input type="file">`（主题包安装、书签导入、JSON 导入）由 `MainActivity` 的 `onShowFileChooser` + `startActivityForResult` 接住；选完文件用 `FileChooserParams.parseResult` 回给 WebView。不要依赖默认 `WebChromeClient`，它不会打开系统文件选择器。
 - 账号登录 / Cookie 同步由 App 前端直连云端（Bearer + `http://127.0.0.1:18787` CORS）；本地接口不处理账号。
 - 媒体行下载走 `ToolboxNative.saveUrl(url, fileName)`：`127.0.0.1` 的本地媒体由原生复制到 Downloads，远程直链仍流式写入；大于 64 MB 也不进内存。
 - 媒体下载用独立通知渠道 `toolbox-download` 显示进度；完成后改为「下载完成」并常驻，由用户划掉，失败显示「下载失败」。点击完成通知：视频 / 音频 / 图片优先用 `ACTION_VIEW` 打开播放或查看，构建该 Intent 失败时退回下载目录，其他类型直接打开下载目录；通知上另有「下载目录」动作按钮。所有 PendingIntent 用 FLAG_IMMUTABLE。

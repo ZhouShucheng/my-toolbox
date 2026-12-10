@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process'
 import { createServer } from 'node:http'
 import { existsSync, mkdirSync } from 'node:fs'
 import { chromium } from 'playwright'
+import { brokenThemePack, themePackFile } from './theme-fixture.mjs'
 
 const APP_URL = process.env.SMOKE_URL ?? 'http://127.0.0.1:4174'
 const APP_PORT = new URL(APP_URL).port || '4174'
@@ -432,8 +433,8 @@ async function main() {
     await page.getByLabel('选择自定义主题').selectOption({ label: '暖砂纸' })
     assert.equal(
       await page.evaluate(() => document.documentElement.dataset.theme),
-      'preset',
-      '选择内置主题后没有切到 preset'
+      'pack',
+      '选择内置主题后没有切到 pack'
     )
     assert(
       await page.evaluate(() =>
@@ -490,10 +491,16 @@ async function main() {
       'AI 提示词的可选变量没有带行尾注释'
     )
     await themeDialog.getByRole('button', { name: '保存主题' }).click()
+    // 保存要写 IndexedDB，等真正生效再断言
+    await page.waitForFunction(() =>
+      Boolean(
+        document.getElementById('toolbox-custom-theme')?.textContent?.includes('--primary: #ff7a45')
+      )
+    )
     assert.equal(
       await page.evaluate(() => document.documentElement.dataset.theme),
-      'custom',
-      '保存自定义主题后没有切到 custom'
+      'pack',
+      '保存自定义主题后没有切到 pack'
     )
     assert(
       await page.evaluate(() =>
@@ -609,12 +616,12 @@ async function main() {
     }
     assert.equal(
       await page.evaluate(() => document.documentElement.dataset.theme),
-      'custom',
+      'pack',
       '取消编辑后没有回到原主题'
     )
 
     // 主题 JSON 导出 / 导入
-    await page.getByRole('button', { name: '导出', exact: true }).click()
+    await page.getByRole('button', { name: '导出 JSON' }).click()
     const exportDialog = page.getByRole('dialog', { name: '导出主题' })
     await exportDialog.waitFor()
     assert(
@@ -625,7 +632,7 @@ async function main() {
     )
     await exportDialog.getByRole('button', { name: '取消' }).click()
 
-    await page.getByRole('button', { name: '导入', exact: true }).click()
+    await page.getByRole('button', { name: '导入 JSON' }).click()
     const importDialog = page.getByRole('dialog', { name: '导入主题' })
     await importDialog.waitFor()
     await importDialog
@@ -634,6 +641,11 @@ async function main() {
         '{"version":1,"type":"toolbox-theme","themes":[{"name":"导入主题","tokens":"/* 主题名称: 导入主题 */\\n--primary: #22c55e;"}]}'
       )
     await importDialog.getByRole('button', { name: '导入主题' }).click()
+    await page.waitForFunction(() => {
+      const select = document.querySelector('select[aria-label="选择自定义主题"]')
+      if (!select) return false
+      return Array.from(select.options).some((option) => option.textContent?.trim() === '导入主题')
+    })
     assert(
       await page
         .getByLabel('选择自定义主题')
@@ -641,6 +653,88 @@ async function main() {
           Array.from(element.options).some((option) => option.textContent?.trim() === '导入主题')
         ),
       '导入主题没有进入下拉列表'
+    )
+
+    // 安装 .tooltheme 主题包 → 生效 → 导出 → 卸载
+    await page.setInputFiles('input.appearance-file-input', themePackFile())
+    await page.waitForFunction(() => document.documentElement.dataset.theme === 'pack')
+    assert(
+      await page.evaluate(() =>
+        Boolean(document.getElementById('toolbox-custom-theme')?.textContent?.includes('#101820'))
+      ),
+      '安装主题包后没有生效'
+    )
+    assert(
+      await page
+        .getByLabel('选择自定义主题')
+        .evaluate((element) =>
+          Array.from(element.options).some(
+            (option) =>
+              option.textContent?.trim() === '测试主题包' &&
+              option.parentElement?.label === '已安装'
+          )
+        ),
+      '已安装主题包没有出现在下拉列表'
+    )
+    assert(
+      (await page.locator('.appearance-pack-item').first().innerText()).includes('v1.2.3'),
+      '已安装主题包没有显示版本'
+    )
+
+    // 同 ID 再装一次要被拦住，不能悄悄覆盖
+    await page.setInputFiles('input.appearance-file-input', themePackFile())
+    await page.waitForFunction(() =>
+      document
+        .querySelector('.appearance-card .appearance-transfer-notice')
+        ?.textContent?.includes('已经装过')
+    )
+
+    // 路径穿越 / 未知文件 / 非法变量 / 缺字体都要拒绝
+    for (const [kind, expect] of [
+      ['traversal', '不安全的路径'],
+      ['unknown', '不需要的文件'],
+      ['token', '不合法'],
+      ['no-font', '缺少字体文件']
+    ]) {
+      await page.setInputFiles('input.appearance-file-input', brokenThemePack(kind))
+      await page.waitForFunction(
+        (text) =>
+          Boolean(
+            document
+              .querySelector('.appearance-card .appearance-transfer-notice')
+              ?.textContent?.includes(text)
+          ),
+        expect
+      )
+    }
+    assert.equal(
+      await page.evaluate(() => document.documentElement.dataset.theme),
+      'pack',
+      '安装非法主题包后主题被改掉了'
+    )
+
+    const packDownload = page.waitForEvent('download')
+    await page.getByRole('button', { name: '导出主题包' }).click()
+    assert.equal(
+      (await packDownload).suggestedFilename(),
+      '测试主题包-1.2.3.tooltheme',
+      '导出的主题包文件名不正确'
+    )
+
+    await page.getByRole('button', { name: '卸载' }).click()
+    await page.getByRole('button', { name: '确认卸载' }).click()
+    assert(
+      await page
+        .getByLabel('选择自定义主题')
+        .evaluate((element) =>
+          Array.from(element.options).every((option) => option.textContent?.trim() !== '测试主题包')
+        ),
+      '卸载后主题包仍在下拉列表'
+    )
+    assert.equal(
+      await page.evaluate(() => document.documentElement.dataset.theme),
+      'light',
+      '卸载当前主题包后没有回到默认主题'
     )
 
     // 同名主题自动加序号，不出现两个同名项
@@ -651,6 +745,13 @@ async function main() {
       .locator('textarea.theme-textarea')
       .fill('/* 主题名称: 冒烟主题 */\n--primary: #22c55e;\n--on-primary: #06210f;')
     await duplicateDialog.getByRole('button', { name: '保存主题' }).click()
+    await page.waitForFunction(() => {
+      const select = document.querySelector('select[aria-label="选择自定义主题"]')
+      if (!select) return false
+      return Array.from(select.options).some(
+        (option) => option.textContent?.trim() === '冒烟主题 2'
+      )
+    })
     const themeSelect = page.getByLabel('选择自定义主题')
     assert(
       await themeSelect.evaluate((element) =>
@@ -663,6 +764,13 @@ async function main() {
     await duplicateEditDialog.waitFor()
     await duplicateEditDialog.getByRole('button', { name: '删除主题' }).click()
     await duplicateEditDialog.getByRole('button', { name: '确认删除' }).click()
+    await page.waitForFunction(() => {
+      const select = document.querySelector('select[aria-label="选择自定义主题"]')
+      if (!select) return false
+      return Array.from(select.options).every(
+        (option) => option.textContent?.trim() !== '冒烟主题 2'
+      )
+    })
     assert(
       await themeSelect.evaluate((element) =>
         Array.from(element.options).every((option) => option.textContent?.trim() !== '冒烟主题 2')
@@ -696,8 +804,8 @@ async function main() {
     await themeSelect.selectOption({ label: '冒烟主题' })
     assert.equal(
       await page.evaluate(() => document.documentElement.dataset.theme),
-      'custom',
-      '选择自定义主题后没有切到 custom'
+      'pack',
+      '选择自定义主题后没有切到 pack'
     )
     await page.screenshot({ path: `${SHOT_DIR}/smoke-app-settings.png`, fullPage: true })
 
@@ -706,6 +814,11 @@ async function main() {
     await editDialog.waitFor()
     await editDialog.getByRole('button', { name: '删除主题' }).click()
     await editDialog.getByRole('button', { name: '确认删除' }).click()
+    await page.waitForFunction(() => {
+      const select = document.querySelector('select[aria-label="选择自定义主题"]')
+      if (!select) return false
+      return Array.from(select.options).every((option) => option.textContent?.trim() !== '冒烟主题')
+    })
     assert(
       await page
         .getByLabel('选择自定义主题')
