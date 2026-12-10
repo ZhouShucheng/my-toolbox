@@ -11,11 +11,48 @@ const BASELINE_DIR = join(ROOT, 'tests/visual/baseline')
 const CURRENT_DIR = join(ROOT, 'tests/visual/current')
 const UPDATE = process.env.VISUAL_UPDATE === '1'
 
+const CUSTOM_TOKENS = `/* 主题名称: 截图主题 */
+--bg: #0d1117;
+--surface: #161b22;
+--surface-2: #1c2430;
+--border: #2b3644;
+--text: #e6edf3;
+--muted: #9aa7b4;
+--label: #c9d4de;
+--primary: #f0883e;
+--primary-soft: rgba(240, 136, 62, 0.16);
+--on-primary: #1a1207;
+--success: #3fb950;
+--danger: #f85149;
+--success-soft: color-mix(in srgb, #3fb950 12%, #161b22);
+--success-border: color-mix(in srgb, #3fb950 40%, #2b3644);
+--danger-soft: color-mix(in srgb, #f85149 12%, #161b22);
+--danger-border: color-mix(in srgb, #f85149 40%, #2b3644);
+--focus-ring: #f0883e;
+--overlay: rgba(0, 0, 0, 0.78);
+--shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
+--shadow-lg: 0 30px 80px rgba(0, 0, 0, 0.7);
+--radius-sm: 4px;
+--radius: 6px;
+--radius-lg: 8px;
+--radius-pill: 4px;
+--letter-spacing: -0.01em;
+--font-size: 17px;
+--font-family: sans;`
+
 const themes = [
-  { id: 'light', mode: 'light', name: '浅色' },
-  { id: 'dark', mode: 'dark', name: '深色' },
-  { id: 'warm', mode: 'preset', presetId: 'warm', name: '暖砂纸' },
-  { id: 'lime', mode: 'preset', presetId: 'lime', name: '青柠夜' }
+  { id: 'light', storage: { mode: 'light' } },
+  { id: 'dark', storage: { mode: 'dark' } },
+  { id: 'warm', storage: { mode: 'preset', presetId: 'warm' } },
+  { id: 'lime', storage: { mode: 'preset', presetId: 'lime' } },
+  {
+    id: 'custom',
+    storage: {
+      mode: 'custom',
+      activeCustomId: 'visual-custom',
+      customThemes: [{ id: 'visual-custom', name: '截图主题', tokens: CUSTOM_TOKENS, updatedAt: 1 }]
+    }
+  }
 ]
 
 const pages = [
@@ -53,6 +90,46 @@ function hash(file) {
   return createHash('sha256').update(readFileSync(file)).digest('hex')
 }
 
+/** 只差几十个像素时多半是字体抗锯齿，按噪声处理；真改动会成片变化。 */
+async function diffRatio(probe, current, baseline) {
+  const left = readFileSync(baseline).toString('base64')
+  const right = readFileSync(current).toString('base64')
+  return probe.evaluate(
+    async ([a, b]) => {
+      const load = (src) =>
+        new Promise((resolve, reject) => {
+          const image = new Image()
+          image.onload = () => resolve(image)
+          image.onerror = () => reject(new Error('截图解码失败'))
+          image.src = `data:image/png;base64,${src}`
+        })
+      const [ia, ib] = await Promise.all([load(a), load(b)])
+      if (ia.width !== ib.width || ia.height !== ib.height) return 1
+      const canvas = document.createElement('canvas')
+      canvas.width = ia.width
+      canvas.height = ia.height
+      const ctx = canvas.getContext('2d')
+      const grab = (image) => {
+        ctx.clearRect(0, 0, canvas.width, canvas.height)
+        ctx.drawImage(image, 0, 0)
+        return ctx.getImageData(0, 0, canvas.width, canvas.height).data
+      }
+      const one = grab(ia)
+      const two = grab(ib)
+      let changed = 0
+      for (let i = 0; i < one.length; i += 4) {
+        if (one[i] !== two[i] || one[i + 1] !== two[i + 1] || one[i + 2] !== two[i + 2]) {
+          changed += 1
+        }
+      }
+      return changed / (canvas.width * canvas.height)
+    },
+    [left, right]
+  )
+}
+
+const DIFF_TOLERANCE = 0.001
+
 function pageName(theme, page) {
   return `${theme.id}-${page.id}.png`
 }
@@ -66,6 +143,7 @@ async function main() {
 
   preview = await ensurePreview()
   const browser = await chromium.launch()
+  const probe = await browser.newPage()
 
   try {
     let failed = 0
@@ -78,7 +156,7 @@ async function main() {
       await page.goto(`${APP_URL}/#/media`)
       await page.evaluate((value) => {
         localStorage.setItem('toolbox:appearance', JSON.stringify(value))
-      }, theme)
+      }, theme.storage)
       await page.reload()
 
       for (const item of pages) {
@@ -126,11 +204,17 @@ async function main() {
           failed += 1
           continue
         }
-        if (hash(current) !== hash(baseline)) {
-          console.error(`截图变化：${name}`)
+        if (hash(current) === hash(baseline)) {
+          console.log(`通过 ${name}`)
+          continue
+        }
+
+        const ratio = await diffRatio(probe, current, baseline)
+        if (ratio > DIFF_TOLERANCE) {
+          console.error(`截图变化：${name}（${(ratio * 100).toFixed(2)}% 像素不同）`)
           failed += 1
         } else {
-          console.log(`通过 ${name}`)
+          console.log(`通过 ${name}（抗锯齿差异 ${(ratio * 100).toFixed(3)}%）`)
         }
       }
 

@@ -32,9 +32,9 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 14px 16px 14px
-    18px;
+  gap: calc(12px * var(--density));
+  padding: calc(14px * var(--density)) calc(16px * var(--density)) calc(14px * var(--density))
+    calc(18px * var(--density));
   border-bottom: 1px solid var(--border);
 }
 
@@ -62,7 +62,7 @@
 }
 
 .dialog-body {
-  padding: 18px;
+  padding: calc(18px * var(--density));
   overflow-y: auto;
 }
 
@@ -70,8 +70,8 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
-  gap: 8px;
-  padding: 13px 18px;
+  gap: calc(8px * var(--density));
+  padding: calc(13px * var(--density)) calc(18px * var(--density));
   border-top: 1px solid var(--border);
   background: var(--surface-2);
 }
@@ -84,8 +84,8 @@
 .form-field {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  margin-bottom: 14px;
+  gap: calc(6px * var(--density));
+  margin-bottom: calc(14px * var(--density));
 }
 
 .form-field:last-child {
@@ -101,7 +101,7 @@
 .form-field select {
   width: 100%;
   min-height: 42px;
-  padding: 0 12px;
+  padding: 0 calc(12px * var(--density));
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--surface);
@@ -111,7 +111,7 @@
 }
 
 .form-field select {
-  padding-right: 8px;
+  padding-right: calc(8px * var(--density));
 }
 
 .form-error {
@@ -121,13 +121,13 @@
 }
 
 .dialog-desc {
-  margin: 0 0 10px;
+  margin: 0 0 calc(10px * var(--density));
   font-size: var(--fs-base-sm);
   overflow-wrap: anywhere;
 }
 
 .dialog-hint {
-  margin: 8px 0 0;
+  margin: calc(8px * var(--density)) 0 0;
   color: var(--muted);
   font-size: var(--fs-md);
   line-height: 1.6;
@@ -154,15 +154,15 @@
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 10px;
+  gap: calc(10px * var(--density));
   min-height: 0;
 }
 
 .move-tree {
   flex: 1;
   min-height: 0;
-  margin: 0 -4px;
-  padding: 4px;
+  margin: 0 calc(-4px * var(--density));
+  padding: calc(4px * var(--density));
   overflow-y: auto;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
@@ -172,9 +172,9 @@
 .move-tree-row {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: calc(6px * var(--density));
   min-height: 40px;
-  padding-right: 10px;
+  padding-right: calc(10px * var(--density));
   border-radius: var(--radius-sm);
   color: var(--text);
   font-size: var(--fs-base-sm);
@@ -252,7 +252,7 @@
 
 .move-tree-badge {
   flex: none;
-  padding: 2px 6px;
+  padding: calc(2px * var(--density)) calc(6px * var(--density));
   border-radius: var(--radius-pill);
   background: var(--surface);
   color: var(--muted);
@@ -280,16 +280,16 @@
 .search-picker {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: calc(10px * var(--density));
   min-height: 0;
 }
 
 .search-field {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: calc(8px * var(--density));
   min-height: 42px;
-  padding: 0 12px;
+  padding: 0 calc(12px * var(--density));
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--surface);
@@ -321,7 +321,7 @@
 
 .search-empty {
   margin: 0;
-  padding: 20px 8px;
+  padding: calc(20px * var(--density)) calc(8px * var(--density));
   color: var(--muted);
   font-size: var(--fs-md);
   text-align: center;
@@ -330,7 +330,7 @@
 .search-list {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: calc(6px * var(--density));
   max-height: min(46vh, 360px);
   margin: 0;
   padding: 0;
@@ -341,7 +341,7 @@
 .search-result-row {
   display: flex;
   align-items: stretch;
-  gap: 2px;
+  gap: calc(2px * var(--density));
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--surface);
@@ -355,11 +355,11 @@
 .search-result-main {
   display: flex;
   align-items: flex-start;
-  gap: 9px;
+  gap: calc(9px * var(--density));
   flex: 1;
   min-width: 0;
-  padding: 10px 4px 10px
-    12px;
+  padding: calc(10px * var(--density)) calc(4px * var(--density)) calc(10px * var(--density))
+    calc(12px * var(--density));
   border: 0;
   background: transparent;
   color: inherit;
@@ -387,7 +387,7 @@
 .search-result-text {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: calc(2px * var(--density));
   min-width: 0;
 }
 
@@ -438,7 +438,7 @@
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 10px;
+  gap: calc(10px * var(--density));
   min-height: 0;
 }
 
@@ -446,7 +446,7 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: calc(8px * var(--density));
 }
 
 .trash-count {
@@ -458,7 +458,7 @@
 .trash-retention {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: calc(5px * var(--density));
   color: var(--muted);
   font-size: var(--fs-md);
 }
@@ -466,7 +466,7 @@
 .trash-retention input {
   width: 60px;
   height: 32px;
-  padding: 0 6px;
+  padding: 0 calc(6px * var(--density));
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--surface);
@@ -506,10 +506,10 @@
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 8px;
+  gap: calc(8px * var(--density));
   min-height: 0;
-  margin: 0 -4px;
-  padding: 4px;
+  margin: 0 calc(-4px * var(--density));
+  padding: calc(4px * var(--density));
   overflow-y: auto;
   list-style: none;
 }
@@ -517,8 +517,8 @@
 .trash-row {
   display: flex;
   align-items: flex-start;
-  gap: 9px;
-  padding: 10px;
+  gap: calc(9px * var(--density));
+  padding: calc(10px * var(--density));
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--surface);
@@ -544,7 +544,7 @@
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 2px;
+  gap: calc(2px * var(--density));
   min-width: 0;
 }
 
@@ -572,12 +572,12 @@
   display: flex;
   flex: none;
   flex-direction: column;
-  gap: 4px;
+  gap: calc(4px * var(--density));
 }
 
 .trash-actions .btn {
   min-height: 32px;
-  padding: 0 8px;
+  padding: 0 calc(8px * var(--density));
   font-size: var(--fs-sm);
 }
 
@@ -587,7 +587,7 @@
 
 .trash-empty {
   margin: 0;
-  padding: 40px 8px;
+  padding: calc(40px * var(--density)) calc(8px * var(--density));
   color: var(--muted);
   font-size: var(--fs-md);
   text-align: center;
@@ -596,9 +596,9 @@
 .duplicate-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: calc(8px * var(--density));
   max-height: 220px;
-  margin: 12px 0 0;
+  margin: calc(12px * var(--density)) 0 0;
   padding: 0;
   overflow-y: auto;
   list-style: none;
@@ -607,8 +607,8 @@
 .duplicate-list li {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding: 9px 11px;
+  gap: calc(2px * var(--density));
+  padding: calc(9px * var(--density)) calc(11px * var(--density));
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--surface-2);
@@ -686,12 +686,12 @@
   flex-wrap: wrap;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 18px;
+  gap: calc(16px * var(--density));
+  margin-bottom: calc(18px * var(--density));
 }
 
 .tool-title h1 {
-  margin: 0 0 4px;
+  margin: 0 0 calc(4px * var(--density));
   font-size: clamp(20px, 4.4vw, 26px);
   letter-spacing: var(--letter-spacing);
 }
@@ -699,8 +699,8 @@
 .tool-heading {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin-bottom: 4px;
+  gap: calc(8px * var(--density));
+  margin-bottom: calc(4px * var(--density));
 }
 
 .tool-heading h1 {
@@ -710,7 +710,7 @@
 .tool-heading-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: calc(6px * var(--density));
 }
 
 .tool-title p {
@@ -722,5 +722,5 @@
 .tool-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: calc(8px * var(--density));
 }

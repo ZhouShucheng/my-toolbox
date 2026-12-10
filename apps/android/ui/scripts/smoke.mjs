@@ -487,6 +487,79 @@ async function main() {
       '自定义主题字号没有作用到页面标题'
     )
 
+    // 扩展变量：圆角 / 密度 / 字距 / 字体 / 遮罩 / color-scheme
+    await page.getByRole('button', { name: '编辑当前主题' }).click()
+    const tokensDialog = page.getByRole('dialog', { name: '编辑自定义主题' })
+    await tokensDialog.waitFor()
+    await tokensDialog.locator('.theme-token-docs > summary').click()
+    await tokensDialog.locator('.theme-token-row').filter({ hasText: '--shadow' }).first().click()
+    assert(
+      (await tokensDialog.locator('textarea.theme-textarea').inputValue()).includes('--shadow:'),
+      '点击变量说明没有插入变量'
+    )
+    await tokensDialog
+      .locator('textarea.theme-textarea')
+      .fill(
+        [
+          '/* 主题名称: 冒烟主题 */',
+          '--bg: #0d1117;',
+          '--surface: #161b22;',
+          '--text: #e6edf3;',
+          '--primary: #f0883e;',
+          '--radius-sm: 4px;',
+          '--density: 1.05;',
+          '--letter-spacing: -0.005em;',
+          '--font-family: serif;',
+          '--overlay: rgba(0, 0, 0, 0.8);'
+        ].join('\n')
+      )
+    const themeMetrics = await page.evaluate(() => {
+      const root = getComputedStyle(document.documentElement)
+      const card = document.querySelector('.settings-page .settings-card')
+      const layer = document.querySelector('.dialog-layer')
+      const title = document.querySelector('.tool-title h1')
+      const button = document.querySelector('.btn')
+      return {
+        scheme: root.colorScheme,
+        font: getComputedStyle(document.body).fontFamily,
+        cardGap: card ? getComputedStyle(card).marginBottom : '',
+        overlay: layer ? getComputedStyle(layer).backgroundColor : '',
+        letter: title ? getComputedStyle(title).letterSpacing : '',
+        radius: button ? getComputedStyle(button).borderTopLeftRadius : ''
+      }
+    })
+    assert.equal(themeMetrics.scheme, 'dark', '深色自定义主题没有自动切换 color-scheme')
+    assert(themeMetrics.font.includes('serif'), '--font-family: serif 没有作用到正文')
+    assert.equal(themeMetrics.radius, '4px', '--radius-sm 没有作用到按钮')
+    assert.equal(themeMetrics.cardGap, '12.6px', '--density 没有作用到间距')
+    assert.equal(themeMetrics.overlay, 'rgba(0, 0, 0, 0.8)', '--overlay 没有作用到弹层遮罩')
+    assert(Math.abs(parseFloat(themeMetrics.letter)) < 0.5, '--letter-spacing 没有作用到页面标题')
+    await tokensDialog.getByRole('button', { name: '取消' }).click()
+
+    // 非法变量要被拦住
+    const invalidTokens = [
+      { tokens: '--nope: 1;', expect: '不支持变量' },
+      { tokens: '--density: 1.4;', expect: '0.95 到 1.05' },
+      { tokens: '--font-family: 微软雅黑;', expect: 'sans / serif / mono' },
+      { tokens: '--bg: var(--text);', expect: '不允许的内容' },
+      { tokens: '--font-size: 10vw;', expect: '固定字号' }
+    ]
+    for (const item of invalidTokens) {
+      await page.getByRole('button', { name: '新建', exact: true }).click()
+      const dialog = page.getByRole('dialog', { name: '新建自定义主题' })
+      await dialog.waitFor()
+      await dialog.locator('textarea.theme-textarea').fill(item.tokens)
+      await dialog.getByRole('button', { name: '保存主题' }).click()
+      const message = await dialog.locator('.theme-error').innerText()
+      assert(message.includes(item.expect), `非法主题 ${item.tokens} 的提示不正确：${message}`)
+      await dialog.getByRole('button', { name: '取消' }).click()
+    }
+    assert.equal(
+      await page.evaluate(() => document.documentElement.dataset.theme),
+      'custom',
+      '取消编辑后没有回到原主题'
+    )
+
     // 主题 JSON 导出 / 导入
     await page.getByRole('button', { name: '导出', exact: true }).click()
     const exportDialog = page.getByRole('dialog', { name: '导出主题' })

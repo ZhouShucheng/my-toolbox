@@ -79,7 +79,7 @@
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     width: 100%;
-    margin-bottom: 12px;
+    margin-bottom: calc(12px * var(--density));
   }
 
   .bookmark-sticky {
@@ -110,14 +110,14 @@
 
   .selection-bar {
     align-items: stretch;
-    padding: 10px;
+    padding: calc(10px * var(--density));
   }
 
   .selection-actions {
     width: 100%;
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 6px;
+    gap: calc(6px * var(--density));
   }
 
   .selection-actions .btn {
@@ -133,7 +133,7 @@
   }
 
   .bookmark-row {
-    padding: 8px;
+    padding: calc(8px * var(--density));
   }
 
   .bookmark-actions {
@@ -141,7 +141,7 @@
   }
 
   .dialog-body {
-    padding: 16px;
+    padding: calc(16px * var(--density));
   }
 
   .dialog-card.is-tall {
@@ -186,7 +186,7 @@
   }
 
   .options-bar {
-    gap: 10px;
+    gap: calc(10px * var(--density));
   }
 
   .btn {

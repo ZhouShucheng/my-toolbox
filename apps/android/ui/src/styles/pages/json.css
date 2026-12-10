@@ -5,9 +5,9 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
-  margin-bottom: 14px;
-  padding: 10px 12px;
+  gap: calc(12px * var(--density));
+  margin-bottom: calc(14px * var(--density));
+  padding: calc(10px * var(--density)) calc(12px * var(--density));
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--surface);
@@ -17,7 +17,7 @@
 .option-group {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: calc(8px * var(--density));
 }
 
 .option-label {
@@ -27,7 +27,7 @@
 
 .segmented {
   display: inline-flex;
-  padding: 3px;
+  padding: calc(3px * var(--density));
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--surface-2);
@@ -35,7 +35,7 @@
 
 .segmented button {
   min-height: 30px;
-  padding: 0 10px;
+  padding: 0 calc(10px * var(--density));
   border: 0;
   border-radius: var(--radius-xs);
   background: transparent;
@@ -55,7 +55,7 @@
 .check {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: calc(7px * var(--density));
   font-size: var(--fs-md);
   cursor: pointer;
   user-select: none;
@@ -77,7 +77,7 @@
 .editors {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 14px;
+  gap: calc(14px * var(--density));
 }
 
 .panel {
@@ -103,16 +103,16 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 9px 10px 9px
-    14px;
+  gap: calc(8px * var(--density));
+  padding: calc(9px * var(--density)) calc(10px * var(--density)) calc(9px * var(--density))
+    calc(14px * var(--density));
   border-bottom: 1px solid var(--border);
 }
 
 .panel-title {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: calc(6px * var(--density));
   color: var(--muted);
   font-size: var(--fs-md);
   font-weight: 600;
@@ -120,7 +120,7 @@
 
 .panel-tools {
   display: flex;
-  gap: 4px;
+  gap: calc(4px * var(--density));
 }
 
 .code-area {
@@ -129,7 +129,7 @@
   min-height: 240px;
   max-height: 70vh;
   margin: 0;
-  padding: 14px;
+  padding: calc(14px * var(--density));
   border: 0;
   background: transparent;
   color: var(--text);
@@ -164,8 +164,8 @@ textarea.code-area {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 8px 14px;
+  gap: calc(8px * var(--density));
+  padding: calc(8px * var(--density)) calc(14px * var(--density));
   border-top: 1px solid var(--border);
   color: var(--muted);
   font-size: var(--fs-sm);
@@ -188,9 +188,9 @@ textarea.code-area {
 .status {
   display: flex;
   align-items: flex-start;
-  gap: 9px;
-  margin-top: 14px;
-  padding: 12px 14px;
+  gap: calc(9px * var(--density));
+  margin-top: calc(14px * var(--density));
+  padding: calc(12px * var(--density)) calc(14px * var(--density));
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--surface);
@@ -199,14 +199,14 @@ textarea.code-area {
 
 .status-icon {
   flex: none;
-  margin-top: 1px;
+  margin-top: calc(1px * var(--density));
 }
 
 .status-text {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 2px;
+  gap: calc(2px * var(--density));
   min-width: 0;
 }
 
@@ -224,7 +224,7 @@ textarea.code-area {
   flex: none;
   width: 8px;
   height: 8px;
-  margin-top: 6px;
+  margin-top: calc(6px * var(--density));
   border-radius: 50%;
   background: var(--muted);
 }
@@ -260,7 +260,7 @@ textarea.code-area {
   justify-content: center;
   width: 34px;
   height: 34px;
-  margin: -5px -6px -5px 0;
+  margin: calc(-5px * var(--density)) calc(-6px * var(--density)) calc(-5px * var(--density)) 0;
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
@@ -300,7 +300,7 @@ textarea.code-area {
 .options-bar {
   border-radius: var(--radius-lg);
   box-shadow: none;
-  padding: 12px 14px;
+  padding: calc(12px * var(--density)) calc(14px * var(--density));
 }
 
 .option-label {
@@ -346,7 +346,7 @@ textarea.code-area {
   }
 
   .options-bar {
-    gap: 10px;
+    gap: calc(10px * var(--density));
   }
 }
 
@@ -357,7 +357,7 @@ textarea.code-area {
 }
 
 .panel-head {
-  padding: 11px 14px;
+  padding: calc(11px * var(--density)) calc(14px * var(--density));
 }
 
 .panel-title {

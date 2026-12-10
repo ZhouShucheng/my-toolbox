@@ -49,8 +49,8 @@ body {
   width: 100%;
   max-width: 1120px;
   margin: 0 auto;
-  padding: 22px max(16px, env(safe-area-inset-right))
-    28px max(16px, env(safe-area-inset-left));
+  padding: calc(22px * var(--density)) max(calc(16px * var(--density)), env(safe-area-inset-right))
+    calc(28px * var(--density)) max(calc(16px * var(--density)), env(safe-area-inset-left));
 }
 
 /* ---------- 工具页 ---------- */
@@ -58,8 +58,8 @@ body {
 .back-link {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  margin-bottom: 6px;
+  gap: calc(4px * var(--density));
+  margin-bottom: calc(6px * var(--density));
   color: var(--muted);
   font-size: var(--fs-md);
   text-decoration: none;

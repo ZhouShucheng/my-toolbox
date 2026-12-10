@@ -2,19 +2,19 @@
 /* ---------- 首页 ---------- */
 
 .home {
-  padding-top: 10px;
+  padding-top: calc(10px * var(--density));
 }
 
 .home-hero {
   max-width: 620px;
-  margin-bottom: 26px;
+  margin-bottom: calc(26px * var(--density));
 }
 
 .home-eyebrow {
   display: inline-flex;
   align-items: center;
-  margin: 0 0 10px;
-  padding: 4px 10px;
+  margin: 0 0 calc(10px * var(--density));
+  padding: calc(4px * var(--density)) calc(10px * var(--density));
   border-radius: var(--radius-pill);
   background: var(--primary-soft);
   color: var(--primary);
@@ -23,7 +23,7 @@
 }
 
 .home-hero h1 {
-  margin: 0 0 8px;
+  margin: 0 0 calc(8px * var(--density));
   font-size: clamp(24px, 5vw, 34px);
   line-height: 1.2;
   letter-spacing: -0.02em;
@@ -38,14 +38,14 @@
 .tool-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 14px;
+  gap: calc(14px * var(--density));
 }
 
 .tool-card {
   display: flex;
   align-items: flex-start;
-  gap: 14px;
-  padding: 18px;
+  gap: calc(14px * var(--density));
+  padding: calc(18px * var(--density));
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--surface);
@@ -85,7 +85,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: calc(8px * var(--density));
 }
 
 .tool-card-head h2 {
@@ -107,7 +107,7 @@
 }
 
 .tool-card-desc {
-  margin-top: 4px;
+  margin-top: calc(4px * var(--density));
   color: var(--muted);
   font-size: var(--fs-md);
   line-height: 1.55;
@@ -116,12 +116,12 @@
 .tool-card-tags {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 10px;
+  gap: calc(6px * var(--density));
+  margin-top: calc(10px * var(--density));
 }
 
 .tool-card-tags span {
-  padding: 2px 8px;
+  padding: calc(2px * var(--density)) calc(8px * var(--density));
   border-radius: var(--radius-pill);
   background: var(--surface-2);
   color: var(--muted);
@@ -148,12 +148,12 @@
 
 .tool-grid {
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: 12px;
+  gap: calc(12px * var(--density));
 }
 
 .tool-card {
-  gap: 12px;
-  padding: 16px;
+  gap: calc(12px * var(--density));
+  padding: calc(16px * var(--density));
   border-radius: var(--radius-lg);
   box-shadow: none;
 }

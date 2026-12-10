@@ -4,9 +4,9 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: calc(6px * var(--density));
   min-height: 40px;
-  padding: 0 14px;
+  padding: 0 calc(14px * var(--density));
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--surface);
@@ -84,7 +84,7 @@
 
 .btn-sm {
   min-height: 32px;
-  padding: 0 10px;
+  padding: 0 calc(10px * var(--density));
   border-radius: var(--radius-sm);
   font-size: var(--fs-md);
 }
@@ -94,7 +94,7 @@
 .editors {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 14px;
+  gap: calc(14px * var(--density));
 }
 
 .panel {
@@ -120,16 +120,16 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 9px 10px 9px
-    14px;
+  gap: calc(8px * var(--density));
+  padding: calc(9px * var(--density)) calc(10px * var(--density)) calc(9px * var(--density))
+    calc(14px * var(--density));
   border-bottom: 1px solid var(--border);
 }
 
 .panel-title {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: calc(6px * var(--density));
   color: var(--muted);
   font-size: var(--fs-md);
   font-weight: 600;
@@ -137,7 +137,7 @@
 
 .panel-tools {
   display: flex;
-  gap: 4px;
+  gap: calc(4px * var(--density));
 }
 
 .code-area {
@@ -146,7 +146,7 @@
   min-height: 240px;
   max-height: 70vh;
   margin: 0;
-  padding: 14px;
+  padding: calc(14px * var(--density));
   border: 0;
   background: transparent;
   color: var(--text);
@@ -178,7 +178,7 @@ textarea.code-area {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: calc(10px * var(--density));
   color: var(--muted);
   font-size: var(--fs-md);
 }
@@ -191,8 +191,8 @@ textarea.code-area {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 8px 14px;
+  gap: calc(8px * var(--density));
+  padding: calc(8px * var(--density)) calc(14px * var(--density));
   border-top: 1px solid var(--border);
   color: var(--muted);
   font-size: var(--fs-sm);
@@ -209,7 +209,7 @@ textarea.code-area {
   width: 1px;
   height: 1px;
   padding: 0;
-  margin: -1px;
+  margin: calc(-1px * var(--density));
   overflow: hidden;
   clip: rect(0 0 0 0);
   white-space: nowrap;
@@ -225,7 +225,7 @@ textarea.code-area {
 }
 
 .panel-head {
-  padding: 11px 14px;
+  padding: calc(11px * var(--density)) calc(14px * var(--density));
 }
 
 .panel-title {
@@ -264,15 +264,15 @@ select:focus-visible {
 }
 
 .dialog-body {
-  padding: 16px;
+  padding: calc(16px * var(--density));
 }
 
 .dialog-foot {
-  padding-bottom: 14px;
+  padding-bottom: calc(14px * var(--density));
 }
 
 .tool-head {
-  margin-bottom: 16px;
+  margin-bottom: calc(16px * var(--density));
 }
 
 .tool-title h1 {
@@ -321,11 +321,11 @@ select:focus-visible {
   }
 
   .dialog-body {
-    padding: 16px;
+    padding: calc(16px * var(--density));
   }
 
   .dialog-foot {
-    padding-bottom: calc(14px + env(safe-area-inset-bottom));
+    padding-bottom: calc(14px * var(--density) + env(safe-area-inset-bottom));
   }
 
   .code-area {
@@ -338,8 +338,8 @@ select:focus-visible {
 .app-empty {
   display: grid;
   place-items: center;
-  gap: 8px;
-  padding: 28px 16px;
+  gap: calc(8px * var(--density));
+  padding: calc(28px * var(--density)) calc(16px * var(--density));
   color: var(--muted);
   text-align: center;
 }
@@ -360,13 +360,13 @@ select:focus-visible {
 }
 
 .app-empty .btn {
-  margin-top: 4px;
+  margin-top: calc(4px * var(--density));
 }
 
 .app-loading {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: calc(8px * var(--density));
   color: var(--muted);
   font-size: var(--fs-sm);
   line-height: 1.5;
@@ -379,8 +379,8 @@ select:focus-visible {
 .app-error {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
-  padding: 12px 14px;
+  gap: calc(8px * var(--density));
+  padding: calc(12px * var(--density)) calc(14px * var(--density));
   border: 1px solid var(--danger-border);
   border-radius: var(--radius);
   background: var(--danger-soft);
@@ -391,7 +391,7 @@ select:focus-visible {
 
 .app-error-body {
   display: grid;
-  gap: 6px;
+  gap: calc(6px * var(--density));
   min-width: 0;
 }
 
