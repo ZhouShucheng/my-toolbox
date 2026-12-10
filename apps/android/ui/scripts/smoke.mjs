@@ -255,10 +255,12 @@ async function main() {
   preview = await ensurePreview()
 
   const browser = await chromium.launch()
-  const page = await browser.newPage({
+  const context = await browser.newContext({
     viewport: { width: 390, height: 844 },
-    acceptDownloads: true
+    acceptDownloads: true,
+    permissions: ['clipboard-read', 'clipboard-write']
   })
+  const page = await context.newPage()
   const consoleErrors = []
   page.on('console', (message) => {
     if (message.type() === 'error') {
@@ -464,6 +466,17 @@ async function main() {
       (await themeDialog.locator('.theme-ai-notice').innerText()).includes('已复制'),
       '复制主题代码没有成功提示'
     )
+    await themeDialog.getByRole('button', { name: '问 AI' }).click()
+    const aiPrompt = await page.evaluate(() => navigator.clipboard.readText())
+    assert(aiPrompt.includes('/* 主题名称: 夜间橙 */'), 'AI 提示词没有给出主题模板')
+    assert(
+      aiPrompt.includes('--bg（页面底色）') && aiPrompt.includes('--on-primary'),
+      'AI 提示词没有列出基础变量和用途'
+    )
+    assert(
+      aiPrompt.includes('--density') && aiPrompt.includes('--radius-pill'),
+      'AI 提示词没有列出可选变量'
+    )
     await themeDialog.getByRole('button', { name: '保存主题' }).click()
     assert.equal(
       await page.evaluate(() => document.documentElement.dataset.theme),
@@ -491,12 +504,6 @@ async function main() {
     await page.getByRole('button', { name: '编辑当前主题' }).click()
     const tokensDialog = page.getByRole('dialog', { name: '编辑自定义主题' })
     await tokensDialog.waitFor()
-    await tokensDialog.locator('.theme-token-docs > summary').click()
-    await tokensDialog.locator('.theme-token-row').filter({ hasText: '--shadow' }).first().click()
-    assert(
-      (await tokensDialog.locator('textarea.theme-textarea').inputValue()).includes('--shadow:'),
-      '点击变量说明没有插入变量'
-    )
     await tokensDialog
       .locator('textarea.theme-textarea')
       .fill(

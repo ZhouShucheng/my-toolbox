@@ -10,7 +10,7 @@ App 专用前端入口。Android 的完整功能界面；Web 只做直链，不�
 - `src/views/ToolsView.vue` 列出工具；`src/views/JsonView.vue` 是 JSON 格式化 / 压缩 / 校验。
 - `src/views/SettingsView.vue`：外观（明暗模式 / 自定义主题）、账号、书签同步、平台 Cookie 同步、解析设置入口；设置项使用 `settings-row` 列表行，样式在 `src/styles/settings.css`。
 - `src/stores/appearance.ts` 保存明暗模式与多套自定义主题（`toolbox:appearance`）；内置浅色 / 深色与自定义主题互不影响。自定义主题只接受白名单里的 28 个 CSS 变量（`THEME_TOKENS`），不执行任意 CSS / JS；主题名从代码第一行 `/* 主题名称: ... */` 读取，重名自动加序号。自定义主题和预设会按 `--bg` 亮度自动补 `color-scheme`，原生控件不会串色。
-- `src/components/AppearanceCard.vue` 只展示当前启用的自定义主题，其他主题放在一行下拉里切换；新建 / 编辑没有独立名称输入框，代码框下方有「问 AI」、复制代码、粘贴代码，以及可展开的「全部变量说明」（点一条插到光标处）。编辑时实时预览，取消恢复原主题；支持主题 JSON 导入 / 导出。
+- `src/components/AppearanceCard.vue` 只展示当前启用的自定义主题，其他主题放在一行下拉里切换；新建 / 编辑没有独立名称输入框，代码框下方有「问 AI」、复制代码、粘贴代码。编辑时实时预览，取消恢复原主题；支持主题 JSON 导入 / 导出。「问 AI」复制的提示词包含完整主题模板、全部变量用途和取值限制，由 `TOKEN_DOCS` 生成，加变量时不用再手改文案。
 - `src/components/AppEmpty.vue`、`AppLoading.vue`、`AppError.vue` 是统一空 / 加载 / 错误状态组件，Media、Bookmarks、JSON 已接入。
 - `src/components/ThemeQuickButton.vue` 在非设置页提供全局快捷主题入口；`src/stores/appearance.ts` 还提供暖砂纸 / 青柠夜内置主题，和用户主题一起在下拉里选择。
 - 样式拆为 `styles/tokens.css`、`base.css`、`dialogs.css`、`components.css`、`responsive.css`、`pages/*.css` 与 `settings.css`；字号统一走 `--fs-*` token（由 `--font-size` 派生），间距统一走 `calc(Npx * var(--density))`，页面使用共享组件，不再往单个文件里堆样式。

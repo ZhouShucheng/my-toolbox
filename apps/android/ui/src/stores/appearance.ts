@@ -118,44 +118,209 @@ export interface TokenDoc {
   name: string
   label: string
   hint: string
+  /** 写进 AI 提示词的用途说明 */
+  desc: string
   optional: boolean
 }
 
-/** 编辑器和 AI 提示词共用的变量说明，顺序即展示顺序。 */
+/** 主题变量的唯一事实来源：AI 提示词和校验白名单都从这里取。 */
 export const TOKEN_DOCS: TokenDoc[] = [
-  { name: '--bg', label: '页面底色', hint: '#f5f7fa', optional: false },
-  { name: '--surface', label: '卡片 / 弹窗底色', hint: '#ffffff', optional: false },
-  { name: '--surface-2', label: '次级填充', hint: '#eef2f7', optional: false },
-  { name: '--border', label: '描边 / 分隔线', hint: '#dfe5ee', optional: false },
-  { name: '--text', label: '主文字', hint: '#0b1220', optional: false },
-  { name: '--muted', label: '次要文字', hint: '#5f6f84', optional: false },
-  { name: '--primary', label: '主色', hint: '#2f6bff', optional: false },
-  { name: '--primary-soft', label: '主色浅底', hint: 'rgba(47, 107, 255, 0.12)', optional: false },
-  { name: '--on-primary', label: '主色上的文字', hint: '#ffffff', optional: false },
-  { name: '--success', label: '成功色', hint: '#0f9f6e', optional: false },
-  { name: '--danger', label: '错误 / 危险色', hint: '#e5484d', optional: false },
-  { name: '--radius', label: '卡片圆角', hint: '12px', optional: false },
-  { name: '--font-size', label: '基准字号', hint: '16px', optional: false },
-  { name: '--label', label: '第三级文字', hint: '由 text / muted 混色', optional: true },
-  { name: '--success-soft', label: '成功提示底色', hint: 'success 10%', optional: true },
-  { name: '--success-border', label: '成功提示描边', hint: 'success 35%', optional: true },
-  { name: '--danger-soft', label: '错误提示底色', hint: 'danger 10%', optional: true },
-  { name: '--danger-border', label: '错误提示描边', hint: 'danger 35%', optional: true },
-  { name: '--focus-ring', label: '键盘焦点圈', hint: '跟随主色', optional: true },
-  { name: '--overlay', label: '弹层遮罩', hint: 'rgba(2, 6, 23, 0.58)', optional: true },
-  { name: '--shadow', label: '卡片阴影', hint: '0 1px 2px rgba(15, 23, 42, 0.04)', optional: true },
+  {
+    name: '--bg',
+    label: '页面底色',
+    hint: '#f5f7fa',
+    desc: '页面最底层背景色，整个界面的基调',
+    optional: false
+  },
+  {
+    name: '--surface',
+    label: '卡片底色',
+    hint: '#ffffff',
+    desc: '卡片、面板、弹窗的底色，要和 --bg 有明暗差才能看出层次',
+    optional: false
+  },
+  {
+    name: '--surface-2',
+    label: '次级填充',
+    hint: '#eef2f7',
+    desc: '输入框、标签页轨道、选中项的填充底色',
+    optional: false
+  },
+  {
+    name: '--border',
+    label: '描边 / 分隔线',
+    hint: '#dfe5ee',
+    desc: '所有边框、分隔线、滚动条的颜色',
+    optional: false
+  },
+  {
+    name: '--text',
+    label: '主文字',
+    hint: '#0b1220',
+    desc: '正文和标题的主色，和 --bg 的对比度要足够高',
+    optional: false
+  },
+  {
+    name: '--muted',
+    label: '次要文字',
+    hint: '#5f6f84',
+    desc: '说明、提示、时间等次要信息，比 --text 弱一档但仍要看得清',
+    optional: false
+  },
+  {
+    name: '--primary',
+    label: '主色',
+    hint: '#2f6bff',
+    desc: '主按钮、链接、激活态、进度条的品牌色',
+    optional: false
+  },
+  {
+    name: '--primary-soft',
+    label: '主色浅底',
+    hint: 'rgba(47, 107, 255, 0.12)',
+    desc: '主色的半透明底色，用于选中块和徽标，写成 rgba(主色, 0.12~0.18)',
+    optional: false
+  },
+  {
+    name: '--on-primary',
+    label: '主色上的文字',
+    hint: '#ffffff',
+    desc: '主色按钮上的文字色，必须和 --primary 有对比',
+    optional: false
+  },
+  {
+    name: '--success',
+    label: '成功色',
+    hint: '#0f9f6e',
+    desc: '成功提示、已连接状态的颜色',
+    optional: false
+  },
+  {
+    name: '--danger',
+    label: '危险色',
+    hint: '#e5484d',
+    desc: '错误提示和删除类危险操作的颜色',
+    optional: false
+  },
+  {
+    name: '--radius',
+    label: '卡片圆角',
+    hint: '12px',
+    desc: '普通卡片和面板的圆角，常用 10~16px',
+    optional: false
+  },
+  {
+    name: '--font-size',
+    label: '基准字号',
+    hint: '16px',
+    desc: '全站基准字号，其它字号都由它按比例派生；只能写固定 px（14~18px）',
+    optional: false
+  },
+  {
+    name: '--label',
+    label: '第三级文字',
+    hint: '由 text / muted 混色',
+    desc: '比 --muted 再弱一档的标签文字，不写就由 --text 和 --muted 自动混出来',
+    optional: true
+  },
+  {
+    name: '--success-soft',
+    label: '成功提示底色',
+    hint: 'success 10% 混 surface',
+    desc: '成功提示条的背景色，一般用 --success 的低透明度版本',
+    optional: true
+  },
+  {
+    name: '--success-border',
+    label: '成功提示描边',
+    hint: 'success 35% 混 border',
+    desc: '成功提示条的描边色',
+    optional: true
+  },
+  {
+    name: '--danger-soft',
+    label: '错误提示底色',
+    hint: 'danger 10% 混 surface',
+    desc: '错误提示条的背景色',
+    optional: true
+  },
+  {
+    name: '--danger-border',
+    label: '错误提示描边',
+    hint: 'danger 35% 混 border',
+    desc: '错误提示条的描边色',
+    optional: true
+  },
+  {
+    name: '--focus-ring',
+    label: '焦点圈',
+    hint: '跟随主色',
+    desc: '键盘和触控聚焦时的外圈颜色，一般等于 --primary',
+    optional: true
+  },
+  {
+    name: '--overlay',
+    label: '弹层遮罩',
+    hint: 'rgba(2, 6, 23, 0.58)',
+    desc: '弹窗背后压暗屏幕的遮罩，rgba 值；浅色主题 0.4~0.6，深色主题 0.6~0.8',
+    optional: true
+  },
+  {
+    name: '--shadow',
+    label: '卡片阴影',
+    hint: '0 1px 2px rgba(15, 23, 42, 0.04)',
+    desc: '卡片和面板的投影，想要扁平风就写 none',
+    optional: true
+  },
   {
     name: '--shadow-lg',
     label: '弹窗阴影',
-    hint: '0 24px 60px rgba(15, 23, 42, 0.3)',
+    hint: '0 20px 60px rgba(2, 6, 23, 0.24)',
+    desc: '弹窗和底部弹层的投影，比 --shadow 更重',
     optional: true
   },
-  { name: '--radius-sm', label: '按钮 / 输入框圆角', hint: '10px', optional: true },
-  { name: '--radius-lg', label: '大卡片 / 弹窗圆角', hint: '16px', optional: true },
-  { name: '--radius-pill', label: '胶囊圆角', hint: '999px', optional: true },
-  { name: '--letter-spacing', label: '标题字距', hint: '-0.035em', optional: true },
-  { name: '--density', label: '间距密度（0.95–1.05）', hint: '1', optional: true },
-  { name: '--font-family', label: '字体（sans / serif / mono）', hint: 'sans', optional: true }
+  {
+    name: '--radius-sm',
+    label: '按钮圆角',
+    hint: '10px',
+    desc: '按钮、输入框、小标签的圆角，常用 8~12px',
+    optional: true
+  },
+  {
+    name: '--radius-lg',
+    label: '大卡片圆角',
+    hint: '16px',
+    desc: '大卡片、弹窗、底部弹层的圆角，一般比 --radius 大 2~6px',
+    optional: true
+  },
+  {
+    name: '--radius-pill',
+    label: '胶囊圆角',
+    hint: '999px',
+    desc: '胶囊标签和分段控件的圆角；999px 是胶囊，写小值就变方',
+    optional: true
+  },
+  {
+    name: '--letter-spacing',
+    label: '标题字距',
+    hint: '-0.035em',
+    desc: '页面大标题的字距，只能写 -0.05em 到 0.1em',
+    optional: true
+  },
+  {
+    name: '--density',
+    label: '间距密度',
+    hint: '1',
+    desc: '所有内边距、外边距、间隙的缩放倍数，只能写 0.95 到 1.05，1 是默认',
+    optional: true
+  },
+  {
+    name: '--font-family',
+    label: '字体',
+    hint: 'sans',
+    desc: '正文字体，只能写 sans、serif、mono 三者之一',
+    optional: true
+  }
 ]
 
 interface StoredAppearance {

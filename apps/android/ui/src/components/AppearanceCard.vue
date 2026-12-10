@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch, type Component } from 'vue'
+import { computed, ref, watch, type Component } from 'vue'
 import {
   ChevronDown,
   Download,
@@ -19,8 +19,7 @@ import {
   themeNameFromTokens,
   TOKEN_DOCS,
   useAppearanceStore,
-  type ThemeMode,
-  type TokenDoc
+  type ThemeMode
 } from '../stores/appearance'
 
 type BuiltinMode = Extract<ThemeMode, 'system' | 'light' | 'dark'>
@@ -37,7 +36,6 @@ const transferOpen = ref(false)
 const transferMode = ref<'import' | 'export'>('import')
 const transferText = ref('')
 const transferError = ref('')
-const tokenArea = ref<HTMLTextAreaElement | null>(null)
 
 const modes: Array<{ id: BuiltinMode; label: string; icon: Component }> = [
   { id: 'system', label: '跟随系统', icon: Monitor },
@@ -195,34 +193,51 @@ function appTypeLabel(): string {
   return '电脑网页'
 }
 
+function tokenLines(optional: boolean): string {
+  return TOKEN_DOCS.filter((doc) => doc.optional === optional)
+    .map((doc) => `- ${doc.name}（${doc.label}）：${doc.desc}`)
+    .join('\n')
+}
+
 function buildAiPrompt(currentTokens: string): string {
-  return `你是一个设计主题的 AI。当前应用类型：${appTypeLabel()}。
+  return `你是一个设计移动端 App 主题的 AI。当前应用类型：${appTypeLabel()}。
 
-请先不要直接给最终主题代码。先根据我的需求生成 4 个主题方向选项，或者先复述并确认我的想法，等我选定后再创作。
+这个 App 的主题不是 CSS 文件，而是一段「只包含 CSS 变量声明」的文本：一行一个 --变量: 值;，应用会把它挂到页面根节点上，全站的颜色、圆角、字号、间距都从这里取。所以你不能写选择器、@media、@import、url()、var() 或任何 JavaScript，写了整段会被拒绝。
 
-要求：
-1. 主题名称写在代码第一行注释里，格式为 /* 主题名称: AI 生成 */，请把“AI 生成”替换成贴合主题的中文名。
-2. 只输出 CSS 变量声明，不要写选择器、@import、url() 或任何 JavaScript。
-3. 基础变量必须全部给出：--bg、--surface、--surface-2、--border、--text、--muted、--primary、--primary-soft、--on-primary、--success、--danger、--radius、--font-size。
-4. 可选变量按需补充，不写就用默认值：
-   - 圆角：--radius-sm（按钮、输入框，默认 10px）、--radius-lg（弹窗，默认 16px）、--radius-pill（胶囊，默认 999px）
-   - 立体感：--shadow（卡片阴影）、--shadow-lg（弹窗阴影）
-   - 文字层级：--label（第三级文字色）
-   - 状态提示：--success-soft / --success-border（成功提示底色与描边）、--danger-soft / --danger-border（错误提示底色与描边）
-   - 交互：--focus-ring（键盘焦点圈）、--overlay（弹层遮罩，rgba 值）
-   - 排版：--font-family 只能是 sans、serif、mono 之一；--letter-spacing 只能写 -0.05em 到 0.1em；--density 只能写 0.95 到 1.05
-5. 颜色要考虑文字对比度、移动端可读性和深色/浅色场景。
-6. 先生成 4 个方向，每个方向写：主题名称、背景色、主色、文字色、整体气质。
-7. 我选定一个方向后，你再输出完整主题代码，格式如下：
+一、主题模板
+主题必须按下面的结构输出，第一行是注释形式的主题名，后面每行一个变量：
 
 /* 主题名称: 夜间橙 */
 --bg: #0f1115;
 --surface: #171a21;
+--surface-2: #10151c;
+--border: #26303c;
 --text: #f2f5f9;
+--muted: #9aa7b4;
 --primary: #ff8a3d;
---radius: 16px;
---radius-sm: 10px;
---shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+--primary-soft: rgba(255, 138, 61, 0.16);
+--on-primary: #1a1207;
+--success: #3fb950;
+--danger: #f85149;
+--radius: 14px;
+--font-size: 16px;
+
+二、基础变量（必须全部给出）
+${tokenLines(false)}
+
+三、可选变量（需要更细的控制时再加，不写就用默认值）
+${tokenLines(true)}
+
+四、硬性要求
+1. 只能使用上面列出的变量名，不要自造变量，也不要输出选择器、@import、url()、var() 或 JavaScript。
+2. --primary-soft 用 rgba(主色, 0.12~0.18) 写，不要写成不透明色。
+3. 深色主题要保证 --text 与 --bg、--on-primary 与 --primary 都有足够对比度。
+4. --font-size 只能是固定 px（14~18px）；--density 只能在 0.95~1.05；--letter-spacing 只能是 -0.05em 到 0.1em；--font-family 只能是 sans / serif / mono。
+5. 可选变量不需要就省略，不要为了凑数写成和默认值一样的内容。
+
+五、工作方式
+1. 先根据我的需求给 4 个方向，每个方向写：主题名称、背景色、主色、文字色、整体气质。
+2. 等我选定一个方向后，再输出完整主题代码。
 
 当前主题代码（可在此基础上改）：
 \`\`\`css
@@ -256,29 +271,6 @@ async function pasteCode() {
   } catch {
     editorNotice.value = '无法读取剪贴板，请手动长按输入框粘贴。'
   }
-}
-
-const requiredDocs = computed(() => TOKEN_DOCS.filter((doc) => !doc.optional))
-const optionalDocs = computed(() => TOKEN_DOCS.filter((doc) => doc.optional))
-
-function insertToken(doc: TokenDoc) {
-  const declaration = `${doc.name}: ${doc.hint};`
-  const area = tokenArea.value
-  if (!area) {
-    tokens.value = `${tokens.value.trimEnd()}\n${declaration}`
-    return
-  }
-  const start = area.selectionStart ?? tokens.value.length
-  const end = area.selectionEnd ?? start
-  const before = tokens.value.slice(0, start)
-  const snippet = `${before && !before.endsWith('\n') ? '\n' : ''}${declaration}\n`
-  tokens.value = `${before}${snippet}${tokens.value.slice(end)}`
-  editorNotice.value = `已插入 ${doc.name}，把值改成你要的即可。`
-  void nextTick(() => {
-    area.focus()
-    const caret = start + snippet.length
-    area.setSelectionRange(caret, caret)
-  })
 }
 </script>
 
@@ -388,12 +380,10 @@ function insertToken(doc: TokenDoc) {
   <AppDialog :open="open" :title="dialogTitle" tall @close="closeEditor">
     <div class="theme-editor">
       <p class="theme-editor-hint">
-        只支持 CSS 变量，每行一个。第一行用 <code>/* 主题名称: ... */</code> 写名字； 基础 13
-        个变量必填，其余可选，没写的用默认值。
+        只支持 CSS 变量，每行一个；第一行用注释写主题名称，基础 13 个变量必填，其余可选。
       </p>
 
       <textarea
-        ref="tokenArea"
         v-model="tokens"
         class="theme-textarea"
         spellcheck="false"
@@ -410,38 +400,6 @@ function insertToken(doc: TokenDoc) {
         <button class="btn btn-sm" type="button" @click="pasteCode">粘贴代码</button>
       </div>
       <p class="theme-editor-hint">点“问 AI”会复制提示词，去问任意 AI 生成主题代码。</p>
-
-      <details class="theme-token-docs">
-        <summary>全部变量说明（{{ TOKEN_DOCS.length }} 个，点一项插入）</summary>
-        <div class="theme-token-group">
-          <p class="theme-token-group-title">基础</p>
-          <button
-            v-for="doc in requiredDocs"
-            :key="doc.name"
-            class="theme-token-row"
-            type="button"
-            @click="insertToken(doc)"
-          >
-            <code>{{ doc.name }}</code>
-            <span>{{ doc.label }}</span>
-            <em>{{ doc.hint }}</em>
-          </button>
-        </div>
-        <div class="theme-token-group">
-          <p class="theme-token-group-title">可选</p>
-          <button
-            v-for="doc in optionalDocs"
-            :key="doc.name"
-            class="theme-token-row"
-            type="button"
-            @click="insertToken(doc)"
-          >
-            <code>{{ doc.name }}</code>
-            <span>{{ doc.label }}</span>
-            <em>{{ doc.hint }}</em>
-          </button>
-        </div>
-      </details>
 
       <p v-if="editorNotice" class="theme-ai-notice" role="status">{{ editorNotice }}</p>
 
