@@ -219,42 +219,42 @@ export const TOKEN_DOCS: TokenDoc[] = [
   {
     name: '--label',
     label: '第三级文字',
-    hint: '由 text / muted 混色',
+    hint: '#3b4757',
     desc: '比 --muted 再弱一档的标签文字，不写就由 --text 和 --muted 自动混出来',
     optional: true
   },
   {
     name: '--success-soft',
     label: '成功提示底色',
-    hint: 'success 10% 混 surface',
+    hint: 'rgba(15, 159, 110, 0.12)',
     desc: '成功提示条的背景色，一般用 --success 的低透明度版本',
     optional: true
   },
   {
     name: '--success-border',
     label: '成功提示描边',
-    hint: 'success 35% 混 border',
+    hint: 'rgba(15, 159, 110, 0.35)',
     desc: '成功提示条的描边色',
     optional: true
   },
   {
     name: '--danger-soft',
     label: '错误提示底色',
-    hint: 'danger 10% 混 surface',
+    hint: 'rgba(229, 72, 77, 0.12)',
     desc: '错误提示条的背景色',
     optional: true
   },
   {
     name: '--danger-border',
     label: '错误提示描边',
-    hint: 'danger 35% 混 border',
+    hint: 'rgba(229, 72, 77, 0.35)',
     desc: '错误提示条的描边色',
     optional: true
   },
   {
     name: '--focus-ring',
     label: '焦点圈',
-    hint: '跟随主色',
+    hint: '#2f6bff',
     desc: '键盘和触控聚焦时的外圈颜色，一般等于 --primary',
     optional: true
   },
@@ -322,6 +322,58 @@ export const TOKEN_DOCS: TokenDoc[] = [
     optional: true
   }
 ]
+
+/** 生成带行尾注释的完整模板，供 AI 提示词使用。 */
+export function themeTemplateText(): string {
+  return TOKEN_DOCS.map(
+    (doc) => `${doc.name}: ${doc.hint}; /* ${doc.optional ? '可选' : '必填'}：${doc.desc} */`
+  ).join('\n')
+}
+
+/** Chromium 会把计算后的颜色序列化成 color(srgb ...)，转回可读的 rgb()。 */
+function readableColor(value: string): string {
+  const match = value.match(/^color\(srgb\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)(?:\s*\/\s*([\d.]+))?\)$/)
+  if (!match) return value
+  const toByte = (part: string) => Math.round(Number(part) * 255)
+  const rgb = `${toByte(match[1])}, ${toByte(match[2])}, ${toByte(match[3])}`
+  const alpha = match[4] === undefined ? 1 : Number(match[4])
+  return alpha >= 1 ? `rgb(${rgb})` : `rgba(${rgb}, ${alpha})`
+}
+
+/** `.12` / `-.035em` 补回前导零，读起来更像手写的主题。 */
+function padNumbers(value: string): string {
+  return value.replace(/(^|[\s,(])(-?)\.(?=\d)/g, '$1$20.')
+}
+
+/** 读取当前生效的主题，拼出一份包含全部变量的主题文本。 */
+export function currentThemeTokens(): string {
+  const fallback = TOKEN_DOCS.map((doc) => `${doc.name}: ${doc.hint};`).join('\n')
+  if (typeof document === 'undefined' || !document.body) return fallback
+  try {
+    const styles = getComputedStyle(document.documentElement)
+    const probe = document.createElement('div')
+    probe.style.cssText = 'position:absolute;width:0;height:0;opacity:0;pointer-events:none'
+    document.body.appendChild(probe)
+    try {
+      const lines = TOKEN_DOCS.map((doc) => {
+        const raw = styles.getPropertyValue(doc.name).trim()
+        let value = raw || doc.hint
+        // 默认值是 var() / color-mix() 派生的，换成算好的具体颜色才符合主题语法。
+        if (THEME_TOKENS[doc.name]?.type === 'color' && /var\(|color-mix\(/i.test(value)) {
+          probe.style.color = `var(${doc.name})`
+          const resolved = getComputedStyle(probe).color
+          if (resolved) value = readableColor(resolved)
+        }
+        return `${doc.name}: ${padNumbers(value)};`
+      })
+      return lines.join('\n')
+    } finally {
+      probe.remove()
+    }
+  } catch {
+    return fallback
+  }
+}
 
 interface StoredAppearance {
   mode?: ThemeMode
@@ -458,14 +510,14 @@ function isValueAllowed(spec: TokenSpec, value: string): boolean {
     case 'shadow':
       return supports('box-shadow', value)
     case 'number': {
-      if (!/^\d+(?:\.\d+)?$/.test(value)) return false
+      if (!/^(?:\d+(?:\.\d+)?|\.\d+)$/.test(value)) return false
       const numeric = Number(value)
       return numeric >= spec.min && numeric <= spec.max
     }
     case 'enum':
       return spec.values.includes(value)
     case 'length': {
-      const match = value.match(/^(-?\d+(?:\.\d+)?)(em|px)$/)
+      const match = value.match(/^(-?(?:\d+(?:\.\d+)?|\.\d+))(em|px)$/)
       if (!match || match[2] !== spec.unit) return false
       const numeric = Number(match[1])
       return numeric >= spec.min && numeric <= spec.max
@@ -503,10 +555,26 @@ function expandTokens(css: string): string {
 export function sanitizeThemeTokens(text: string): { css: string; error: string } {
   const lines = text.split(/\r?\n/)
   const declarations: string[] = []
+  let inComment = false
 
   for (let index = 0; index < lines.length; index += 1) {
-    const line = lines[index].trim()
-    if (!line || line.startsWith('/*')) continue
+    let line = lines[index]
+
+    // 注释可以写在行尾，也可以单独成行，校验前先剥掉。
+    if (inComment) {
+      const end = line.indexOf('*/')
+      if (end < 0) continue
+      line = line.slice(end + 2)
+      inComment = false
+    }
+    line = line.replace(/\/\*[\s\S]*?\*\//g, '')
+    const open = line.indexOf('/*')
+    if (open >= 0) {
+      line = line.slice(0, open)
+      inComment = true
+    }
+    line = line.trim()
+    if (!line) continue
 
     const match = line.match(/^(--[\w-]+)\s*:\s*(.+?)\s*;?$/)
     if (!match) {

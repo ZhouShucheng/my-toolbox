@@ -16,8 +16,9 @@ import {
 import AppDialog from './AppDialog.vue'
 import { copyText } from '../utils/clipboard'
 import {
+  currentThemeTokens,
   themeNameFromTokens,
-  TOKEN_DOCS,
+  themeTemplateText,
   useAppearanceStore,
   type ThemeMode
 } from '../stores/appearance'
@@ -42,21 +43,6 @@ const modes: Array<{ id: BuiltinMode; label: string; icon: Component }> = [
   { id: 'light', label: '浅色', icon: Sun },
   { id: 'dark', label: '深色', icon: Moon }
 ]
-
-const DEFAULT_CUSTOM_TOKENS = `/* 主题名称: AI 生成 */
---bg: #f5f7fa;
---surface: #ffffff;
---surface-2: #eef2f7;
---border: #dfe5ee;
---text: #0e1726;
---muted: #64748b;
---primary: #2f6bff;
---primary-soft: rgba(47, 107, 255, 0.12);
---on-primary: #ffffff;
---success: #0f9f6e;
---danger: #e5484d;
---radius: 12px;
---font-size: 16px;`
 
 const dialogTitle = computed(() => (editingId.value ? '编辑自定义主题' : '新建自定义主题'))
 const transferTitle = computed(() => (transferMode.value === 'export' ? '导出主题' : '导入主题'))
@@ -98,7 +84,7 @@ function toggleQuickButton(event: Event) {
 
 function openCreate() {
   editingId.value = null
-  tokens.value = DEFAULT_CUSTOM_TOKENS
+  tokens.value = `/* 主题名称: AI 生成 */\n${currentThemeTokens()}`
   error.value = ''
   editorNotice.value = ''
   confirmDelete.value = false
@@ -193,53 +179,29 @@ function appTypeLabel(): string {
   return '电脑网页'
 }
 
-function tokenLines(optional: boolean): string {
-  return TOKEN_DOCS.filter((doc) => doc.optional === optional)
-    .map((doc) => `- ${doc.name}（${doc.label}）：${doc.desc}`)
-    .join('\n')
-}
-
 function buildAiPrompt(currentTokens: string): string {
   return `你是一个设计移动端 App 主题的 AI。当前应用类型：${appTypeLabel()}。
 
-这个 App 的主题不是 CSS 文件，而是一段「只包含 CSS 变量声明」的文本：一行一个 --变量: 值;，应用会把它挂到页面根节点上，全站的颜色、圆角、字号、间距都从这里取。所以你不能写选择器、@media、@import、url()、var() 或任何 JavaScript，写了整段会被拒绝。
+这个 App 的主题不是 CSS 文件，而是一段「只包含 CSS 变量声明」的文本：一行一个 --变量: 值;，应用会把它挂到页面根节点上，全站的颜色、圆角、字号、间距都从这里取。所以你不能写选择器、@media、@import、url()、var() 或任何 JavaScript，写了整段会被拒绝。注释只能写在这一行的分号后面。
 
 一、主题模板
-主题必须按下面的结构输出，第一行是注释形式的主题名，后面每行一个变量：
+下面是完整的可自定义字段，每个变量后面的注释是它的用途，以「必填」开头的必须给出，以「可选」开头的按需保留或删除：
 
 /* 主题名称: 夜间橙 */
---bg: #0f1115;
---surface: #171a21;
---surface-2: #10151c;
---border: #26303c;
---text: #f2f5f9;
---muted: #9aa7b4;
---primary: #ff8a3d;
---primary-soft: rgba(255, 138, 61, 0.16);
---on-primary: #1a1207;
---success: #3fb950;
---danger: #f85149;
---radius: 14px;
---font-size: 16px;
+${themeTemplateText()}
 
-二、基础变量（必须全部给出）
-${tokenLines(false)}
-
-三、可选变量（需要更细的控制时再加，不写就用默认值）
-${tokenLines(true)}
-
-四、硬性要求
+二、硬性要求
 1. 只能使用上面列出的变量名，不要自造变量，也不要输出选择器、@import、url()、var() 或 JavaScript。
 2. --primary-soft 用 rgba(主色, 0.12~0.18) 写，不要写成不透明色。
 3. 深色主题要保证 --text 与 --bg、--on-primary 与 --primary 都有足够对比度。
 4. --font-size 只能是固定 px（14~18px）；--density 只能在 0.95~1.05；--letter-spacing 只能是 -0.05em 到 0.1em；--font-family 只能是 sans / serif / mono。
-5. 可选变量不需要就省略，不要为了凑数写成和默认值一样的内容。
+5. 输出时不要带注释，只保留 --变量: 值; 这样的行和第一行的主题名称注释。
 
-五、工作方式
+三、工作方式
 1. 先根据我的需求给 4 个方向，每个方向写：主题名称、背景色、主色、文字色、整体气质。
 2. 等我选定一个方向后，再输出完整主题代码。
 
-当前主题代码（可在此基础上改）：
+当前主题代码（当前正在使用的主题，可在此基础上改）：
 \`\`\`css
 ${currentTokens}
 \`\`\`

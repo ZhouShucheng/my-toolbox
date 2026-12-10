@@ -451,10 +451,20 @@ async function main() {
     await page.getByRole('button', { name: '新建', exact: true }).click()
     const themeDialog = page.getByRole('dialog', { name: '新建自定义主题' })
     await themeDialog.waitFor()
+    const defaultTokens = await themeDialog.locator('textarea.theme-textarea').inputValue()
+    const defaultLines = defaultTokens.split('\n').filter((line) => line.startsWith('--'))
+    assert(
+      defaultLines.length === 28,
+      `新建主题没有默认展示全部变量（实际 ${defaultLines.length} 个）`
+    )
+    assert(
+      defaultTokens.includes('/* 主题名称:') && defaultTokens.includes('--density:'),
+      '新建主题的默认内容不完整'
+    )
     await themeDialog
       .locator('textarea.theme-textarea')
       .fill(
-        '/* 主题名称: 冒烟主题 */\n--primary: #ff7a45;\n--on-primary: #ffffff;\n--font-size: 18px;'
+        '/* 主题名称: 冒烟主题 */\n--primary: #ff7a45; /* 主色 */\n--on-primary: #ffffff;\n--font-size: 18px;'
       )
     assert.equal(
       await page.evaluate(() => document.documentElement.dataset.theme),
@@ -470,12 +480,14 @@ async function main() {
     const aiPrompt = await page.evaluate(() => navigator.clipboard.readText())
     assert(aiPrompt.includes('/* 主题名称: 夜间橙 */'), 'AI 提示词没有给出主题模板')
     assert(
-      aiPrompt.includes('--bg（页面底色）') && aiPrompt.includes('--on-primary'),
-      'AI 提示词没有列出基础变量和用途'
+      aiPrompt.includes('--bg: #f5f7fa; /* 必填：') &&
+        aiPrompt.includes('--on-primary: #ffffff; /* 必填：'),
+      'AI 提示词的基础变量没有带行尾注释'
     )
     assert(
-      aiPrompt.includes('--density') && aiPrompt.includes('--radius-pill'),
-      'AI 提示词没有列出可选变量'
+      aiPrompt.includes('--density: 1; /* 可选：') &&
+        aiPrompt.includes('--radius-pill: 999px; /* 可选：'),
+      'AI 提示词的可选变量没有带行尾注释'
     )
     await themeDialog.getByRole('button', { name: '保存主题' }).click()
     assert.equal(
