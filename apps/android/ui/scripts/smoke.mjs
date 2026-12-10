@@ -748,6 +748,13 @@ async function main() {
 
     await page.getByRole('button', { name: '卸载' }).click()
     await page.getByRole('button', { name: '确认卸载' }).click()
+    await page.waitForFunction(() => {
+      const select = document.querySelector('select[aria-label="选择自定义主题"]')
+      if (!select) return false
+      return Array.from(select.options).every(
+        (option) => option.textContent?.trim() !== '测试主题包'
+      )
+    })
     assert(
       await page
         .getByLabel('选择自定义主题')
@@ -756,6 +763,7 @@ async function main() {
         ),
       '卸载后主题包仍在下拉列表'
     )
+    await page.waitForFunction(() => document.documentElement.dataset.theme === 'light')
     assert.equal(
       await page.evaluate(() => document.documentElement.dataset.theme),
       'light',
@@ -852,6 +860,86 @@ async function main() {
         ),
       '自定义主题没有删除'
     )
+    // 高级样式：安装带 css 的主题包要真正生效，并且只作用于外观
+    await page.setInputFiles(
+      'input.appearance-file-input',
+      themePackFile({
+        id: 'fixture-css',
+        name: '样式包',
+        css: '.btn { border-radius: 0; box-shadow: 3px 3px 0 #000000; }\n.app-tab { background: rgb(1, 2, 3); }'
+      })
+    )
+    await page.waitForFunction(() => {
+      const button = document.querySelector('.btn')
+      return Boolean(button && getComputedStyle(button).borderTopLeftRadius === '0px')
+    })
+    // 导航栏背景有 0.15s 过渡，等它走完再断言
+    await page.waitForFunction(
+      () => getComputedStyle(document.querySelector('.app-tab')).backgroundColor === 'rgb(1, 2, 3)'
+    )
+    assert.equal(
+      await page.evaluate(
+        () => getComputedStyle(document.querySelector('.app-tab')).backgroundColor
+      ),
+      'rgb(1, 2, 3)',
+      '主题包的高级样式没有压过组件自己的样式'
+    )
+    await page.getByRole('button', { name: '卸载' }).click()
+    await page.getByRole('button', { name: '确认卸载' }).click()
+    await page.waitForFunction(() => {
+      const select = document.querySelector('select[aria-label="选择自定义主题"]')
+      if (!select) return false
+      return Array.from(select.options).every((option) => option.textContent?.trim() !== '样式包')
+    })
+
+    // 编辑器里的高级样式：非法属性 / 选择器要拦住，合法样式能保存生效
+    await page.getByRole('button', { name: '新建', exact: true }).click()
+    const cssDialog = page.getByRole('dialog', { name: '新建自定义主题' })
+    await cssDialog.waitFor()
+    await cssDialog
+      .locator('textarea.theme-textarea')
+      .fill('/* 主题名称: 样式主题 */\n--bg: #101820;\n--text: #ffffff;')
+    await cssDialog.getByRole('button', { name: '展开' }).click()
+    await cssDialog.locator('textarea.theme-css-textarea').fill('.btn { position: fixed; }')
+    await cssDialog.getByRole('button', { name: '保存主题' }).click()
+    const cssError = await cssDialog.locator('.theme-error').innerText()
+    assert(cssError.includes('不支持的属性 position'), `非法高级样式没有拦住：${cssError}`)
+
+    await cssDialog.getByRole('button', { name: '问 AI 要样式' }).click()
+    const cssPrompt = await page.evaluate(() => navigator.clipboard.readText())
+    assert(
+      cssPrompt.includes('.settings-card') && cssPrompt.includes('box-shadow'),
+      '高级样式提示词没有列出可用选择器和属性'
+    )
+
+    await cssDialog.locator('textarea.theme-css-textarea').fill('.btn { border-radius: 6px; }')
+    await cssDialog.getByRole('button', { name: '保存主题' }).click()
+    await page.waitForFunction(() => {
+      const button = document.querySelector('.btn')
+      return Boolean(
+        button &&
+        document.documentElement.dataset.theme === 'pack' &&
+        getComputedStyle(button).borderTopLeftRadius === '6px'
+      )
+    })
+
+    await page.getByRole('button', { name: '编辑当前主题' }).click()
+    const cssEditDialog = page.getByRole('dialog', { name: '编辑自定义主题' })
+    await cssEditDialog.waitFor()
+    assert(
+      (await cssEditDialog.locator('textarea.theme-css-textarea').inputValue()).includes(
+        'border-radius: 6px'
+      ),
+      '编辑主题时没有带出已有高级样式'
+    )
+    await cssEditDialog.getByRole('button', { name: '删除主题' }).click()
+    await cssEditDialog.getByRole('button', { name: '确认删除' }).click()
+    await page.waitForFunction(() => {
+      const select = document.querySelector('select[aria-label="选择自定义主题"]')
+      if (!select) return false
+      return Array.from(select.options).every((option) => option.textContent?.trim() !== '样式主题')
+    })
+
     await page.getByRole('button', { name: '跟随系统' }).click()
     assert.equal(
       await page.getByRole('button', { name: '快速切换主题' }).count(),

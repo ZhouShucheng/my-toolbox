@@ -5,6 +5,7 @@
  * 变量块（挂在 `:root[data-theme='pack']` 上）、以及主题自带的高级 CSS。
  */
 
+import { parseThemeCss, serializeThemeCss } from './css'
 import type { ThemePack, ThemePackFont } from './types'
 import { tokensToCss } from './tokens'
 
@@ -95,13 +96,24 @@ export function buildPackCss(pack: ThemePack, ctx: RuntimeContext = { fontUrls: 
 
   parts.push(variablesBlock(pack.tokens, pack, 'pack'))
 
+  // 组件自己的选择器带 [data-v-xxx]，这里加主题前缀压过它们。
   const extra = pack.css?.trim()
-  if (extra) parts.push(extra)
+  if (extra) {
+    const parsed = parseThemeCss(extra)
+    if (!parsed.error && parsed.rules.length) {
+      parts.push(serializeThemeCss(parsed.rules, ":root[data-theme='pack']"))
+    }
+  }
 
   return parts.join('\n\n')
 }
 
-/** 编辑器实时预览：只有变量，没有资源和高级 CSS。 */
-export function buildPreviewCss(tokens: Record<string, string>): string {
-  return variablesBlock(tokens, null, 'preview')
+/** 编辑器实时预览：变量 + 正在编辑的高级样式。 */
+export function buildPreviewCss(tokens: Record<string, string>, css = ''): string {
+  const parts = [variablesBlock(tokens, null, 'preview')]
+  const parsed = parseThemeCss(css)
+  if (!parsed.error && parsed.rules.length) {
+    parts.push(serializeThemeCss(parsed.rules, ":root[data-theme='preview']"))
+  }
+  return parts.join('\n\n')
 }

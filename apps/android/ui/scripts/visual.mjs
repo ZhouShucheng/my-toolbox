@@ -75,7 +75,9 @@ const themes = [
       id: 'visual-custom',
       name: '截图主题',
       base: 'dark',
-      tokens: CUSTOM_TOKENS_MAP
+      tokens: CUSTOM_TOKENS_MAP,
+      // 顺带固定一行高级样式，确认沙箱规则渲染稳定
+      css: '.btn { border-radius: 2px; }\n.panel { border-radius: 2px; }'
     }
   }
 ]

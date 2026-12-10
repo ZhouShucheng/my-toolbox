@@ -7,6 +7,7 @@ import {
   openPackArchive
 } from '../themes/archive'
 import { builtinAssetUrl } from '../themes/assets'
+import { normalizeThemeCss } from '../themes/css'
 import {
   BUILTIN_PACKS,
   RESERVED_PACK_IDS,
@@ -279,6 +280,7 @@ export const useAppearanceStore = defineStore('appearance', () => {
   const loaded = ref(false)
   const systemDark = ref(false)
   const previewTokens = ref<string | null>(null)
+  const previewCss = ref('')
   let initialized = false
 
   const allEntries = computed<ThemePackEntry[]>(() => [...builtinEntries(), ...installed.value])
@@ -391,7 +393,7 @@ export const useAppearanceStore = defineStore('appearance', () => {
       const preview = parseThemeText(previewTokens.value)
       if (!preview.error) {
         theme = 'preview'
-        css = buildPreviewCss(preview.tokens)
+        css = buildPreviewCss(preview.tokens, previewCss.value)
       }
     }
 
@@ -469,14 +471,16 @@ export const useAppearanceStore = defineStore('appearance', () => {
     persist()
   }
 
-  function setPreview(tokens: string) {
+  function setPreview(tokens: string, cssText = '') {
     previewTokens.value = tokens
+    previewCss.value = cssText
     apply()
   }
 
   function clearPreview() {
     if (previewTokens.value === null) return
     previewTokens.value = null
+    previewCss.value = ''
     apply()
   }
 
@@ -487,10 +491,13 @@ export const useAppearanceStore = defineStore('appearance', () => {
     apply()
   }
 
-  async function createCustomTheme(text: string): Promise<string> {
+  async function createCustomTheme(text: string, cssText = ''): Promise<string> {
     const parsed = parseThemeText(text, { families: fontFamilies.value })
     if (parsed.error) return parsed.error
     if (Object.keys(parsed.tokens).length === 0) return '主题里没有变量'
+
+    const extra = normalizeThemeCss(cssText)
+    if (extra.error) return `高级样式：${extra.error}`
 
     const name = uniquePackName(parsed.name || 'AI 生成', usedNames.value)
     const id = nextPackId(allEntries.value)
@@ -500,6 +507,7 @@ export const useAppearanceStore = defineStore('appearance', () => {
       tokens: parsed.tokens,
       base: schemeFromTokens(parsed.tokens) ?? detectScheme()
     })
+    if (extra.css) pack.css = extra.css
     const entry: ThemePackEntry = {
       pack,
       source: 'user',
@@ -515,7 +523,7 @@ export const useAppearanceStore = defineStore('appearance', () => {
     return ''
   }
 
-  async function updateCustomTheme(id: string, text: string): Promise<string> {
+  async function updateCustomTheme(id: string, text: string, cssText = ''): Promise<string> {
     const entry = installed.value.find((item) => item.pack.id === id)
     if (!entry) return '主题不存在'
     if (entry.source !== 'user') return '内置主题不能编辑'
@@ -524,6 +532,9 @@ export const useAppearanceStore = defineStore('appearance', () => {
     if (parsed.error) return parsed.error
     if (Object.keys(parsed.tokens).length === 0) return '主题里没有变量'
 
+    const extra = normalizeThemeCss(cssText)
+    if (extra.error) return `高级样式：${extra.error}`
+
     const others = usedNames.value.filter((name) => name !== entry.pack.name)
     const pack: ThemePack = {
       ...entry.pack,
@@ -531,6 +542,8 @@ export const useAppearanceStore = defineStore('appearance', () => {
       tokens: parsed.tokens,
       base: schemeFromTokens(parsed.tokens) ?? entry.pack.base
     }
+    if (extra.css) pack.css = extra.css
+    else delete pack.css
     const next: ThemePackEntry = {
       ...entry,
       pack,

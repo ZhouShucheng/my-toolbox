@@ -389,6 +389,20 @@
   font-size: var(--fs-sm);
 }
 
+.theme-css-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(8px * var(--density));
+  padding-top: calc(2px * var(--density));
+  border-top: var(--border-width) solid var(--border);
+}
+
+.theme-css-textarea {
+  min-height: 160px;
+  font-size: var(--fs-md);
+}
+
 .theme-ai-row {
   display: flex;
   flex-wrap: wrap;
@@ -469,6 +483,10 @@
 
   .theme-textarea {
     min-height: 260px;
+  }
+
+  .theme-css-textarea {
+    min-height: 140px;
   }
 }
 

@@ -18,6 +18,7 @@ import AppDialog from './AppDialog.vue'
 import { copyText } from '../utils/clipboard'
 import { saveBlob } from '../utils/download'
 import { useAppearanceStore, type ThemeMode } from '../stores/appearance'
+import { cssGuideText } from '../themes/css'
 import {
   currentThemeTokens,
   resetFontFamilyToKeyword,
@@ -32,6 +33,8 @@ const appearance = useAppearanceStore()
 const open = ref(false)
 const editingId = ref<string | null>(null)
 const tokens = ref('')
+const extraCss = ref('')
+const cssOpen = ref(false)
 const error = ref('')
 const editorNotice = ref('')
 const confirmDelete = ref(false)
@@ -68,8 +71,12 @@ const currentSelectValue = computed(() =>
   appearance.mode === 'pack' && appearance.activePackId ? `pack:${appearance.activePackId}` : ''
 )
 
-watch(tokens, (value) => {
-  if (open.value) appearance.setPreview(value)
+function pushPreview() {
+  appearance.setPreview(tokens.value, extraCss.value)
+}
+
+watch([tokens, extraCss], () => {
+  if (open.value) pushPreview()
 })
 
 function notify(message: string, kind: 'ok' | 'error' = 'ok') {
@@ -93,11 +100,13 @@ function toggleQuickButton(event: Event) {
 function openCreate() {
   editingId.value = null
   tokens.value = `/* 主题名称: AI 生成 */\n${resetFontFamilyToKeyword(currentThemeTokens())}`
+  extraCss.value = ''
+  cssOpen.value = false
   error.value = ''
   editorNotice.value = ''
   confirmDelete.value = false
   open.value = true
-  appearance.setPreview(tokens.value)
+  pushPreview()
 }
 
 function openEdit(id: string) {
@@ -105,19 +114,21 @@ function openEdit(id: string) {
   if (!entry) return
   editingId.value = id
   tokens.value = `/* 主题名称: ${entry.pack.name} */\n${tokensToCss(entry.pack.tokens)}`
+  extraCss.value = entry.pack.css ?? ''
+  cssOpen.value = Boolean(entry.pack.css)
   error.value = ''
   editorNotice.value = ''
   confirmDelete.value = false
   open.value = true
-  appearance.setPreview(tokens.value)
+  pushPreview()
 }
 
 async function save() {
   busy.value = true
   try {
     const message = editingId.value
-      ? await appearance.updateCustomTheme(editingId.value, tokens.value)
-      : await appearance.createCustomTheme(tokens.value)
+      ? await appearance.updateCustomTheme(editingId.value, tokens.value, extraCss.value)
+      : await appearance.createCustomTheme(tokens.value, extraCss.value)
     if (message) {
       error.value = message
       return
@@ -297,6 +308,40 @@ async function copyAiPrompt() {
   editorNotice.value = ok
     ? '已复制提示词，去问 AI 生成主题吧。生成后把整段代码粘贴回来。'
     : '复制失败，请手动选择文本复制。'
+}
+
+async function copyCssAiPrompt() {
+  const ok = await copyText(buildCssAiPrompt(tokens.value))
+  editorNotice.value = ok
+    ? '已复制高级样式提示词，生成后粘贴到下面的样式框。'
+    : '复制失败，请手动选择文本复制。'
+}
+
+/** 高级样式是单独一段，避免和变量混在同一个输入框里。 */
+function buildCssAiPrompt(currentTokens: string): string {
+  return `你是一个给移动端 App 写主题样式的 AI。当前应用类型：${appTypeLabel()}。
+
+这个 App 允许主题自带一小段 CSS，但有严格沙箱：只能写下面列出的类名和属性，写了别的一律会被拒绝。不能改位置、显隐、层级、尺寸，也不能引用图片或外部资源。
+
+${cssGuideText()}
+
+写法要求：
+1. 只能写普通规则：选择器 { 属性: 值; }，不支持嵌套、@规则、> + ~ 组合器，也不要用 !important。
+2. 只能用上面列出的类名和属性；背景图只允许 linear-gradient / radial-gradient。
+3. opacity 只能写 0.3 到 1。
+4. 只输出 CSS，不要解释文字，不要写注释。
+
+当前主题变量（配色参考）：
+\`\`\`css
+${currentTokens}
+\`\`\`
+
+我的想法：请先问我想要什么观感，再输出样式。`
+}
+
+async function copyCss() {
+  const ok = await copyText(extraCss.value)
+  editorNotice.value = ok ? '已复制高级样式。' : '复制失败，请手动选择文本复制。'
 }
 
 async function copyCode() {
@@ -516,6 +561,33 @@ async function pasteCode() {
       <p class="theme-editor-hint">点“问 AI”会复制提示词，去问任意 AI 生成主题代码。</p>
 
       <p v-if="editorNotice" class="theme-ai-notice" role="status">{{ editorNotice }}</p>
+
+      <div class="theme-css-head">
+        <span class="appearance-mode-label">高级样式（可选）</span>
+        <button class="appearance-link" type="button" @click="cssOpen = !cssOpen">
+          {{ cssOpen ? '收起' : '展开' }}
+        </button>
+      </div>
+
+      <template v-if="cssOpen">
+        <textarea
+          v-model="extraCss"
+          class="theme-textarea theme-css-textarea"
+          spellcheck="false"
+          aria-label="主题高级样式"
+          placeholder=".btn { border-radius: 0; box-shadow: 3px 3px 0 #000; }"
+        ></textarea>
+        <div class="theme-ai-row">
+          <button class="theme-ai-btn" type="button" @click="copyCssAiPrompt">
+            <Sparkles :size="15" aria-hidden="true" />
+            问 AI 要样式
+          </button>
+          <button class="btn btn-sm" type="button" @click="copyCss">复制样式</button>
+        </div>
+        <p class="theme-editor-hint">
+          只允许白名单里的类名和外观属性：改得到描边、阴影、字体、渐变，改不了位置、显隐和层级。
+        </p>
+      </template>
 
       <p class="theme-editor-hint">
         保存后作为一套独立主题加入列表；切换回内置浅色或深色不会保留这里的改动。

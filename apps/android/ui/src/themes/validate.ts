@@ -1,3 +1,4 @@
+import { normalizeThemeCss } from './css'
 import { THEME_TOKENS, describeSpec, isValueAllowed } from './tokens'
 import { PACK_ID_PATTERN, isReservedPackId } from './registry'
 import type { ThemePack, ThemePackFont } from './types'
@@ -88,8 +89,6 @@ function validateFonts(raw: unknown): ValidationResult<ThemePackFont[]> {
   return { value: fonts, error: '' }
 }
 
-const CSS_BLOCKED = /@import|url\s*\(|expression|javascript:|\bbehavior\s*:|-moz-binding/i
-
 /**
  * 校验一份主题包清单。
  *
@@ -132,10 +131,9 @@ export function validatePack(raw: unknown): ValidationResult<ThemePack> {
     if (new TextEncoder().encode(clean).length > MAX_CSS_BYTES) {
       return { value: null, error: '高级样式太长了' }
     }
-    if (CSS_BLOCKED.test(clean)) {
-      return { value: null, error: '高级样式里不允许 @import / url() / JavaScript' }
-    }
-    css = clean
+    const normalized = normalizeThemeCss(clean)
+    if (normalized.error) return { value: null, error: `高级样式：${normalized.error}` }
+    if (normalized.css) css = normalized.css
   }
 
   let preview: string | undefined
