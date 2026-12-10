@@ -258,7 +258,12 @@
   cursor: pointer;
 }
 
-.appearance-icon-btn:hover {
+.appearance-icon-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.appearance-icon-btn:not(:disabled):hover {
   background: var(--surface-2);
   color: var(--text);
 }
