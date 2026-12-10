@@ -1,3 +1,220 @@
+/* ---------- 按钮 ---------- */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-base-sm);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease,
+    transform 0.05s ease;
+}
+
+.btn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.btn:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.btn:active {
+  transform: translateY(1px);
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.btn-primary {
+  border-color: transparent;
+  background: var(--primary);
+  color: var(--on-primary);
+  box-shadow: none;
+}
+
+.btn-primary:hover {
+  color: var(--on-primary);
+  filter: brightness(1.05);
+}
+
+.btn-ghost {
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+}
+
+.btn-ghost:hover {
+  border-color: transparent;
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+.btn.btn-danger {
+  border-color: color-mix(in srgb, var(--danger) 55%, var(--border));
+  background: color-mix(in srgb, var(--danger) 10%, var(--surface));
+  color: var(--danger);
+  box-shadow: none;
+}
+
+.btn.btn-danger:hover {
+  border-color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 16%, var(--surface));
+  color: var(--danger);
+}
+
+.btn-sm {
+  min-height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+  font-size: var(--fs-md);
+}
+
+/* ---------- 编辑区 ---------- */
+
+.editors {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 14px;
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.panel.dragging {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--primary-soft);
+}
+
+.panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 10px 9px 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.panel-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+
+.panel-tools {
+  display: flex;
+  gap: 4px;
+}
+
+.code-area {
+  width: 100%;
+  height: 360px;
+  min-height: 240px;
+  max-height: 70vh;
+  margin: 0;
+  padding: 14px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: var(--fs-md);
+  line-height: 1.6;
+  tab-size: 2;
+  outline: none;
+}
+
+textarea.code-area {
+  display: block;
+  resize: vertical;
+}
+
+.code-area::placeholder {
+  color: var(--muted);
+  opacity: 0.7;
+}
+
+.output-area {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow: auto;
+}
+
+.output-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: var(--muted);
+  font-size: var(--fs-md);
+}
+
+.output-empty svg {
+  opacity: 0.45;
+}
+
+.panel-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 14px;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.hint {
+  opacity: 0.8;
+}
+
+/* ---------- 工具类 ---------- */
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 /* 共享组件：按钮、面板、弹窗、输入与基础层级 */
 
 .panel {
@@ -12,24 +229,24 @@
 
 .panel-title {
   color: var(--label);
-  font-size: 13.5px;
+  font-size: var(--fs-base-sm);
   font-weight: 600;
 }
 
 .panel-foot {
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--fs-sm);
 }
 
 .btn {
   min-height: 42px;
   border-radius: 10px;
-  font-size: 14px;
+  font-size: var(--fs-base-sm);
 }
 
 .btn-sm {
   min-height: 34px;
-  font-size: 13px;
+  font-size: var(--fs-md);
 }
 
 .btn:focus-visible,
@@ -51,7 +268,7 @@ select:focus-visible {
 }
 
 .dialog-head h2 {
-  font-size: 17px;
+  font-size: var(--fs-lg);
 }
 
 .dialog-body {
@@ -67,17 +284,17 @@ select:focus-visible {
 }
 
 .tool-title h1 {
-  font-size: 28px;
+  font-size: var(--fs-2xl);
   letter-spacing: -0.035em;
 }
 
 .tool-title p {
-  font-size: 13px;
+  font-size: var(--fs-md);
   line-height: 1.6;
 }
 
 .code-area {
-  font-size: 13.5px;
+  font-size: var(--fs-base-sm);
 }
 
 .options-bar {
@@ -120,6 +337,101 @@ select:focus-visible {
   }
 
   .code-area {
-    font-size: 16px;
+    font-size: var(--fs-base);
+  }
+}
+
+/* 统一空 / 加载 / 错误状态 */
+
+.app-empty {
+  display: grid;
+  place-items: center;
+  gap: 8px;
+  padding: 28px 16px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.app-empty-title {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--fs-base-sm);
+  font-weight: 600;
+}
+
+.app-empty-desc {
+  max-width: 30ch;
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  line-height: 1.6;
+}
+
+.app-empty .btn {
+  margin-top: 4px;
+}
+
+.app-loading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+}
+
+.app-loading.is-inline {
+  display: inline-flex;
+}
+
+.app-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--danger) 35%, var(--border));
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--danger) 8%, var(--surface));
+  color: var(--danger);
+  font-size: var(--fs-base-sm);
+  line-height: 1.5;
+}
+
+.app-error-body {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.app-error-message {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.app-error-hint {
+  margin: 0;
+  color: color-mix(in srgb, var(--danger) 70%, var(--muted));
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+
+.app-error .btn {
+  justify-self: start;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-loading .spin {
+    animation: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

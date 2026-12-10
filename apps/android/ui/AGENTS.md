@@ -8,17 +8,19 @@ App 专用前端入口。Android 的完整功能界面；Web 只做直链，不�
 - `src/views/MediaView.vue`：解析、任务事件流、完整结果、下载、历史、解析设置（画质 / Cookie / 第三方 / 文件名模板）。用 `KeepAlive` 保留当前任务，切换标签不丢结果。
 - `src/views/BookmarksView.vue` + `components/BookmarkTrash.vue` + `components/AppDialog.vue`：与 Web 一致的书签导入导出、文件夹、排序、拖动、搜索、回收站和批量操作。
 - `src/views/ToolsView.vue` 列出工具；`src/views/JsonView.vue` 是 JSON 格式化 / 压缩 / 校验。
-- `src/views/SettingsView.vue`：外观（明暗模式 / 自定义主题）、账号（登录 / 注册 / 退出）、书签同步、平台 Cookie 同步，以及解析设置入口；设置页样式在 `src/styles/settings.css`。
+- `src/views/SettingsView.vue`：外观（明暗模式 / 自定义主题）、账号、书签同步、平台 Cookie 同步、解析设置入口；设置项使用 `settings-row` 列表行，样式在 `src/styles/settings.css`。
 - `src/stores/appearance.ts` 保存明暗模式与多套自定义主题（`toolbox:appearance`）；内置浅色 / 深色与自定义主题互不影响，自定义主题只接受 `--bg` 等白名单 CSS 变量，不执行任意 CSS / JS。主题名从代码第一行 `/* 主题名称: ... */` 读取，重名自动加序号。
-- `src/components/AppearanceCard.vue` 只展示当前启用的自定义主题，其他主题放在一行下拉里切换；新建 / 编辑没有独立名称输入框，代码框下方有「问 AI」、复制代码、粘贴代码。编辑时实时预览，取消恢复原主题。
+- `src/components/AppearanceCard.vue` 只展示当前启用的自定义主题，其他主题放在一行下拉里切换；新建 / 编辑没有独立名称输入框，代码框下方有「问 AI」、复制代码、粘贴代码。编辑时实时预览，取消恢复原主题；支持主题 JSON 导入 / 导出。
+- `src/components/AppEmpty.vue`、`AppLoading.vue`、`AppError.vue` 是统一空 / 加载 / 错误状态组件，Media、Bookmarks、JSON 已接入。
 - `src/components/ThemeQuickButton.vue` 在非设置页提供全局快捷主题入口；`src/stores/appearance.ts` 还提供暖砂纸 / 青柠夜内置主题，和用户主题一起在下拉里选择。
-- 样式拆为 `styles/tokens.css`、`base.css`、`main.css`、`components.css`、`pages/*.css` 与 `settings.css`；页面统一使用 token 和共享组件，不再往单个文件里堆页面样式。
+- 样式拆为 `styles/tokens.css`、`base.css`、`dialogs.css`、`components.css`、`responsive.css`、`pages/*.css` 与 `settings.css`；字号统一走 `--fs-*` token（由 `--font-size` 派生），页面使用共享组件，不再往单个文件里堆样式。
 - `src/stores/resolver.ts` 保存 baseUrl / Token / 画质 / 模板；baseUrl 与 Token 由 `local-api.js` 在启动时写入页面同源配置，媒体请求走本地接口。
 - `src/stores/bookmarks.ts` 是书签树 / 回收站；`src/stores/bookmark-sync.ts` 负责书签云同步。
 - `src/stores/auth.ts` 是云端账号：登录时 `client: "app"`，Bearer 存 `toolbox:auth`；`src/stores/credential-sync.ts` 负责加密 Cookie 同步，本机明文本存在 `toolbox:credential-vault`。
 - 云端地址在 `src/utils/cloud.ts`，默认 Render，构建时可用 `VITE_CLOUD_BASE_URL` 覆盖；账号和同步请求直连云端，媒体解析仍走本机。
 - 共享类型和格式化来自 `@my-toolbox/media-core`，书签 / 回收站 / JSON 纯函数来自 `@my-toolbox/toolbox-core`；`src/utils/media.ts` 只是重导出。
 - 已有单元测试 `scripts/test-media.mjs`、本地接口测试 `scripts/test-local-api.mjs`、UI 冒烟 `scripts/smoke.mjs`（含四个标签、书签新增、JSON 格式化、明暗切换 / 内置主题 / 自定义主题 / 同名主题序号 / 实时预览 / 全局快捷入口、设置页与解析设置入口）。
+- `scripts/visual.mjs` 用 `tests/visual/baseline` 做 4 种主题 × 5 个页面的截图哈希回归；更新基线用 `pnpm -C apps/android/ui visual:update`。
 
 ## 约束
 
@@ -44,6 +46,8 @@ pnpm -C apps/android/ui dev
 pnpm -C apps/android/ui build
 pnpm -C apps/android/ui test
 pnpm -C apps/android/ui smoke
+pnpm -C apps/android/ui visual
+pnpm -C apps/android/ui visual:update
 pnpm -C apps/android/ui type-check
 pnpm -C apps/android/ui lint
 ```

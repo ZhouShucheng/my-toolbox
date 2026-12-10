@@ -182,90 +182,97 @@ onMounted(() => {
         账号
       </h2>
 
-      <template v-if="auth.signedIn">
-        <p class="settings-account-email">{{ auth.email }}</p>
-        <p class="media-hint">书签和平台 Cookie 会同步到这个账号；不登录也能正常解析和下载。</p>
-        <button class="btn btn-sm" type="button" :disabled="auth.busy" @click="signOut">
-          <LogOut :size="15" aria-hidden="true" />
-          退出登录
-        </button>
-      </template>
+      <div class="settings-card-body">
+        <template v-if="auth.signedIn">
+          <div class="settings-row">
+            <div class="settings-row-main">
+              <span class="settings-row-title">{{ auth.email }}</span>
+              <span class="settings-row-desc">已登录</span>
+            </div>
+            <button class="btn btn-sm" type="button" :disabled="auth.busy" @click="signOut">
+              <LogOut :size="15" aria-hidden="true" />
+              退出登录
+            </button>
+          </div>
+          <p class="media-hint">书签和平台 Cookie 会同步到这个账号；不登录也能正常解析和下载。</p>
+        </template>
 
-      <template v-else>
-        <p class="media-hint">
-          注册需要邀请码。登录后可在多台设备同步书签；平台 Cookie 同步只在本 App 里提供。
-        </p>
+        <template v-else>
+          <p class="media-hint">
+            注册需要邀请码。登录后可在多台设备同步书签；平台 Cookie 同步只在本 App 里提供。
+          </p>
 
-        <div class="media-account-tabs" role="tablist" aria-label="登录或注册">
-          <button
-            type="button"
-            role="tab"
-            :aria-selected="mode === 'login'"
-            :class="{ 'is-active': mode === 'login' }"
-            @click="switchMode('login')"
-          >
-            登录
-          </button>
-          <button
-            type="button"
-            role="tab"
-            :aria-selected="mode === 'register'"
-            :class="{ 'is-active': mode === 'register' }"
-            @click="switchMode('register')"
-          >
-            注册
-          </button>
-        </div>
+          <div class="media-account-tabs" role="tablist" aria-label="登录或注册">
+            <button
+              type="button"
+              role="tab"
+              :aria-selected="mode === 'login'"
+              :class="{ 'is-active': mode === 'login' }"
+              @click="switchMode('login')"
+            >
+              登录
+            </button>
+            <button
+              type="button"
+              role="tab"
+              :aria-selected="mode === 'register'"
+              :class="{ 'is-active': mode === 'register' }"
+              @click="switchMode('register')"
+            >
+              注册
+            </button>
+          </div>
 
-        <label class="media-field" for="settings-email">
-          <span>邮箱</span>
-          <input
-            id="settings-email"
-            v-model.trim="email"
-            type="email"
-            autocomplete="email"
-            maxlength="254"
-            required
-          />
-        </label>
-        <label class="media-field" for="settings-password">
-          <span>密码</span>
-          <input
-            id="settings-password"
-            v-model="password"
-            type="password"
-            :autocomplete="mode === 'login' ? 'current-password' : 'new-password'"
-            minlength="8"
-            maxlength="200"
-            required
-            @keydown.enter.prevent="submitAccount"
-          />
-        </label>
-        <label v-if="mode === 'register'" class="media-field" for="settings-invite">
-          <span>邀请码</span>
-          <input
-            id="settings-invite"
-            v-model.trim="inviteCode"
-            type="text"
-            maxlength="200"
-            required
-            @keydown.enter.prevent="submitAccount"
-          />
-        </label>
+          <label class="media-field" for="settings-email">
+            <span>邮箱</span>
+            <input
+              id="settings-email"
+              v-model.trim="email"
+              type="email"
+              autocomplete="email"
+              maxlength="254"
+              required
+            />
+          </label>
+          <label class="media-field" for="settings-password">
+            <span>密码</span>
+            <input
+              id="settings-password"
+              v-model="password"
+              type="password"
+              :autocomplete="mode === 'login' ? 'current-password' : 'new-password'"
+              minlength="8"
+              maxlength="200"
+              required
+              @keydown.enter.prevent="submitAccount"
+            />
+          </label>
+          <label v-if="mode === 'register'" class="media-field" for="settings-invite">
+            <span>邀请码</span>
+            <input
+              id="settings-invite"
+              v-model.trim="inviteCode"
+              type="text"
+              maxlength="200"
+              required
+              @keydown.enter.prevent="submitAccount"
+            />
+          </label>
 
-        <p v-if="auth.error" class="media-form-error" role="alert">{{ auth.error }}</p>
+          <p v-if="auth.error" class="media-form-error" role="alert">{{ auth.error }}</p>
 
-        <div class="media-form-actions">
-          <button
-            class="btn btn-primary"
-            type="button"
-            :disabled="auth.busy"
-            @click="submitAccount"
-          >
-            {{ auth.busy ? '请稍候…' : mode === 'login' ? '登录' : '注册并登录' }}
-          </button>
-        </div>
-      </template>
+          <div class="media-form-actions">
+            <button
+              class="btn btn-primary"
+              type="button"
+              :disabled="auth.busy"
+              @click="submitAccount"
+            >
+              {{ auth.busy ? '请稍候…' : mode === 'login' ? '登录' : '注册并登录' }}
+            </button>
+          </div>
+        </template>
+      </div>
     </section>
 
     <section class="settings-card" aria-label="书签同步">
@@ -274,71 +281,81 @@ onMounted(() => {
         书签同步
       </h2>
 
-      <template v-if="!auth.signedIn">
-        <p class="media-hint">登录账号后可开启；和 Web 网站共用同一份书签。</p>
-      </template>
-
-      <template v-else>
-        <div v-if="bookmarkSync.conflict" class="settings-conflict">
-          <p class="media-form-error" role="alert">
-            云端已有一份书签（版本
-            {{
-              bookmarkSync.conflict.remote.rev
-            }}），和本机内容不同。请选择保留哪一份，另一份会被覆盖。
-          </p>
-          <div class="settings-actions">
-            <button
-              class="btn btn-primary btn-sm"
-              type="button"
-              @click="resolveBookmarkConflict('remote')"
-            >
-              用云端覆盖本机
-            </button>
-            <button class="btn btn-sm" type="button" @click="resolveBookmarkConflict('local')">
-              用本机覆盖云端
-            </button>
-            <button class="btn btn-ghost btn-sm" type="button" @click="discardBookmarkConflict">
-              暂不同步
-            </button>
-          </div>
-        </div>
+      <div class="settings-card-body">
+        <template v-if="!auth.signedIn">
+          <p class="media-hint">登录账号后可开启；和 Web 网站共用同一份书签。</p>
+        </template>
 
         <template v-else>
-          <p class="media-account-state" :class="`is-${bookmarkSync.status}`" role="status">
-            {{ bookmarkSyncStatus }}
-          </p>
-          <label class="media-switch">
-            <input
-              type="checkbox"
-              :checked="bookmarkSync.enabled"
-              :disabled="bookmarkSync.syncing"
-              @change="toggleBookmarkSync"
-            />
-            <span>同步书签</span>
-          </label>
-          <p class="media-hint">
-            开启后本机书签改动会自动上传；另一台设备修改过时会先让你选择。Web 和 App
-            的文件夹结构完全一致。
-          </p>
-          <p v-if="bookmarkSync.error" class="media-form-error" role="alert">
-            {{ bookmarkSync.error }}
-          </p>
-          <div v-if="bookmarkSync.enabled" class="settings-actions">
-            <button
-              class="btn btn-sm"
-              type="button"
-              :disabled="bookmarkSync.syncing"
-              @click="bookmarkSync.syncNow()"
-            >
-              <RefreshCw :size="15" aria-hidden="true" />
-              {{ bookmarkSync.syncing ? '同步中…' : '立即同步' }}
-            </button>
-            <button class="btn btn-danger btn-sm" type="button" @click="bookmarkSync.disable()">
-              关闭同步
-            </button>
+          <div v-if="bookmarkSync.conflict" class="settings-conflict">
+            <p class="media-form-error" role="alert">
+              云端已有一份书签（版本
+              {{
+                bookmarkSync.conflict.remote.rev
+              }}），和本机内容不同。请选择保留哪一份，另一份会被覆盖。
+            </p>
+            <div class="settings-actions">
+              <button
+                class="btn btn-primary btn-sm"
+                type="button"
+                @click="resolveBookmarkConflict('remote')"
+              >
+                用云端覆盖本机
+              </button>
+              <button class="btn btn-sm" type="button" @click="resolveBookmarkConflict('local')">
+                用本机覆盖云端
+              </button>
+              <button class="btn btn-ghost btn-sm" type="button" @click="discardBookmarkConflict">
+                暂不同步
+              </button>
+            </div>
           </div>
+
+          <template v-else>
+            <div class="settings-row">
+              <div class="settings-row-main">
+                <span class="settings-row-title">同步书签</span>
+                <span
+                  class="media-account-state"
+                  :class="`is-${bookmarkSync.status}`"
+                  role="status"
+                >
+                  {{ bookmarkSyncStatus }}
+                </span>
+              </div>
+              <label class="settings-switch" aria-label="同步书签">
+                <input
+                  type="checkbox"
+                  :checked="bookmarkSync.enabled"
+                  :disabled="bookmarkSync.syncing"
+                  @change="toggleBookmarkSync"
+                />
+              </label>
+            </div>
+            <p class="media-hint">
+              开启后本机书签改动会自动上传；另一台设备修改过时会先让你选择。Web 和 App
+              的文件夹结构完全一致。
+            </p>
+            <p v-if="bookmarkSync.error" class="media-form-error" role="alert">
+              {{ bookmarkSync.error }}
+            </p>
+            <div v-if="bookmarkSync.enabled" class="settings-actions">
+              <button
+                class="btn btn-sm"
+                type="button"
+                :disabled="bookmarkSync.syncing"
+                @click="bookmarkSync.syncNow()"
+              >
+                <RefreshCw :size="15" aria-hidden="true" />
+                {{ bookmarkSync.syncing ? '同步中…' : '立即同步' }}
+              </button>
+              <button class="btn btn-danger btn-sm" type="button" @click="bookmarkSync.disable()">
+                关闭同步
+              </button>
+            </div>
+          </template>
         </template>
-      </template>
+      </div>
     </section>
 
     <section class="settings-card" aria-label="平台 Cookie 同步">
@@ -347,66 +364,80 @@ onMounted(() => {
         平台 Cookie 同步
       </h2>
 
-      <template v-if="!auth.signedIn">
-        <p class="media-hint">
-          登录账号后可把抖音 / 快手 / B 站 Cookie 加密同步到云端，换设备后一键取回。
-        </p>
-      </template>
+      <div class="settings-card-body">
+        <template v-if="!auth.signedIn">
+          <p class="media-hint">
+            登录账号后可把抖音 / 快手 / B 站 Cookie 加密同步到云端，换设备后一键取回。
+          </p>
+        </template>
 
-      <template v-else>
-        <p class="media-account-state" :class="`is-${credentialSync.status}`" role="status">
-          {{ cookieSyncStatus }}
-        </p>
-        <label class="media-switch">
-          <input
-            type="checkbox"
-            :checked="credentialSync.enabled"
-            :disabled="credentialSync.syncing"
-            @change="toggleCookieSync"
-          />
-          <span>允许把平台 Cookie 同步到云端</span>
-        </label>
-        <p class="media-hint">
-          服务端用 AES-256-GCM
-          加密保存；拉取后会直接写入本机解析服务。删除云端副本会同时关闭同步，本机 Cookie 保留。
-        </p>
-        <p v-if="credentialSync.error" class="media-form-error" role="alert">
-          {{ credentialSync.error }}
-        </p>
-        <div class="settings-actions">
-          <button
-            class="btn btn-sm"
-            type="button"
-            :disabled="credentialSync.syncing"
-            @click="pullCloudCookies"
-          >
-            <Cloud :size="15" aria-hidden="true" />
-            从云端获取
-          </button>
-          <button
-            class="btn btn-sm"
-            type="button"
-            :disabled="credentialSync.syncing"
-            @click="uploadCloudCookies"
-          >
-            上传本机 Cookie
-          </button>
-          <template v-if="!confirmDeleteCloud">
-            <button class="btn btn-danger btn-sm" type="button" @click="confirmDeleteCloud = true">
-              <Trash2 :size="15" aria-hidden="true" />
-              删除云端副本
+        <template v-else>
+          <div class="settings-row">
+            <div class="settings-row-main">
+              <span class="settings-row-title">同步平台 Cookie</span>
+              <span
+                class="media-account-state"
+                :class="`is-${credentialSync.status}`"
+                role="status"
+              >
+                {{ cookieSyncStatus }}
+              </span>
+            </div>
+            <label class="settings-switch" aria-label="同步平台 Cookie">
+              <input
+                type="checkbox"
+                :checked="credentialSync.enabled"
+                :disabled="credentialSync.syncing"
+                @change="toggleCookieSync"
+              />
+            </label>
+          </div>
+          <p class="media-hint">
+            服务端用 AES-256-GCM
+            加密保存；拉取后会直接写入本机解析服务。删除云端副本会同时关闭同步，本机 Cookie 保留。
+          </p>
+          <p v-if="credentialSync.error" class="media-form-error" role="alert">
+            {{ credentialSync.error }}
+          </p>
+          <div class="settings-actions">
+            <button
+              class="btn btn-sm"
+              type="button"
+              :disabled="credentialSync.syncing"
+              @click="pullCloudCookies"
+            >
+              <Cloud :size="15" aria-hidden="true" />
+              从云端获取
             </button>
-          </template>
-          <template v-else>
-            <button class="btn btn-danger btn-sm" type="button" @click="removeCloudCookies">
-              确认删除
+            <button
+              class="btn btn-sm"
+              type="button"
+              :disabled="credentialSync.syncing"
+              @click="uploadCloudCookies"
+            >
+              上传本机 Cookie
             </button>
-            <button class="btn btn-sm" type="button" @click="confirmDeleteCloud = false">
-              取消
-            </button>
-          </template>
-        </div>
-      </template>
+            <template v-if="!confirmDeleteCloud">
+              <button
+                class="btn btn-danger btn-sm"
+                type="button"
+                @click="confirmDeleteCloud = true"
+              >
+                <Trash2 :size="15" aria-hidden="true" />
+                删除云端副本
+              </button>
+            </template>
+            <template v-else>
+              <button class="btn btn-danger btn-sm" type="button" @click="removeCloudCookies">
+                确认删除
+              </button>
+              <button class="btn btn-sm" type="button" @click="confirmDeleteCloud = false">
+                取消
+              </button>
+            </template>
+          </div>
+        </template>
+      </div>
     </section>
 
     <section class="settings-card" aria-label="解析设置">
@@ -414,14 +445,22 @@ onMounted(() => {
         <Settings2 :size="17" aria-hidden="true" />
         解析与下载
       </h2>
-      <p class="media-hint">
-        当前画质上限：{{ qualityLabel }}。平台
-        Cookie、第三方兜底、文件名模板和下载历史保留时间在解析设置里。
-      </p>
-      <button class="btn btn-sm" type="button" @click="openMediaSettings">
-        <Settings2 :size="15" aria-hidden="true" />
-        打开解析设置
-      </button>
+
+      <div class="settings-card-body">
+        <div class="settings-row">
+          <div class="settings-row-main">
+            <span class="settings-row-title">画质上限</span>
+            <span class="settings-row-desc">{{ qualityLabel }}</span>
+          </div>
+          <button class="btn btn-sm" type="button" @click="openMediaSettings">
+            <Settings2 :size="15" aria-hidden="true" />
+            打开解析设置
+          </button>
+        </div>
+        <p class="media-hint">
+          平台 Cookie、第三方兜底、文件名模板和下载历史保留时间在解析设置里。
+        </p>
+      </div>
     </section>
 
     <p v-if="notice" class="media-account-notice" role="status">{{ notice }}</p>

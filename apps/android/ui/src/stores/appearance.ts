@@ -440,6 +440,87 @@ export const useAppearanceStore = defineStore('appearance', () => {
     apply()
   }
 
+  function exportThemes(): string {
+    return JSON.stringify(
+      {
+        version: 1,
+        type: 'toolbox-theme',
+        themes: customThemes.value.map((theme) => ({
+          name: theme.name,
+          tokens: theme.tokens
+        }))
+      },
+      null,
+      2
+    )
+  }
+
+  function importThemes(json: string): { added: number; error: string } {
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(json)
+    } catch {
+      return { added: 0, error: 'JSON 格式不正确' }
+    }
+
+    if (!parsed || typeof parsed !== 'object') {
+      return { added: 0, error: 'JSON 内容不是主题文件' }
+    }
+    const data = parsed as { version?: unknown; type?: unknown; themes?: unknown }
+    if (data.type !== 'toolbox-theme' || !Array.isArray(data.themes)) {
+      return { added: 0, error: '不是有效的主题文件' }
+    }
+
+    const imported: CustomTheme[] = []
+    const usedNames = new Set(customThemes.value.map((theme) => theme.name.toLowerCase()))
+
+    function importedName(base: string): string {
+      let name = base.trim().slice(0, 40) || 'AI 生成'
+      let suffix = 2
+      while (usedNames.has(name.toLowerCase())) {
+        name = `${base.trim().slice(0, 40) || 'AI 生成'} ${suffix}`
+        suffix += 1
+      }
+      usedNames.add(name.toLowerCase())
+      return name
+    }
+
+    for (let index = 0; index < data.themes.length; index += 1) {
+      const item = data.themes[index]
+      if (!item || typeof item !== 'object') {
+        return { added: 0, error: `第 ${index + 1} 套主题格式不正确` }
+      }
+      const raw = item as { name?: unknown; tokens?: unknown }
+      if (typeof raw.tokens !== 'string') {
+        return { added: 0, error: `第 ${index + 1} 套主题缺少 tokens` }
+      }
+      const result = sanitizeThemeTokens(raw.tokens)
+      if (result.error) {
+        return { added: 0, error: `第 ${index + 1} 套主题：${result.error}` }
+      }
+
+      const nameSource =
+        (typeof raw.name === 'string' && raw.name.trim()) ||
+        themeNameFromTokens(raw.tokens) ||
+        'AI 生成'
+      imported.push({
+        id: `custom-${Date.now().toString(36)}-${index}-${Math.random().toString(36).slice(2, 7)}`,
+        name: importedName(nameSource),
+        tokens: raw.tokens,
+        updatedAt: Date.now()
+      })
+    }
+
+    if (imported.length === 0) {
+      return { added: 0, error: '文件里没有主题' }
+    }
+
+    customThemes.value = [...customThemes.value, ...imported]
+    persist()
+    apply()
+    return { added: imported.length, error: '' }
+  }
+
   return {
     mode,
     customThemes,
@@ -455,6 +536,8 @@ export const useAppearanceStore = defineStore('appearance', () => {
     setQuickButton,
     setPreview,
     clearPreview,
+    exportThemes,
+    importThemes,
     selectCustomTheme,
     createCustomTheme,
     updateCustomTheme,

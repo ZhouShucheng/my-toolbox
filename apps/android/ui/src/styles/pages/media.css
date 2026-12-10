@@ -10,7 +10,7 @@
   border-radius: 10px;
   background: var(--surface);
   color: var(--muted);
-  font-size: 12.5px;
+  font-size: var(--fs-md);
 }
 
 .media-service.is-online {
@@ -64,7 +64,7 @@
   background: transparent;
   color: var(--muted);
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--fs-md);
   cursor: pointer;
 }
 
@@ -85,7 +85,7 @@
 .media-mode-hint {
   margin: 0 0 12px;
   color: var(--muted);
-  font-size: 12.5px;
+  font-size: var(--fs-md);
 }
 
 .media-app-cta {
@@ -99,7 +99,7 @@
   border-radius: 10px;
   background: var(--surface);
   color: var(--muted);
-  font-size: 12.5px;
+  font-size: var(--fs-md);
 }
 
 .media-app-cta a {
@@ -122,7 +122,7 @@
 .media-command {
   margin: 0 0 12px;
   color: var(--muted);
-  font-size: 12.5px;
+  font-size: var(--fs-md);
 }
 
 .media-command code,
@@ -132,7 +132,7 @@
   border-radius: 6px;
   background: var(--surface-2);
   font-family: var(--mono);
-  font-size: 12px;
+  font-size: var(--fs-sm);
   overflow-wrap: anywhere;
 }
 
@@ -151,7 +151,7 @@
   flex-direction: column;
   gap: 6px;
   color: var(--label);
-  font-size: 13px;
+  font-size: var(--fs-md);
   font-weight: 500;
 }
 
@@ -164,7 +164,7 @@
   background: var(--surface-2);
   color: var(--text);
   font: inherit;
-  font-size: 14px;
+  font-size: var(--fs-base-sm);
 }
 
 .media-field select {
@@ -174,7 +174,7 @@
 .media-template-hint {
   margin: 0 0 12px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--fs-sm);
   line-height: 1.6;
 }
 
@@ -192,7 +192,7 @@
   background: var(--surface-2);
   color: var(--text);
   font: inherit;
-  font-size: 11.5px;
+  font-size: var(--fs-sm);
   cursor: pointer;
 }
 
@@ -215,7 +215,7 @@
   background: var(--surface-2);
   color: var(--text);
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--fs-md);
   line-height: 1.5;
   resize: vertical;
 }
@@ -228,7 +228,7 @@
 .media-template-preview {
   margin: 14px 0 0;
   color: var(--muted);
-  font-size: 12.5px;
+  font-size: var(--fs-md);
   line-height: 1.6;
   overflow-wrap: anywhere;
 }
@@ -236,7 +236,7 @@
 .media-template-preview code {
   color: var(--text);
   font-family: var(--mono);
-  font-size: 12px;
+  font-size: var(--fs-sm);
 }
 
 .media-field input:user-invalid {
@@ -247,7 +247,7 @@
   margin: 0;
   padding: 0 14px 10px;
   color: var(--muted);
-  font-size: 12.5px;
+  font-size: var(--fs-md);
   line-height: 1.6;
 }
 
@@ -272,13 +272,13 @@
   gap: 6px;
   padding: 0 14px 6px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--fs-sm);
 }
 
 .media-guide {
   margin: 0 14px 10px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--fs-sm);
 }
 
 .media-guide summary {
@@ -295,7 +295,7 @@
   margin: 0;
   padding: 0 14px 10px;
   color: var(--danger);
-  font-size: 12.5px;
+  font-size: var(--fs-md);
 }
 
 .media-form-actions {
@@ -386,7 +386,7 @@
   background: var(--surface-2);
   color: var(--muted);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--fs-md);
   font-weight: 700;
   cursor: pointer;
 }
@@ -406,7 +406,7 @@
   background: var(--surface);
   color: var(--text);
   box-shadow: 0 18px 50px rgba(15, 23, 42, 0.28);
-  font-size: 12.5px;
+  font-size: var(--fs-md);
   line-height: 1.65;
   overflow: auto;
   overscroll-behavior: contain;
@@ -424,7 +424,7 @@
   height: 150px;
   min-height: 120px;
   font-family: inherit;
-  font-size: 14px;
+  font-size: var(--fs-base-sm);
 }
 
 .media-paste-notice {
@@ -449,7 +449,7 @@
   border-radius: 999px;
   background: var(--surface-2);
   color: var(--muted);
-  font-size: 11.5px;
+  font-size: var(--fs-sm);
   line-height: 1.5;
 }
 
@@ -465,7 +465,7 @@
 .media-platform-note {
   margin: 14px 0 0;
   color: var(--muted);
-  font-size: 12.5px;
+  font-size: var(--fs-md);
   line-height: 1.6;
 }
 
@@ -479,7 +479,7 @@
   border-radius: 10px;
   background: color-mix(in srgb, var(--primary) 7%, var(--surface));
   color: var(--muted);
-  font-size: 12.5px;
+  font-size: var(--fs-md);
 }
 
 .media-platform-hint svg {
@@ -509,7 +509,7 @@
   border-radius: 999px;
   background: var(--text);
   color: var(--surface);
-  font-size: 13px;
+  font-size: var(--fs-md);
   line-height: 1.4;
   box-shadow: 0 12px 30px rgb(15 23 42 / 0.25);
   translate: -50% 0;
@@ -562,7 +562,7 @@
 .history-cover-fallback {
   padding: 4px;
   color: var(--muted);
-  font-size: 10px;
+  font-size: var(--fs-2xs);
   line-height: 1.3;
   text-align: center;
 }
@@ -578,7 +578,7 @@
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
-  font-size: 13px;
+  font-size: var(--fs-md);
   font-weight: 600;
   line-height: 1.4;
   overflow-wrap: anywhere;
@@ -588,7 +588,7 @@
   margin: 3px 0 0;
   overflow: hidden;
   color: var(--muted);
-  font-size: 11.5px;
+  font-size: var(--fs-sm);
   line-height: 1.45;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -621,16 +621,12 @@
 
 .history-empty {
   margin: 0;
-  padding: 22px 0;
-  color: var(--muted);
-  font-size: 13px;
-  text-align: center;
 }
 
 .history-note {
   margin: 14px 0 0;
   color: var(--muted);
-  font-size: 11.5px;
+  font-size: var(--fs-sm);
   line-height: 1.6;
 }
 
@@ -665,7 +661,7 @@
 .media-progress-num {
   flex: none;
   color: var(--primary);
-  font-size: 12.5px;
+  font-size: var(--fs-md);
   font-variant-numeric: tabular-nums;
   font-weight: 600;
 }
@@ -679,7 +675,7 @@
 .media-progress-wrap p {
   margin: 0;
   color: var(--muted);
-  font-size: 12.5px;
+  font-size: var(--fs-md);
 }
 
 .media-error {
@@ -692,7 +688,7 @@
   border-radius: 10px;
   background: color-mix(in srgb, var(--danger) 8%, var(--surface));
   color: var(--danger);
-  font-size: 12.5px;
+  font-size: var(--fs-md);
   line-height: 1.5;
 }
 
@@ -722,7 +718,7 @@
   background: var(--surface-2);
   color: var(--text);
   font-family: var(--mono);
-  font-size: 11.5px;
+  font-size: var(--fs-sm);
   overflow-wrap: anywhere;
 }
 
@@ -773,7 +769,7 @@
   border-radius: 5px;
   background: rgb(0 0 0 / 0.72);
   color: #fff;
-  font-size: 10.5px;
+  font-size: var(--fs-2xs);
   font-variant-numeric: tabular-nums;
   line-height: 1.5;
 }
@@ -816,7 +812,7 @@
   border-radius: 999px;
   background: var(--primary-soft);
   color: var(--primary);
-  font-size: 11.5px;
+  font-size: var(--fs-sm);
   font-weight: 600;
 }
 
@@ -826,7 +822,7 @@
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
-  font-size: 15px;
+  font-size: var(--fs-base-sm);
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
@@ -844,7 +840,7 @@
   margin: 0;
   overflow: hidden;
   color: var(--muted);
-  font-size: 12.5px;
+  font-size: var(--fs-md);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -858,7 +854,7 @@
   background: none;
   color: var(--primary);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--fs-sm);
   cursor: pointer;
 }
 
@@ -899,7 +895,7 @@
   gap: 8px;
   margin-top: 12px;
   color: var(--muted);
-  font-size: 12.5px;
+  font-size: var(--fs-md);
 }
 
 .media-selection-actions {
@@ -942,19 +938,19 @@
   margin: 8px 0 0;
   padding: 0;
   color: var(--primary);
-  font-size: 12px;
+  font-size: var(--fs-sm);
 }
 
 .media-confirm .dialog-body p {
   margin: 0;
   color: var(--muted);
-  font-size: 13px;
+  font-size: var(--fs-md);
   line-height: 1.7;
 }
 
 .media-title-full {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--fs-base-sm);
   line-height: 1.7;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
@@ -963,7 +959,7 @@
 .media-copy-status {
   margin: 10px 0 0;
   color: var(--primary);
-  font-size: 12.5px;
+  font-size: var(--fs-md);
 }
 
 .media-copy-status.is-error {
@@ -1004,22 +1000,22 @@
   gap: 4px;
   min-width: 6.4em;
   color: var(--muted);
-  font-size: 11.5px;
+  font-size: var(--fs-sm);
 }
 
 .media-row strong {
-  font-size: 13px;
+  font-size: var(--fs-md);
 }
 
 .media-size {
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--fs-sm);
 }
 
 .media-privacy {
   margin: 16px 0 0;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--fs-sm);
   line-height: 1.6;
 }
 
@@ -1044,7 +1040,7 @@
 
   .media-title {
     -webkit-line-clamp: 2;
-    font-size: 14px;
+    font-size: var(--fs-base-sm);
   }
 
   .media-summary-actions {
@@ -1061,7 +1057,7 @@
 
   .history-actions .btn {
     padding: 0 8px;
-    font-size: 11.5px;
+    font-size: var(--fs-sm);
   }
 
   .media-input {
@@ -1122,7 +1118,7 @@
   background: transparent;
   color: var(--label);
   font: inherit;
-  font-size: 14px;
+  font-size: var(--fs-base-sm);
   font-weight: 500;
   cursor: pointer;
 }
@@ -1135,7 +1131,7 @@
 
 .media-account-current {
   margin: 0 14px 10px;
-  font-size: 14px;
+  font-size: var(--fs-base-sm);
 }
 
 .media-account-actions {
@@ -1158,7 +1154,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  font-size: 13.5px;
+  font-size: var(--fs-base-sm);
   font-weight: 600;
   cursor: pointer;
 }
@@ -1171,7 +1167,7 @@
 
 .media-account-state {
   margin: 0;
-  font-size: 13.5px;
+  font-size: var(--fs-base-sm);
   font-weight: 500;
   color: var(--label);
 }
@@ -1190,7 +1186,7 @@
   border: 1px solid var(--border);
   border-radius: 10px;
   background: var(--surface-2);
-  font-size: 13px;
+  font-size: var(--fs-md);
 }
 
 /* ---------- 石墨蓝视觉统一 ---------- */
@@ -1206,13 +1202,13 @@
   padding: 10px 12px;
   border-radius: 12px;
   color: var(--label);
-  font-size: 13px;
+  font-size: var(--fs-md);
   font-weight: 500;
 }
 
 .media-mode-hint {
   color: var(--muted);
-  font-size: 13px;
+  font-size: var(--fs-md);
   line-height: 1.6;
 }
 
@@ -1220,7 +1216,7 @@
   height: 180px;
   min-height: 150px;
   font-family: inherit;
-  font-size: 14.5px;
+  font-size: var(--fs-base-sm);
   line-height: 1.65;
 }
 
@@ -1234,13 +1230,13 @@
 
 .media-progress-head p {
   color: var(--label);
-  font-size: 13px;
+  font-size: var(--fs-md);
   font-weight: 500;
 }
 
 .media-progress-wrap p {
   color: var(--muted);
-  font-size: 13px;
+  font-size: var(--fs-md);
 }
 
 .media-result {
@@ -1258,17 +1254,17 @@
 }
 
 .media-title {
-  font-size: 17px;
+  font-size: var(--fs-lg);
   font-weight: 600;
   line-height: 1.4;
 }
 
 .media-meta {
-  font-size: 13px;
+  font-size: var(--fs-md);
 }
 
 .media-badge {
-  font-size: 12px;
+  font-size: var(--fs-sm);
 }
 
 .media-list {
@@ -1284,16 +1280,16 @@
 
 .media-kind {
   color: var(--label);
-  font-size: 12.5px;
+  font-size: var(--fs-md);
   font-weight: 500;
 }
 
 .media-row strong {
-  font-size: 13.5px;
+  font-size: var(--fs-base-sm);
 }
 
 .media-size {
-  font-size: 12.5px;
+  font-size: var(--fs-md);
 }
 
 .media-gallery {
@@ -1306,7 +1302,7 @@
 }
 
 .media-privacy {
-  font-size: 12.5px;
+  font-size: var(--fs-md);
 }
 
 .history-row {
@@ -1315,16 +1311,11 @@
 }
 
 .history-title {
-  font-size: 14px;
+  font-size: var(--fs-base-sm);
 }
 
 .history-meta {
-  font-size: 12px;
-}
-
-.history-note,
-.history-empty {
-  font-size: 13px;
+  font-size: var(--fs-sm);
 }
 
 /* 解析页弹窗在手机上改为底部弹层 */
@@ -1349,7 +1340,7 @@
   }
 
   .media-title {
-    font-size: 16px;
+    font-size: var(--fs-base);
   }
 
   .media-actions .btn {
@@ -1359,6 +1350,6 @@
 
 @media (max-width: 640px) {
   .media-input {
-    font-size: 16px;
+    font-size: var(--fs-base);
   }
 }

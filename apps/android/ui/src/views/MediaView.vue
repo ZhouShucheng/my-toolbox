@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onActivated, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
-  AlertCircle,
   Check,
   Clapperboard,
   ClipboardPaste,
@@ -26,6 +25,9 @@ import {
   X
 } from 'lucide-vue-next'
 import { useRoute, useRouter } from 'vue-router'
+import AppEmpty from '../components/AppEmpty.vue'
+import AppError from '../components/AppError.vue'
+import AppLoading from '../components/AppLoading.vue'
 import {
   HttpResolverApi,
   ResolverError,
@@ -1595,7 +1597,12 @@ onBeforeUnmount(() => {
             </div>
           </li>
         </ul>
-        <p v-else class="history-empty">还没有记录，解析成功后会自动保存。</p>
+        <AppEmpty
+          v-else
+          class="history-empty"
+          title="还没有记录"
+          description="解析成功后会自动保存。"
+        />
         <p class="history-note">
           只保存在本机浏览器，包含分享文案和封面链接；保留{{
             historyDaysLabel(historyDays)
@@ -1701,7 +1708,8 @@ onBeforeUnmount(() => {
 
     <div v-if="job && busy" class="media-progress-wrap">
       <div class="media-progress-head">
-        <p role="status" aria-live="polite">{{ describeJob(job) }}</p>
+        <AppLoading v-if="job.status !== 'downloading'" inline :text="describeJob(job)" />
+        <p v-else role="status" aria-live="polite">{{ describeJob(job) }}</p>
         <span v-if="job.status === 'downloading'" class="media-progress-num">
           {{ job.progress }}%
         </span>
@@ -1714,23 +1722,14 @@ onBeforeUnmount(() => {
       ></progress>
     </div>
 
-    <div v-if="error" class="media-error" role="alert">
-      <AlertCircle :size="16" aria-hidden="true" />
-      <div class="media-error-body">
-        <p class="media-error-message">{{ error.message }}</p>
-        <p v-if="error.hint" class="media-error-hint">{{ error.hint }}</p>
-        <div v-if="errorActionLabel" class="media-error-actions">
-          <button
-            class="btn btn-sm"
-            type="button"
-            :disabled="error.action === 'retry' && busy"
-            @click="handleErrorAction"
-          >
-            {{ errorActionLabel }}
-          </button>
-        </div>
-      </div>
-    </div>
+    <AppError
+      v-if="error"
+      :message="error.message"
+      :hint="error.hint"
+      :action-label="errorActionLabel"
+      :disabled="error.action === 'retry' && busy"
+      @action="handleErrorAction"
+    />
 
     <article v-if="result" class="panel media-result">
       <div class="media-summary">

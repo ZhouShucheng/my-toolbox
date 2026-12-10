@@ -24,6 +24,7 @@ import {
   parseJson,
   type JsonFailure
 } from '@my-toolbox/toolbox-core/json'
+import AppEmpty from '../components/AppEmpty.vue'
 import { copyText } from '../utils/clipboard'
 
 interface Status {
@@ -465,10 +466,13 @@ function onKeydown(event: KeyboardEvent) {
         <pre v-if="hasOutput" class="code-area output-area" aria-label="JSON 输出">{{
           output
         }}</pre>
-        <div v-else class="code-area output-empty">
-          <FileJson :size="28" />
-          <span>格式化结果会显示在这里</span>
-        </div>
+        <AppEmpty
+          v-else
+          class="output-empty"
+          :icon="FileJson"
+          title="等待格式化"
+          description="格式化结果会显示在这里"
+        />
 
         <div class="panel-foot">
           <span v-if="hasOutput">{{ output.length }} 字符 · {{ formatBytes(outputBytes) }}</span>

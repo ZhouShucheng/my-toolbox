@@ -21,6 +21,7 @@ import {
   X
 } from 'lucide-vue-next'
 import AppDialog from '../components/AppDialog.vue'
+import AppEmpty from '../components/AppEmpty.vue'
 import BookmarkTrash from '../components/BookmarkTrash.vue'
 import { useBookmarksStore } from '../stores/bookmarks'
 import { copyText } from '../utils/clipboard'
@@ -1394,10 +1395,12 @@ onBeforeUnmount(() => {
       </div>
 
       <div class="bookmark-panel">
-        <div v-if="currentFolder.children.length === 0" class="bookmark-empty">
-          <Bookmark :size="30" />
-          <p>{{ currentFolder.id === 'root' ? '还没有书签' : '这个文件夹还是空的' }}</p>
-          <span>导入浏览器导出的书签 HTML，或手动添加。</span>
+        <AppEmpty
+          v-if="currentFolder.children.length === 0"
+          :icon="Bookmark"
+          :title="currentFolder.id === 'root' ? '还没有书签' : '这个文件夹还是空的'"
+          description="导入浏览器导出的书签 HTML，或手动添加。"
+        >
           <div class="bookmark-empty-actions">
             <button class="btn btn-ghost btn-sm" type="button" @click="openCreate('bookmark')">
               <BookmarkPlus :size="15" />
@@ -1408,7 +1411,7 @@ onBeforeUnmount(() => {
               新建文件夹
             </button>
           </div>
-        </div>
+        </AppEmpty>
 
         <ul v-else class="bookmark-list">
           <li

@@ -451,7 +451,9 @@ async function main() {
     await themeDialog.waitFor()
     await themeDialog
       .locator('textarea.theme-textarea')
-      .fill('/* 主题名称: 冒烟主题 */\n--primary: #ff7a45;\n--on-primary: #ffffff;')
+      .fill(
+        '/* 主题名称: 冒烟主题 */\n--primary: #ff7a45;\n--on-primary: #ffffff;\n--font-size: 18px;'
+      )
     assert.equal(
       await page.evaluate(() => document.documentElement.dataset.theme),
       'preview',
@@ -477,6 +479,42 @@ async function main() {
         )
       ),
       '自定义主题没有写入 style'
+    )
+    assert(
+      await page.evaluate(
+        () => parseFloat(getComputedStyle(document.querySelector('.tool-title h1')).fontSize) > 28
+      ),
+      '自定义主题字号没有作用到页面标题'
+    )
+
+    // 主题 JSON 导出 / 导入
+    await page.getByRole('button', { name: '导出', exact: true }).click()
+    const exportDialog = page.getByRole('dialog', { name: '导出主题' })
+    await exportDialog.waitFor()
+    assert(
+      (await exportDialog.locator('textarea.theme-textarea').inputValue()).includes(
+        'toolbox-theme'
+      ),
+      '导出的主题 JSON 格式不正确'
+    )
+    await exportDialog.getByRole('button', { name: '取消' }).click()
+
+    await page.getByRole('button', { name: '导入', exact: true }).click()
+    const importDialog = page.getByRole('dialog', { name: '导入主题' })
+    await importDialog.waitFor()
+    await importDialog
+      .locator('textarea.theme-textarea')
+      .fill(
+        '{"version":1,"type":"toolbox-theme","themes":[{"name":"导入主题","tokens":"/* 主题名称: 导入主题 */\\n--primary: #22c55e;"}]}'
+      )
+    await importDialog.getByRole('button', { name: '导入主题' }).click()
+    assert(
+      await page
+        .getByLabel('选择自定义主题')
+        .evaluate((element) =>
+          Array.from(element.options).some((option) => option.textContent?.trim() === '导入主题')
+        ),
+      '导入主题没有进入下拉列表'
     )
 
     // 同名主题自动加序号，不出现两个同名项

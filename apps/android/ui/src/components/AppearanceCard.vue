@@ -2,6 +2,7 @@
 import { computed, ref, watch, type Component } from 'vue'
 import {
   ChevronDown,
+  Download,
   Monitor,
   Moon,
   Palette,
@@ -9,7 +10,8 @@ import {
   Plus,
   Sparkles,
   Sun,
-  Trash2
+  Trash2,
+  Upload
 } from 'lucide-vue-next'
 import AppDialog from './AppDialog.vue'
 import { copyText } from '../utils/clipboard'
@@ -24,6 +26,11 @@ const tokens = ref('')
 const error = ref('')
 const editorNotice = ref('')
 const confirmDelete = ref(false)
+const appearanceNotice = ref('')
+const transferOpen = ref(false)
+const transferMode = ref<'import' | 'export'>('import')
+const transferText = ref('')
+const transferError = ref('')
 
 const modes: Array<{ id: BuiltinMode; label: string; icon: Component }> = [
   { id: 'system', label: '跟随系统', icon: Monitor },
@@ -47,6 +54,7 @@ const DEFAULT_CUSTOM_TOKENS = `/* 主题名称: AI 生成 */
 --font-size: 16px;`
 
 const dialogTitle = computed(() => (editingId.value ? '编辑自定义主题' : '新建自定义主题'))
+const transferTitle = computed(() => (transferMode.value === 'export' ? '导出主题' : '导入主题'))
 
 const currentTheme = computed(() =>
   appearance.mode === 'custom' ? appearance.activeCustomTheme : null
@@ -125,6 +133,38 @@ function closeEditor() {
   open.value = false
   error.value = ''
   editorNotice.value = ''
+}
+
+function openExport() {
+  transferMode.value = 'export'
+  transferText.value = appearance.exportThemes()
+  transferError.value = ''
+  appearanceNotice.value = ''
+  transferOpen.value = true
+}
+
+function openImport() {
+  transferMode.value = 'import'
+  transferText.value = ''
+  transferError.value = ''
+  appearanceNotice.value = ''
+  transferOpen.value = true
+}
+
+async function copyTransfer() {
+  const ok = await copyText(transferText.value)
+  appearanceNotice.value = ok ? '已复制主题 JSON。' : '复制失败，请手动选择文本。'
+}
+
+function importTransfer() {
+  const result = appearance.importThemes(transferText.value)
+  if (result.error) {
+    transferError.value = result.error
+    return
+  }
+  transferError.value = ''
+  transferOpen.value = false
+  appearanceNotice.value = `已导入 ${result.added} 套主题。`
 }
 
 function removeEditing() {
@@ -278,6 +318,25 @@ async function pasteCode() {
         <p v-if="appearance.customThemes.length === 0" class="appearance-empty">
           内置主题可直接选择；新建后会出现在「我的主题」里。
         </p>
+
+        <div class="appearance-transfer-row">
+          <button class="appearance-link" type="button" @click="openImport">
+            <Upload :size="13" aria-hidden="true" />
+            导入
+          </button>
+          <button
+            class="appearance-link"
+            type="button"
+            :disabled="appearance.customThemes.length === 0"
+            @click="openExport"
+          >
+            <Download :size="13" aria-hidden="true" />
+            导出
+          </button>
+          <span v-if="appearanceNotice" class="appearance-transfer-notice" role="status">
+            {{ appearanceNotice }}
+          </span>
+        </div>
       </div>
 
       <label class="appearance-quick-toggle">
@@ -332,6 +391,43 @@ async function pasteCode() {
       </button>
       <button class="btn btn-sm" type="button" @click="closeEditor">取消</button>
       <button class="btn btn-primary btn-sm" type="button" @click="save">保存主题</button>
+    </template>
+  </AppDialog>
+
+  <AppDialog :open="transferOpen" :title="transferTitle" tall @close="transferOpen = false">
+    <div class="theme-editor">
+      <p class="theme-editor-hint">
+        {{
+          transferMode === 'export'
+            ? '复制下面的 JSON，保存为 .json 文件即可备份。'
+            : '粘贴之前导出的主题 JSON，导入后会加入「我的主题」。'
+        }}
+      </p>
+      <textarea
+        v-model="transferText"
+        class="theme-textarea"
+        :readonly="transferMode === 'export'"
+        spellcheck="false"
+        aria-label="主题 JSON"
+        placeholder='{"version":1,"type":"toolbox-theme","themes":[]}'
+      ></textarea>
+      <p v-if="transferError" class="theme-error" role="alert">{{ transferError }}</p>
+      <p v-if="appearanceNotice" class="theme-ai-notice" role="status">{{ appearanceNotice }}</p>
+    </div>
+
+    <template #footer>
+      <button class="btn btn-sm" type="button" @click="transferOpen = false">取消</button>
+      <button
+        v-if="transferMode === 'export'"
+        class="btn btn-primary btn-sm"
+        type="button"
+        @click="copyTransfer"
+      >
+        复制 JSON
+      </button>
+      <button v-else class="btn btn-primary btn-sm" type="button" @click="importTransfer">
+        导入主题
+      </button>
     </template>
   </AppDialog>
 </template>
