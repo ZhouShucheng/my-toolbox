@@ -470,7 +470,7 @@
 .theme-token-row em {
   grid-column: 1 / -1;
   color: var(--label);
-  font-size: var(--fs-2xs);
+  font-size: var(--fs-xs);
   font-style: normal;
   overflow-wrap: anywhere;
 }
