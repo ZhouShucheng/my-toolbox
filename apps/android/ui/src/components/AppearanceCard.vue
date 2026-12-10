@@ -21,7 +21,7 @@ import { copyText } from '../utils/clipboard'
 import { saveBlob } from '../utils/download'
 import { useAppearanceStore, type InstallConflict, type ThemeMode } from '../stores/appearance'
 import { cssGuideText } from '../themes/css'
-import { serializeThemeSource } from '../themes/source'
+import { extractThemeCode, serializeThemeSource } from '../themes/source'
 import { currentThemeTokens, themeTemplateText } from '../themes/tokens'
 import type { ThemePackEntry } from '../themes/types'
 
@@ -31,7 +31,6 @@ const appearance = useAppearanceStore()
 const open = ref(false)
 const editingId = ref<string | null>(null)
 const source = ref('')
-const wish = ref('')
 const error = ref('')
 const editorNotice = ref('')
 const confirmDelete = ref(false)
@@ -65,9 +64,7 @@ const zipPacks = computed(() => appearance.installedPacks.filter((item) => item.
 const canEdit = computed(
   () => Boolean(appearance.activeEntry) && appearance.activeEntry?.source !== 'builtin'
 )
-const canDuplicate = computed(
-  () => Boolean(appearance.activeEntry) && appearance.activeEntry?.source !== 'editor'
-)
+const canDuplicate = computed(() => Boolean(appearance.activeEntry))
 
 const currentSelectValue = computed(() =>
   appearance.mode === 'pack' && appearance.activePackId ? `pack:${appearance.activePackId}` : ''
@@ -98,7 +95,6 @@ function toggleQuickButton(event: Event) {
 function openCreate() {
   editingId.value = null
   source.value = `/* 主题名称: AI 生成 */\n${currentThemeTokens()}`
-  wish.value = ''
   error.value = ''
   editorNotice.value = ''
   confirmDelete.value = false
@@ -111,7 +107,6 @@ function openEdit(id: string) {
   if (!entry) return
   editingId.value = id
   source.value = serializeThemeSource(entry.pack.name, entry.pack.tokens, entry.pack.css ?? '')
-  wish.value = ''
   error.value = ''
   editorNotice.value = ''
   confirmDelete.value = false
@@ -277,6 +272,7 @@ function packMeta(entry: ThemePackEntry): string {
   else if (entry.pack.tokens['--font-family'] && entry.pack.tokens['--font-family'] !== 'sans') {
     parts.push(`字体 ${entry.pack.tokens['--font-family']}`)
   }
+  if (entry.pack.css?.trim()) parts.push('含高级样式')
   return parts.join(' · ')
 }
 
@@ -311,50 +307,63 @@ const AI_EXAMPLE = `/* 主题名称: 夜间橙 */
 
 .btn { border-radius: 0; box-shadow: 3px 3px 0 #000000; }`
 
-/** 一段话把变量、样式、字体和限制全说清楚，AI 一次就能给出完整主题。 */
+/** 先问后答 + 代码块输出，用户整段粘贴回来就能用。 */
 function buildAiPrompt(currentSource: string): string {
   const families = appearance.availableFamilies
-  const styleWish = wish.value.trim()
 
   return `你是一个给移动端应用设计主题的 AI。当前应用类型：${appTypeLabel()}。
+用户会把你说的话整段粘贴回 App，App 会自动取其中的代码块，所以请按下面的流程来。
 
-产出物是「一段纯文本」，用户会把你的整段输出原样粘贴回 App，所以格式必须严格。
+一、工作方式（先问后答，必须遵守）
+1. 先一次性列出下面 6 个问题，每题给 2~4 个建议选项，并标出你推荐的那个（用「推荐」标注）。
+2. 必须等我回答完（或者我明确说「你决定」）之后，才输出主题。回答之前不要给任何主题代码。
+3. 我没回答的问题，用你推荐的默认值，并在输出后一行说明你替我选了哪些。
+4. 收到回答后，只输出一个 \`\`\`css 代码块，里面是完整主题；代码块外最多一行说明。
 
-一、输出格式
-第一行是主题名称注释，接着是变量（一行一个，变量在前），最后可以跟可选的高级样式（样式在后，用类名选择器）。下面是一个完整示例：
+二、先问这 6 个问题
+1. 明暗方向：深色 / 浅色。（决定 --bg、--surface、--text、--on-primary 的极性）
+2. 整体气质：极简冷静 / 赛博霓虹 / 复古像素 / 纸质暖调 / 玻璃拟态 / 高对比街头。
+3. 主色：按气质给 3 个具体色值让我选，也可以让我自己给。（决定 --primary、--primary-soft、--focus-ring）
+4. 形状：圆润（14px）/ 中性（10px）/ 方角（0），以及要不要 2px 粗描边 + 硬边阴影。（决定 --radius-*、--border-width、--shadow）
+5. 字体：系统无衬线 / 等宽 / 像素（Fusion Pixel 12px）。（决定 --font-family、--weight-*、--letter-spacing）
+6. 精细度：只改配色 / 连按钮和卡片细节一起改（后者会用到高级样式）。
 
+三、输出格式
+代码块里第一行是主题名称注释，接着是变量（一行一个，变量在前），最后可以跟可选的高级样式（样式在后，用类名选择器）。完整示例：
+
+\`\`\`css
 ${AI_EXAMPLE}
+\`\`\`
 
-二、全部可自定义变量
+四、全部可自定义变量
 以「必填」开头的一个都不能少，以「可选」开头的按需给或删掉：
 ${themeTemplateText(families)}
 
-三、可选的高级样式（写在变量后面）
+五、可选的高级样式（写在变量后面，和变量在同一个代码块里）
 ${cssGuideText()}
 
-四、可用字体
+六、可用字体
 --font-family 只能写 sans、serif、mono${families.length ? `，或者已安装的字体族名：${families.join(' / ')}` : ''}。
 
-五、硬性规则
+七、硬性规则
 1. 只能出现变量行、注释和上面白名单里的 CSS 规则；不要写 @import、url()、var()、!important、position、display、z-index、宽高、内外边距、transform。
 2. --primary-soft 用 rgba(主色, 0.12~0.18)。
 3. 深色主题要保证 --text 与 --bg、--on-primary 与 --primary 对比足够。
 4. --font-size 只能是 14~18px 的固定值；--density 0.95~1.05；--letter-spacing -0.05em~0.1em；opacity 只允许 0.3~1。
-5. 直接输出完整主题文本，不要分步骤、不要解释、不要在代码块外加说明。可以先用一行写下你的设计方向，然后立刻给出主题。
+5. 代码块里不要写解释文字。
 
-六、当前主题（可在此基础上改）
-\`\`\`
+八、当前主题（可在此基础上改）
+\`\`\`css
 ${currentSource}
 \`\`\`
 
-七、我想要的效果
-${styleWish || '（我没写，请按当前主题的气质做一版更精致的；如果当前是默认浅色，就做一套有辨识度的深色主题）'}`
+现在先问我那 6 个问题。`
 }
 
 async function copyAiPrompt() {
   const ok = await copyText(buildAiPrompt(source.value))
   editorNotice.value = ok
-    ? '已复制提示词，去问 AI 吧。把整段输出粘贴回来就能用。'
+    ? '已复制提示词。AI 会先问你 6 个问题，答完它给的整段回复直接粘贴回来即可。'
     : '复制失败，请手动选择文本复制。'
 }
 
@@ -370,8 +379,9 @@ async function pasteCode() {
       editorNotice.value = '剪贴板是空的。'
       return
     }
-    source.value = text
-    editorNotice.value = '已从剪贴板粘贴。'
+    const extracted = extractThemeCode(text)
+    source.value = extracted
+    editorNotice.value = extracted === text.trim() ? '已从剪贴板粘贴。' : '已从代码块提取主题。'
   } catch {
     editorNotice.value = '无法读取剪贴板，请手动长按输入框粘贴。'
   }
@@ -442,53 +452,53 @@ async function pasteCode() {
 
         <div class="appearance-actions">
           <button
-            v-if="canEdit"
-            class="appearance-icon-btn"
+            class="appearance-action"
             type="button"
-            aria-label="编辑当前主题"
             title="编辑当前主题"
+            :disabled="!canEdit"
             @click="editCurrent"
           >
-            <Pencil :size="15" aria-hidden="true" />
+            <Pencil :size="16" aria-hidden="true" />
+            <span>编辑</span>
           </button>
           <button
-            v-if="canDuplicate"
-            class="appearance-icon-btn"
+            class="appearance-action"
             type="button"
-            aria-label="另存为我的主题"
-            title="另存为我的主题"
+            title="把当前主题另存为可编辑副本"
+            :disabled="!canDuplicate"
             @click="duplicateCurrent"
           >
-            <Copy :size="15" aria-hidden="true" />
+            <Copy :size="16" aria-hidden="true" />
+            <span>另存</span>
           </button>
           <button
-            class="appearance-icon-btn is-primary"
+            class="appearance-action is-primary"
             type="button"
-            aria-label="新建自定义主题"
             title="新建自定义主题"
             @click="openCreate"
           >
-            <Plus :size="15" aria-hidden="true" />
+            <Plus :size="16" aria-hidden="true" />
+            <span>新建</span>
           </button>
           <button
-            class="appearance-icon-btn"
+            class="appearance-action"
             type="button"
-            aria-label="安装主题包"
             title="安装主题包（.tooltheme）"
             :disabled="busy"
             @click="pickFile"
           >
-            <Upload :size="15" aria-hidden="true" />
+            <Upload :size="16" aria-hidden="true" />
+            <span>安装</span>
           </button>
           <button
-            class="appearance-icon-btn"
+            class="appearance-action"
             type="button"
-            aria-label="导出主题包"
-            title="导出当前主题包"
+            title="把当前主题导出成 .tooltheme"
             :disabled="busy || !appearance.activePack"
             @click="exportActive"
           >
-            <Download :size="15" aria-hidden="true" />
+            <Download :size="16" aria-hidden="true" />
+            <span>导出</span>
           </button>
         </div>
 
@@ -563,14 +573,6 @@ async function pasteCode() {
         aria-label="主题文本"
         placeholder="/* 主题名称: 我的主题 */&#10;--bg: #0f1220;&#10;--text: #eef2ff;&#10;&#10;.btn { border-radius: 0; }"
       ></textarea>
-
-      <input
-        v-model="wish"
-        class="theme-wish"
-        type="text"
-        aria-label="风格描述"
-        placeholder="想要什么风格？例如：暗色赛博朋克，霓虹青"
-      />
 
       <div class="theme-ai-row">
         <button class="theme-ai-btn" type="button" @click="copyAiPrompt">

@@ -14,7 +14,7 @@ App 专用前端入口。Android 的完整功能界面；Web 只做直链，不�
 - 字体是全局资源，不属于某一个包：`fonts` 表按 `family|weight|style` 存，内置字体只登记构建产物地址（不占 IndexedDB），安装包里的字体在入库时从 zip 抽到这张表。包只声明 `fonts[].family`，`--font-family` 可以写 sans / serif / mono 或表里任何族名——所以自建主题、另存副本都能直接引用内置的像素字体，不复制 602KB。
 - 内置「像素」主题自带 Fusion Pixel 12px Proportional SC（OFL-1.1，作者 TakWolf，见 `packs/pixel-font.LICENSE.txt`）。导出时 `buildPackArchive` 按引用反查字体表，把 woff2 和 LICENSE 补进 zip，所以导出的包永远自洽；包里没有对应文件的 `fonts[]` 按「引用本机字体」处理。卸载最后一个引用某字体的包时 `collectUnusedFonts` 会把字体清掉。
 - 主题存储：`toolbox:appearance` 只存 `mode` / `activePackId` / `quickButton` / 首屏快照；IndexedDB `toolbox-themes` 里 `packs` 存包（tokens / css / fonts 声明 / preview / LICENSE），`fonts` 存字体二进制。启动先把快照铺上去再异步补包，避免首屏闪烁。v1 数据（`presetId` / `customThemes`）自动迁移，原文备份在 `toolbox:appearance.backup`；老记录里存在包内的字体在加载时搬进 `fonts` 表。
-- `src/components/AppearanceCard.vue` 分两段：`默认主题`（跟随系统 / 浅色 / 深色）和 `自定义主题`（选择框独占一行，下面一排纯图标按钮：编辑 / 另存为我的主题 / 新建 / 安装 / 导出）。主题包安装、导出、覆盖更新、另存、卸载的结果用 `AppToast` 悬浮提示，不再占版面的内联提示行。编辑器只有一个输入框：第一行注释是主题名，接着变量，最后可跟高级样式（`themes/source.ts` 按「第一行非变量非注释」切两段）；变量和样式一起实时预览，分别过各自的沙箱。输入框下方有「想要什么风格」的输入，会拼进「问 AI」提示词——提示词带完整变量表、可用选择器与属性、可用字体和硬性规则，AI 一次输出整段主题。旧的 JSON 导入 / 导出已移除，只认 `.tooltheme`。
+- `src/components/AppearanceCard.vue` 分两段：`默认主题`（跟随系统 / 浅色 / 深色）和 `自定义主题`（选择框独占一行，下面一排五个常驻按钮：编辑 / 另存 / 新建 / 安装 / 导出，图标带文字，不可用时置灰）。安装、导出、覆盖更新、另存、卸载的结果用 `AppToast` 悬浮提示。编辑器只有一个输入框：第一行注释是主题名，接着变量，最后可跟高级样式（`themes/source.ts` 按「第一行非变量非注释」切两段）；变量和样式一起实时预览，分别过各自的沙箱。粘贴时会先提取代码块（AI 回复里通常把主题放在 ` ```css ` 块里，`extractThemeCode` 取「含变量且最长」的那个）。「问 AI」提示词要求 AI **先问 6 个问题（明暗 / 气质 / 主色 / 形状 / 字体 / 精细度），答完再输出一个代码块**，不再有「想要什么风格」输入框。旧的 JSON 导入 / 导出已移除，只认 `.tooltheme`。
 - `src/components/AppEmpty.vue`、`AppLoading.vue`、`AppError.vue` 是统一空 / 加载 / 错误状态组件，Media、Bookmarks、JSON 已接入；`AppToast.vue` 是底部悬浮提示（外观卡片在用，bookmark / media 页仍是各自的内联提示）。
 - `src/components/ThemeQuickButton.vue` 在非设置页提供全局快捷主题入口；`src/themes/packs/` 提供暖砂纸 / 青柠夜 / 像素三套内置主题，和用户主题一起在下拉里选择。
 - 样式拆为 `styles/tokens.css`、`base.css`、`dialogs.css`、`components.css`、`responsive.css`、`pages/*.css` 与 `settings.css`；字号统一走 `--fs-*` token（由 `--font-size` 派生），间距统一走 `calc(Npx * var(--density))`，页面使用共享组件，不再往单个文件里堆样式。
@@ -23,7 +23,7 @@ App 专用前端入口。Android 的完整功能界面；Web 只做直链，不�
 - `src/stores/auth.ts` 是云端账号：登录时 `client: "app"`，Bearer 存 `toolbox:auth`；`src/stores/credential-sync.ts` 负责加密 Cookie 同步，本机明文本存在 `toolbox:credential-vault`。
 - 云端地址在 `src/utils/cloud.ts`，默认 Render，构建时可用 `VITE_CLOUD_BASE_URL` 覆盖；账号和同步请求直连云端，媒体解析仍走本机。
 - 共享类型和格式化来自 `@my-toolbox/media-core`，书签 / 回收站 / JSON 纯函数来自 `@my-toolbox/toolbox-core`；`src/utils/media.ts` 只是重导出。
-- 已有单元测试 `scripts/test-media.mjs`、本地接口测试 `scripts/test-local-api.mjs`、UI 冒烟 `scripts/smoke.mjs`（含四个标签、书签新增、JSON 格式化、明暗切换 / 内置主题 / 自定义主题 / 同名主题序号 / 实时预览 / 全局快捷入口、主题变量生效与非法值拦截、主题包安装 → 覆盖更新 → 导出 → 卸载往返、坏包拦截、像素字体真实加载与中文覆盖、内置包导出带字体、字体全局复用与卸载回收、另存副本保留字体、变量与高级样式同框保存与非法属性拦截、编辑回填整段文本、设置页与解析设置入口）。`scripts/theme-fixture.mjs` 生成 `.tooltheme` 测试包，冒烟和视觉回归都走真实安装流程。
+- 已有单元测试 `scripts/test-media.mjs`、本地接口测试 `scripts/test-local-api.mjs`、UI 冒烟 `scripts/smoke.mjs`（含四个标签、书签新增、JSON 格式化、明暗切换 / 内置主题 / 自定义主题 / 同名主题序号 / 实时预览 / 全局快捷入口、主题变量生效与非法值拦截、主题包安装 → 覆盖更新 → 导出 → 卸载往返、坏包拦截、像素字体真实加载与中文覆盖、内置包导出带字体、字体全局复用与卸载回收、另存副本保留字体、变量与高级样式同框保存与非法属性拦截、编辑回填整段文本、五个主题按钮的常驻与禁用状态、带代码块的 AI 回复能提取保存、设置页与解析设置入口）。`scripts/theme-fixture.mjs` 生成 `.tooltheme` 测试包，冒烟和视觉回归都走真实安装流程。
 - `scripts/visual.mjs` 用 `tests/visual/baseline` 做 6 种主题（浅色 / 深色 / 暖砂纸 / 青柠夜 / 像素 / 全量自定义）× 5 个页面的截图回归，按像素差异率比对，0.1% 以内算抗锯齿噪声；更新基线用 `pnpm -C apps/android/ui visual:update`。
 
 ## 约束

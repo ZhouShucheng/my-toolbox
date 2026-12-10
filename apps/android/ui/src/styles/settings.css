@@ -183,7 +183,7 @@
 }
 
 .appearance-segmented button:focus-visible,
-.appearance-icon-btn:focus-visible,
+.appearance-action:focus-visible,
 .appearance-select-wrap select:focus-visible,
 .theme-ai-btn:focus-visible {
   outline: 2px solid var(--focus-ring);
@@ -203,15 +203,9 @@
 }
 
 .appearance-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: calc(6px * var(--density));
-}
-
-.appearance-icon-btn.is-primary {
-  background: var(--primary-soft);
-  color: var(--primary);
 }
 
 .appearance-select-wrap {
@@ -246,24 +240,36 @@
   pointer-events: none;
 }
 
-.appearance-icon-btn {
+.appearance-action {
   display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
+  justify-items: center;
+  gap: calc(3px * var(--density));
+  padding: calc(8px * var(--density)) calc(2px * var(--density));
   border: var(--border-width) solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--surface);
-  color: var(--muted);
+  color: var(--label);
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: var(--weight-base);
+  line-height: 1.2;
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
 
-.appearance-icon-btn:disabled {
+.appearance-action.is-primary {
+  border-color: transparent;
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-weight: var(--weight-strong);
+}
+
+.appearance-action:disabled {
   opacity: 0.4;
   cursor: not-allowed;
 }
 
-.appearance-icon-btn:not(:disabled):hover {
+.appearance-action:not(:disabled):hover {
   background: var(--surface-2);
   color: var(--text);
 }
@@ -368,23 +374,6 @@
   background: var(--surface-2);
   font-family: var(--mono);
   font-size: var(--fs-sm);
-}
-
-.theme-wish {
-  width: 100%;
-  min-height: 40px;
-  padding: 0 calc(12px * var(--density));
-  border: var(--border-width) solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--surface-2);
-  color: var(--text);
-  font: inherit;
-  font-size: var(--fs-md);
-}
-
-.theme-wish:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 1px;
 }
 
 .theme-ai-row {

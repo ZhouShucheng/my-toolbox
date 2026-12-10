@@ -416,6 +416,25 @@ async function main() {
     )
     assert((await page.getByLabel('平台 Cookie 同步').count()) === 1, '设置页缺少 Cookie 同步区域')
 
+    // 外观：五个操作常驻，没选主题时只留新建和安装
+    const actionState = () =>
+      page.evaluate(() =>
+        Array.from(document.querySelectorAll('.appearance-action')).map((button) => ({
+          label: button.textContent?.trim(),
+          disabled: button.disabled
+        }))
+      )
+    assert.deepEqual(
+      (await actionState()).map((item) => item.label),
+      ['编辑', '另存', '新建', '安装', '导出'],
+      '主题操作按钮不是五个（编辑 / 另存 / 新建 / 安装 / 导出）'
+    )
+    assert.deepEqual(
+      (await actionState()).map((item) => item.disabled),
+      [true, true, false, false, true],
+      '默认主题下主题操作的禁用状态不对'
+    )
+
     // 外观：内置主题独立、自定义主题独立叠加
     await page.getByRole('button', { name: '深色' }).click()
     assert.equal(
@@ -442,6 +461,12 @@ async function main() {
       ),
       '内置主题没有写入 style'
     )
+    assert.deepEqual(
+      (await actionState()).map((item) => item.disabled),
+      [true, false, false, false, false],
+      '选中内置主题后，编辑应禁用、另存和导出应可用'
+    )
+
     // 像素主题包自带字体：字体文件要真的加载进来
     await page.getByLabel('选择自定义主题').selectOption({ label: '像素' })
     await page.waitForFunction(() =>
@@ -461,7 +486,7 @@ async function main() {
 
     // 内置包导出时要把字体二进制一起打进去
     const fontPackDownload = page.waitForEvent('download')
-    await page.getByRole('button', { name: '导出主题包' }).click()
+    await page.getByRole('button', { name: '导出' }).click()
     const fontPackPath = await (await fontPackDownload).path()
     assert(
       statSync(fontPackPath).size > 500_000,
@@ -469,7 +494,7 @@ async function main() {
     )
 
     // 内置主题可以另存为可编辑副本，字体跟着引用走
-    await page.getByRole('button', { name: '另存为我的主题' }).click()
+    await page.getByRole('button', { name: '另存' }).click()
     await page.waitForFunction(() => {
       const select = document.querySelector('select[aria-label="选择自定义主题"]')
       return Boolean(
@@ -490,7 +515,7 @@ async function main() {
       '另存的副本没有进「我的主题」分组'
     )
 
-    await page.getByRole('button', { name: '编辑当前主题' }).click()
+    await page.getByRole('button', { name: '编辑' }).click()
     const copyDialog = page.getByRole('dialog', { name: '编辑自定义主题' })
     await copyDialog.waitFor()
     assert(
@@ -516,7 +541,7 @@ async function main() {
       '切回浅色后 data-theme 不正确'
     )
 
-    await page.getByRole('button', { name: '新建自定义主题' }).click()
+    await page.getByRole('button', { name: '新建' }).click()
     const themeDialog = page.getByRole('dialog', { name: '新建自定义主题' })
     await themeDialog.waitFor()
     const defaultTokens = await themeDialog.locator('textarea.theme-textarea').inputValue()
@@ -586,7 +611,7 @@ async function main() {
     )
 
     // 扩展变量：圆角 / 密度 / 字距 / 字体 / 遮罩 / color-scheme
-    await page.getByRole('button', { name: '编辑当前主题' }).click()
+    await page.getByRole('button', { name: '编辑' }).click()
     const tokensDialog = page.getByRole('dialog', { name: '编辑自定义主题' })
     await tokensDialog.waitFor()
     await tokensDialog
@@ -671,7 +696,7 @@ async function main() {
       { tokens: '--motion-scale: 3;', expect: '0 到 1.5' }
     ]
     for (const item of invalidTokens) {
-      await page.getByRole('button', { name: '新建自定义主题' }).click()
+      await page.getByRole('button', { name: '新建' }).click()
       const dialog = page.getByRole('dialog', { name: '新建自定义主题' })
       await dialog.waitFor()
       await dialog.locator('textarea.theme-textarea').fill(item.tokens)
@@ -776,7 +801,7 @@ async function main() {
     )
 
     const packDownload = page.waitForEvent('download')
-    await page.getByRole('button', { name: '导出主题包' }).click()
+    await page.getByRole('button', { name: '导出' }).click()
     assert.equal(
       (await packDownload).suggestedFilename(),
       '测试主题包-1.3.0.tooltheme',
@@ -808,7 +833,7 @@ async function main() {
     )
 
     // 同名主题自动加序号，不出现两个同名项
-    await page.getByRole('button', { name: '新建自定义主题' }).click()
+    await page.getByRole('button', { name: '新建' }).click()
     const duplicateDialog = page.getByRole('dialog', { name: '新建自定义主题' })
     await duplicateDialog.waitFor()
     await duplicateDialog
@@ -829,7 +854,7 @@ async function main() {
       ),
       '同名自定义主题没有自动加序号'
     )
-    await page.getByRole('button', { name: '编辑当前主题' }).click()
+    await page.getByRole('button', { name: '编辑' }).click()
     const duplicateEditDialog = page.getByRole('dialog', { name: '编辑自定义主题' })
     await duplicateEditDialog.waitFor()
     await duplicateEditDialog.getByRole('button', { name: '删除主题' }).click()
@@ -879,7 +904,7 @@ async function main() {
     )
     await page.screenshot({ path: `${SHOT_DIR}/smoke-app-settings.png`, fullPage: true })
 
-    await page.getByRole('button', { name: '编辑当前主题' }).click()
+    await page.getByRole('button', { name: '编辑' }).click()
     const editDialog = page.getByRole('dialog', { name: '编辑自定义主题' })
     await editDialog.waitFor()
     await editDialog.getByRole('button', { name: '删除主题' }).click()
@@ -940,7 +965,7 @@ async function main() {
       )
     )
 
-    await page.getByRole('button', { name: '新建自定义主题' }).click()
+    await page.getByRole('button', { name: '新建' }).click()
     const fontDialog = page.getByRole('dialog', { name: '新建自定义主题' })
     await fontDialog.waitFor()
     await fontDialog
@@ -957,7 +982,7 @@ async function main() {
       )
     })
 
-    await page.getByRole('button', { name: '编辑当前主题' }).click()
+    await page.getByRole('button', { name: '编辑' }).click()
     const reuseDialog = page.getByRole('dialog', { name: '编辑自定义主题' })
     await reuseDialog.waitFor()
     await reuseDialog.getByRole('button', { name: '删除主题' }).click()
@@ -973,7 +998,7 @@ async function main() {
     })
 
     // 字体已经没人用了，应该被回收：再引用同一个族名会被拒绝
-    await page.getByRole('button', { name: '新建自定义主题' }).click()
+    await page.getByRole('button', { name: '新建' }).click()
     const goneDialog = page.getByRole('dialog', { name: '新建自定义主题' })
     await goneDialog.waitFor()
     await goneDialog
@@ -985,7 +1010,7 @@ async function main() {
     await goneDialog.getByRole('button', { name: '取消' }).click()
 
     // 变量和高级样式在同一个输入框：非法属性要拦住，合法样式能保存生效
-    await page.getByRole('button', { name: '新建自定义主题' }).click()
+    await page.getByRole('button', { name: '新建' }).click()
     const cssDialog = page.getByRole('dialog', { name: '新建自定义主题' })
     await cssDialog.waitFor()
     await cssDialog
@@ -998,7 +1023,6 @@ async function main() {
     assert(cssError.includes('不支持的属性 position'), `非法高级样式没有拦住：${cssError}`)
 
     // 新提示词要同时覆盖变量和高级样式
-    await cssDialog.getByRole('textbox', { name: '风格描述' }).fill('暗色霓虹')
     await cssDialog.getByRole('button', { name: '问 AI' }).click()
     const cssPrompt = await page.evaluate(() => navigator.clipboard.readText())
     assert(
@@ -1006,8 +1030,10 @@ async function main() {
       'AI 提示词没有列出可用选择器和属性'
     )
     assert(
-      cssPrompt.includes('三、可选的高级样式') && cssPrompt.includes('暗色霓虹'),
-      'AI 提示词没有带高级样式说明或风格描述'
+      cssPrompt.includes('先一次性列出下面 6 个问题') &&
+        cssPrompt.includes('必须等我回答完') &&
+        cssPrompt.includes('只输出一个 ```css 代码块'),
+      'AI 提示词没有先问后答的工作方式'
     )
 
     await cssDialog
@@ -1025,7 +1051,7 @@ async function main() {
       )
     })
 
-    await page.getByRole('button', { name: '编辑当前主题' }).click()
+    await page.getByRole('button', { name: '编辑' }).click()
     const cssEditDialog = page.getByRole('dialog', { name: '编辑自定义主题' })
     await cssEditDialog.waitFor()
     const editedSource = await cssEditDialog.locator('textarea.theme-textarea').inputValue()
@@ -1041,6 +1067,34 @@ async function main() {
       if (!select) return false
       return Array.from(select.options).every((option) => option.textContent?.trim() !== '样式主题')
     })
+
+    // AI 整段回复（带说明 + 代码块）直接粘贴也能保存
+    await page.getByRole('button', { name: '新建' }).click()
+    const fenceDialog = page.getByRole('dialog', { name: '新建自定义主题' })
+    await fenceDialog.waitFor()
+    await fenceDialog
+      .locator('textarea.theme-textarea')
+      .fill(
+        '这是我给你做的主题：\n\n```css\n/* 主题名称: 围栏主题 */\n--bg: #1a1030;\n--text: #ffffff;\n```\n\n想再暖一点随时说。'
+      )
+    await fenceDialog.getByRole('button', { name: '保存主题' }).click()
+    await page.waitForFunction(() => {
+      const style = document.getElementById('toolbox-custom-theme')?.textContent ?? ''
+      return document.documentElement.dataset.theme === 'pack' && style.includes('#1a1030')
+    })
+    assert(
+      await page
+        .getByLabel('选择自定义主题')
+        .evaluate((element) =>
+          Array.from(element.options).some((option) => option.textContent?.trim() === '围栏主题')
+        ),
+      '带代码块的 AI 回复没有正确提取成主题'
+    )
+    await page.getByRole('button', { name: '编辑' }).click()
+    const fenceEdit = page.getByRole('dialog', { name: '编辑自定义主题' })
+    await fenceEdit.getByRole('button', { name: '删除主题' }).click()
+    await fenceEdit.getByRole('button', { name: '确认删除' }).click()
+    await page.waitForFunction(() => document.documentElement.dataset.theme === 'light')
 
     await page.getByRole('button', { name: '跟随系统' }).click()
     assert.equal(

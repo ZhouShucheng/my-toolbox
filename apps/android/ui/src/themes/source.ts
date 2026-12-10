@@ -57,8 +57,24 @@ function splitSections(text: string): Sections {
   }
 }
 
+/**
+ * AI 回复里常常带说明文字，主题通常放在一个代码块里。
+ * 取「含变量声明且最长」的那个块；没有代码块就原样返回。
+ */
+export function extractThemeCode(text: string): string {
+  const blocks = [...text.matchAll(/```[^\n]*\n([\s\S]*?)```/g)]
+    .map((match) => match[1].trim())
+    .filter(Boolean)
+  if (blocks.length === 0) return text.trim()
+
+  const themed = blocks.filter((block) => /(^|\n)\s*--[a-z]/i.test(block))
+  const pool = themed.length ? themed : blocks
+  return pool.reduce((longest, block) => (block.length > longest.length ? block : longest), '')
+}
+
 export function parseThemeSource(text: string, options: ParseOptions = {}): ParsedThemeSource {
-  const { varsText, cssText } = splitSections(text)
+  const source = extractThemeCode(text)
+  const { varsText, cssText } = splitSections(source)
   const vars = parseThemeText(varsText, options)
   if (vars.error) return { name: '', tokens: {}, css: '', error: vars.error }
 
@@ -68,7 +84,7 @@ export function parseThemeSource(text: string, options: ParseOptions = {}): Pars
   }
 
   return {
-    name: themeNameFromTokens(text) || vars.name,
+    name: themeNameFromTokens(source) || vars.name,
     tokens: vars.tokens,
     css: serializeThemeCss(styles.rules),
     error: ''
