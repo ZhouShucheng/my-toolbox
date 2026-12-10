@@ -1,11 +1,25 @@
 import { builtinFiles, builtinFileSize } from './assets'
 import type { ThemePack, ThemePackEntry } from './types'
+import { cyberLightPack } from './packs/cyber-light'
+import { cyberPack } from './packs/cyber'
+import { inkLightPack } from './packs/ink-light'
+import { inkPack } from './packs/ink'
 import { limePack } from './packs/lime'
+import { pixelLightPack } from './packs/pixel-light'
 import { pixelPack } from './packs/pixel'
 import { warmPack } from './packs/warm'
 
 /** 内置主题包：随应用一起发布，不可卸载、不可编辑。 */
-export const BUILTIN_PACKS: ThemePack[] = [warmPack, limePack, pixelPack]
+export const BUILTIN_PACKS: ThemePack[] = [
+  warmPack,
+  limePack,
+  pixelPack,
+  pixelLightPack,
+  cyberPack,
+  cyberLightPack,
+  inkPack,
+  inkLightPack
+]
 
 const builtinEntryList: ThemePackEntry[] = BUILTIN_PACKS.map((pack) => ({
   pack,

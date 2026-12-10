@@ -468,7 +468,7 @@ async function main() {
     )
 
     // 像素主题包自带字体：字体文件要真的加载进来
-    await page.getByLabel('选择自定义主题').selectOption({ label: '像素' })
+    await page.getByLabel('选择自定义主题').selectOption({ label: '像素（深）' })
     await page.waitForFunction(() =>
       getComputedStyle(document.body).fontFamily.includes('Fusion Pixel')
     )
@@ -508,7 +508,7 @@ async function main() {
         .evaluate((element) =>
           Array.from(element.options).some(
             (option) =>
-              option.textContent?.trim() === '像素 副本' &&
+              option.textContent?.trim() === '像素（深） 副本' &&
               option.parentElement?.label === '我的主题'
           )
         ),
@@ -530,9 +530,56 @@ async function main() {
       const select = document.querySelector('select[aria-label="选择自定义主题"]')
       if (!select) return false
       return Array.from(select.options).every(
-        (option) => option.textContent?.trim() !== '像素 副本'
+        (option) => option.textContent?.trim() !== '像素（深） 副本'
       )
     })
+
+    // 内置主题扩展：每个包都要真的换掉整站风格（底纹 + 字体 + 组件样式）
+    assert.equal(
+      await page
+        .getByLabel('选择自定义主题')
+        .evaluate(
+          (element) =>
+            Array.from(element.querySelectorAll('optgroup[label="内置主题"] option')).length
+        ),
+      8,
+      '内置主题数量不对'
+    )
+
+    const builtinSkinChecks = [
+      { label: '像素（浅）', token: '#eae4cc', font: 'Fusion Pixel' },
+      { label: '赛博朋克（深）', token: '#22e3f5', font: 'monospace' },
+      { label: '赛博朋克（浅）', token: '#f3f4ff', font: 'monospace' },
+      { label: '中国风（深）', token: '#e0573a', font: 'serif' },
+      { label: '中国风（浅）', token: '#b33a28', font: 'serif' }
+    ]
+
+    for (const check of builtinSkinChecks) {
+      await page.getByLabel('选择自定义主题').selectOption({ label: check.label })
+      await page.waitForFunction(
+        (token) =>
+          document.documentElement.dataset.theme === 'pack' &&
+          Boolean(document.getElementById('toolbox-custom-theme')?.textContent?.includes(token)),
+        check.token
+      )
+      const skin = await page.evaluate(() => {
+        const root = getComputedStyle(document.documentElement)
+        const button = document.querySelector('.btn')
+        return {
+          image: getComputedStyle(document.body).backgroundImage,
+          font: getComputedStyle(document.body).fontFamily,
+          shadow: button ? getComputedStyle(button).boxShadow : '',
+          radius: root.getPropertyValue('--radius').trim()
+        }
+      })
+      assert(
+        skin.image.includes('repeating-linear-gradient'),
+        `${check.label} 没有铺底纹：${skin.image}`
+      )
+      assert(skin.font.includes(check.font), `${check.label} 的字体不对：${skin.font}`)
+      assert(skin.shadow && skin.shadow !== 'none', `${check.label} 没有套上按钮样式`)
+      assert(skin.radius, `${check.label} 没有写入圆角变量`)
+    }
 
     await page.getByRole('button', { name: '浅色' }).click()
     assert.equal(

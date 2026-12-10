@@ -67,6 +67,23 @@ const themes = [
   { id: 'lime', theme: 'pack', storage: { version: 2, mode: 'pack', activePackId: 'lime' } },
   { id: 'pixel', theme: 'pack', storage: { version: 2, mode: 'pack', activePackId: 'pixel' } },
   {
+    id: 'pixel-light',
+    theme: 'pack',
+    storage: { version: 2, mode: 'pack', activePackId: 'pixel-light' }
+  },
+  { id: 'cyber', theme: 'pack', storage: { version: 2, mode: 'pack', activePackId: 'cyber' } },
+  {
+    id: 'cyber-light',
+    theme: 'pack',
+    storage: { version: 2, mode: 'pack', activePackId: 'cyber-light' }
+  },
+  { id: 'ink', theme: 'pack', storage: { version: 2, mode: 'pack', activePackId: 'ink' } },
+  {
+    id: 'ink-light',
+    theme: 'pack',
+    storage: { version: 2, mode: 'pack', activePackId: 'ink-light' }
+  },
+  {
     id: 'custom',
     theme: 'pack',
     storage: { version: 2, mode: 'pack', activePackId: 'visual-custom' },

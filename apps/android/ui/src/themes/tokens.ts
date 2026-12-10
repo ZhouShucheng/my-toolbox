@@ -225,7 +225,7 @@ export const TOKEN_DOCS: TokenDoc[] = [
     name: '--bg-image',
     label: '页面背景渐变',
     hint: 'linear-gradient(180deg, #eef2f7 0%, #f5f7fa 100%)',
-    desc: '铺在页面底色之上的渐变，只接受 linear-gradient / radial-gradient，最多 4 个色标；不需要就删掉这一行',
+    desc: '铺在页面底色之上的渐变，只接受 linear-gradient / radial-gradient（可加 repeating-），最多 4 层用逗号分隔；拿 repeating-linear-gradient 可以铺网格线、扫描线，不需要就删掉这一行',
     optional: true
   },
   {
@@ -400,6 +400,27 @@ function supports(property: string, value: string): boolean {
 const BLOCKED_VALUE =
   /[{}<>]|@import|url\s*\(|var\s*\(|expression|javascript:|behavior:|-moz-binding/i
 
+/** 一个背景最多叠几层渐变。 */
+const MAX_GRADIENT_LAYERS = 4
+
+/** 按顶层逗号切开多层渐变，rgba() 里的逗号不算分隔符。 */
+function splitGradientLayers(value: string): string[] {
+  const layers: string[] = []
+  let depth = 0
+  let start = 0
+  for (let index = 0; index < value.length; index += 1) {
+    const char = value[index]
+    if (char === '(') depth += 1
+    else if (char === ')') depth -= 1
+    else if (char === ',' && depth === 0) {
+      layers.push(value.slice(start, index).trim())
+      start = index + 1
+    }
+  }
+  layers.push(value.slice(start).trim())
+  return layers.filter(Boolean)
+}
+
 export function isValueAllowed(
   spec: TokenSpec,
   value: string,
@@ -415,15 +436,20 @@ export function isValueAllowed(
       return supports('font-size', value) && !/%|v(w|h|i|min|max)/i.test(value)
     case 'shadow':
       return supports('box-shadow', value)
-    case 'gradient':
+    case 'gradient': {
       // none 表示「不铺渐变」，新建主题预填当前主题时就是它。
       if (value.toLowerCase() === 'none') return true
       // 只放行渐变，避免 url() / image-set() / element() 绕过取值沙箱。
-      return (
-        /^(linear|radial)-gradient\(/i.test(value) &&
-        !/url\s*\(|image-set|element\s*\(/i.test(value) &&
-        supports('background-image', value)
+      // repeating- 用来铺网格 / 扫描线，是最省事的像素质感来源。
+      const layers = splitGradientLayers(value)
+      if (layers.length === 0 || layers.length > MAX_GRADIENT_LAYERS) return false
+      const safe = layers.every(
+        (layer) =>
+          /^(repeating-)?(linear|radial)-gradient\(/i.test(layer) &&
+          !/url\s*\(|image-set|element\s*\(/i.test(layer)
       )
+      return safe && supports('background-image', value)
+    }
     case 'number': {
       if (!/^(?:\d+(?:\.\d+)?|\.\d+)$/.test(value)) return false
       const numeric = Number(value)
@@ -456,7 +482,7 @@ export function describeSpec(spec: TokenSpec): string {
     case 'shadow':
       return '阴影值，如 0 1px 2px rgba(0, 0, 0, 0.1)'
     case 'gradient':
-      return 'linear-gradient / radial-gradient 开的渐变，或者 none'
+      return `linear-gradient / radial-gradient / repeating-linear-gradient / repeating-radial-gradient 开的渐变（最多 ${MAX_GRADIENT_LAYERS} 层，逗号分隔），或者 none`
     case 'number':
       return `${spec.min} 到 ${spec.max} 之间的数字`
     case 'enum':
