@@ -1,6 +1,7 @@
 import fontUrl from './pixel-font.woff2?url'
 import licenseText from './pixel-font.LICENSE.txt?raw'
 import { registerBuiltinAsset, registerBuiltinText } from '../assets'
+import { registerBuiltinFont } from '../fonts'
 import type { ThemePack } from '../types'
 
 /**
@@ -58,4 +59,9 @@ export const pixelPack: ThemePack = {
     '--font-size': '16px'
   },
   fonts: [{ path: FONT_PATH, family: FONT_FAMILY, weight: 400, style: 'normal' }]
+}
+
+// 字体进全局字体表：不占 IndexedDB，别的主题也能直接引用这个名字
+for (const font of pixelPack.fonts ?? []) {
+  if (font.path) registerBuiltinFont('pixel', font, font.path)
 }

@@ -416,6 +416,8 @@ export function isValueAllowed(
     case 'shadow':
       return supports('box-shadow', value)
     case 'gradient':
+      // none 表示「不铺渐变」，新建主题预填当前主题时就是它。
+      if (value.toLowerCase() === 'none') return true
       // 只放行渐变，避免 url() / image-set() / element() 绕过取值沙箱。
       return (
         /^(linear|radial)-gradient\(/i.test(value) &&
@@ -454,7 +456,7 @@ export function describeSpec(spec: TokenSpec): string {
     case 'shadow':
       return '阴影值，如 0 1px 2px rgba(0, 0, 0, 0.1)'
     case 'gradient':
-      return 'linear-gradient 或 radial-gradient 开的渐变'
+      return 'linear-gradient / radial-gradient 开的渐变，或者 none'
     case 'number':
       return `${spec.min} 到 ${spec.max} 之间的数字`
     case 'enum':
@@ -536,13 +538,6 @@ export function tokensToCss(tokens: Record<string, string>): string {
   return Object.entries(tokens)
     .map(([name, value]) => `${name}: ${value};`)
     .join('\n')
-}
-
-/** 新建主题不继承字体：包内字体名换回 sans，否则保存时会被校验拦住。 */
-export function resetFontFamilyToKeyword(text: string): string {
-  return text.replace(/^--font-family:\s*([^;\n]+);/m, (line: string, value: string) =>
-    (FONT_KEYWORDS as readonly string[]).includes(value.trim()) ? line : '--font-family: sans;'
-  )
 }
 
 export function themeNameFromTokens(text: string): string {

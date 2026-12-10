@@ -468,6 +468,47 @@ async function main() {
       `像素主题包没有带上字体：${statSync(fontPackPath).size} 字节`
     )
 
+    // 内置主题可以另存为可编辑副本，字体跟着引用走
+    await page.getByRole('button', { name: '另存为我的主题' }).click()
+    await page.waitForFunction(() => {
+      const select = document.querySelector('select[aria-label="选择自定义主题"]')
+      return Boolean(
+        select?.value.startsWith('pack:pack-') &&
+        getComputedStyle(document.body).fontFamily.includes('Fusion Pixel')
+      )
+    })
+    assert(
+      await page
+        .getByLabel('选择自定义主题')
+        .evaluate((element) =>
+          Array.from(element.options).some(
+            (option) =>
+              option.textContent?.trim() === '像素 副本' &&
+              option.parentElement?.label === '我的主题'
+          )
+        ),
+      '另存的副本没有进「我的主题」分组'
+    )
+
+    await page.getByRole('button', { name: '编辑当前主题' }).click()
+    const copyDialog = page.getByRole('dialog', { name: '编辑自定义主题' })
+    await copyDialog.waitFor()
+    assert(
+      (await copyDialog.locator('textarea.theme-textarea').inputValue()).includes(
+        '--font-family: Fusion Pixel 12px Proportional SC;'
+      ),
+      '另存的副本丢了字体声明'
+    )
+    await copyDialog.getByRole('button', { name: '删除主题' }).click()
+    await copyDialog.getByRole('button', { name: '确认删除' }).click()
+    await page.waitForFunction(() => {
+      const select = document.querySelector('select[aria-label="选择自定义主题"]')
+      if (!select) return false
+      return Array.from(select.options).every(
+        (option) => option.textContent?.trim() !== '像素 副本'
+      )
+    })
+
     await page.getByRole('button', { name: '浅色' }).click()
     assert.equal(
       await page.evaluate(() => document.documentElement.dataset.theme),
@@ -927,6 +968,61 @@ async function main() {
       if (!select) return false
       return Array.from(select.options).every((option) => option.textContent?.trim() !== '样式包')
     })
+
+    // 字体是全局资源：装包 → 别的主题能直接引用 → 卸载后回收
+    await page.setInputFiles(
+      'input.appearance-file-input',
+      themePackFile({ id: 'fixture-font', name: '字体包', withFont: true })
+    )
+    await page.waitForFunction(() =>
+      Array.from(document.fonts).some(
+        (face) => face.family === 'Fixture Pixel' && face.status === 'loaded'
+      )
+    )
+
+    await page.getByRole('button', { name: '新建', exact: true }).click()
+    const fontDialog = page.getByRole('dialog', { name: '新建自定义主题' })
+    await fontDialog.waitFor()
+    await fontDialog
+      .locator('textarea.theme-textarea')
+      .fill(
+        '/* 主题名称: 复用字体 */\n--bg: #111827;\n--text: #ffffff;\n--font-family: Fixture Pixel;'
+      )
+    await fontDialog.getByRole('button', { name: '保存主题' }).click()
+    await page.waitForFunction(() => {
+      const select = document.querySelector('select[aria-label="选择自定义主题"]')
+      return Boolean(
+        select?.value.startsWith('pack:pack-') &&
+        getComputedStyle(document.body).fontFamily.includes('Fixture Pixel')
+      )
+    })
+
+    await page.getByRole('button', { name: '编辑当前主题' }).click()
+    const reuseDialog = page.getByRole('dialog', { name: '编辑自定义主题' })
+    await reuseDialog.waitFor()
+    await reuseDialog.getByRole('button', { name: '删除主题' }).click()
+    await reuseDialog.getByRole('button', { name: '确认删除' }).click()
+    await page.waitForFunction(() => document.documentElement.dataset.theme === 'light')
+
+    await page.getByRole('button', { name: '卸载' }).click()
+    await page.getByRole('button', { name: '确认卸载' }).click()
+    await page.waitForFunction(() => {
+      const select = document.querySelector('select[aria-label="选择自定义主题"]')
+      if (!select) return false
+      return Array.from(select.options).every((option) => option.textContent?.trim() !== '字体包')
+    })
+
+    // 字体已经没人用了，应该被回收：再引用同一个族名会被拒绝
+    await page.getByRole('button', { name: '新建', exact: true }).click()
+    const goneDialog = page.getByRole('dialog', { name: '新建自定义主题' })
+    await goneDialog.waitFor()
+    await goneDialog
+      .locator('textarea.theme-textarea')
+      .fill('--bg: #111827;\n--font-family: Fixture Pixel;')
+    await goneDialog.getByRole('button', { name: '保存主题' }).click()
+    const fontGone = await goneDialog.locator('.theme-error').innerText()
+    assert(fontGone.includes('sans / serif / mono'), `卸载后字体没有被回收：${fontGone}`)
+    await goneDialog.getByRole('button', { name: '取消' }).click()
 
     // 编辑器里的高级样式：非法属性 / 选择器要拦住，合法样式能保存生效
     await page.getByRole('button', { name: '新建', exact: true }).click()

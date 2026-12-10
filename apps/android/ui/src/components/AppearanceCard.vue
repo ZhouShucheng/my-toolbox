@@ -2,6 +2,7 @@
 import { computed, ref, watch, type Component } from 'vue'
 import {
   ChevronDown,
+  Copy,
   Download,
   Layers,
   Monitor,
@@ -19,12 +20,7 @@ import { copyText } from '../utils/clipboard'
 import { saveBlob } from '../utils/download'
 import { useAppearanceStore, type InstallConflict, type ThemeMode } from '../stores/appearance'
 import { cssGuideText } from '../themes/css'
-import {
-  currentThemeTokens,
-  resetFontFamilyToKeyword,
-  themeTemplateText,
-  tokensToCss
-} from '../themes/tokens'
+import { currentThemeTokens, themeTemplateText, tokensToCss } from '../themes/tokens'
 import type { ThemePackEntry } from '../themes/types'
 
 type BuiltinMode = Extract<ThemeMode, 'system' | 'light' | 'dark'>
@@ -63,12 +59,19 @@ const transferTitle = computed(() => (transferMode.value === 'export' ? '导出�
 const builtinPacks = computed(() =>
   appearance.allEntries.filter((item) => item.source === 'builtin')
 )
-const userPacks = computed(() => appearance.installedPacks.filter((item) => item.source === 'user'))
+const userPacks = computed(() =>
+  appearance.installedPacks.filter((item) => item.source === 'editor')
+)
 const installedPacks = computed(() =>
-  appearance.installedPacks.filter((item) => item.source === 'installed')
+  appearance.installedPacks.filter((item) => item.source === 'zip')
 )
 
-const canEdit = computed(() => appearance.activeEntry?.source === 'user')
+const canEdit = computed(
+  () => Boolean(appearance.activeEntry) && appearance.activeEntry?.source !== 'builtin'
+)
+const canDuplicate = computed(
+  () => Boolean(appearance.activeEntry) && appearance.activeEntry?.source !== 'editor'
+)
 
 const currentSelectValue = computed(() =>
   appearance.mode === 'pack' && appearance.activePackId ? `pack:${appearance.activePackId}` : ''
@@ -93,7 +96,23 @@ function onSelect(event: Event) {
 }
 
 function editCurrent() {
-  if (appearance.activeEntry?.source === 'user') openEdit(appearance.activeEntry.pack.id)
+  const entry = appearance.activeEntry
+  if (entry && entry.source !== 'builtin') openEdit(entry.pack.id)
+}
+
+async function duplicateCurrent() {
+  if (!appearance.activePackId) return
+  busy.value = true
+  try {
+    const message = await appearance.duplicatePack(appearance.activePackId)
+    if (message) {
+      notify(message, 'error')
+      return
+    }
+    notify(`已另存为「${appearance.activePack?.name ?? '副本'}」，可以直接编辑。`)
+  } finally {
+    busy.value = false
+  }
 }
 
 function toggleQuickButton(event: Event) {
@@ -102,7 +121,8 @@ function toggleQuickButton(event: Event) {
 
 function openCreate() {
   editingId.value = null
-  tokens.value = `/* 主题名称: AI 生成 */\n${resetFontFamilyToKeyword(currentThemeTokens())}`
+  // 字体是全局资源，新建主题可以继续引用当前字体
+  tokens.value = `/* 主题名称: AI 生成 */\n${currentThemeTokens()}`
   extraCss.value = ''
   cssOpen.value = false
   error.value = ''
@@ -289,6 +309,9 @@ function packMeta(entry: ThemePackEntry): string {
   const fonts = entry.pack.fonts ?? []
   if (fonts.length === 1) parts.push(`字体 ${fonts[0].family}`)
   else if (fonts.length > 1) parts.push(`${fonts.length} 个字体`)
+  else if (entry.pack.tokens['--font-family'] && entry.pack.tokens['--font-family'] !== 'sans') {
+    parts.push(`字体 ${entry.pack.tokens['--font-family']}`)
+  }
   if (entry.pack.css?.trim()) parts.push('含高级样式')
   return parts.join(' · ')
 }
@@ -308,7 +331,7 @@ function appTypeLabel(): string {
 }
 
 function buildAiPrompt(currentTokens: string): string {
-  const families = appearance.fontFamilies
+  const families = appearance.availableFamilies
   return `你是一个设计移动端 App 主题的 AI。当前应用类型：${appTypeLabel()}。
 
 这个 App 的主题不是 CSS 文件，而是一段「只包含 CSS 变量声明」的文本：一行一个 --变量: 值;，应用会把它挂到页面根节点上，全站的颜色、圆角、字号、间距都从这里取。所以你不能写选择器、@media、@import、url()、var() 或任何 JavaScript，写了整段会被拒绝。注释只能写在这一行的分号后面。
@@ -473,6 +496,15 @@ async function pasteCode() {
             >
               <Pencil :size="14" aria-hidden="true" />
             </button>
+            <button
+              v-if="canDuplicate"
+              class="appearance-icon-btn"
+              type="button"
+              aria-label="另存为我的主题"
+              @click="duplicateCurrent"
+            >
+              <Copy :size="14" aria-hidden="true" />
+            </button>
             <button class="appearance-add" type="button" @click="openCreate">
               <Plus :size="14" aria-hidden="true" />
               新建
@@ -554,9 +586,10 @@ async function pasteCode() {
           </li>
         </ul>
 
-        <p v-if="installedPacks.length" class="appearance-empty">
-          已安装 {{ installedPacks.length }} 个主题包，共占
-          {{ formatBytes(appearance.installedBytes) }}
+        <p v-if="installedPacks.length || appearance.fontRecords.length" class="appearance-empty">
+          已安装 {{ installedPacks.length }} 个主题包<template v-if="appearance.fontRecords.length">
+            、{{ appearance.fontRecords.length }} 个字体</template
+          >，共占 {{ formatBytes(appearance.installedBytes) }}
         </p>
       </div>
 

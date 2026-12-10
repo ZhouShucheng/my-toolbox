@@ -65,8 +65,8 @@ function validateFonts(raw: unknown): ValidationResult<ThemePackFont[]> {
     if (!font) return { value: null, error: 'fonts 里有格式不对的条目' }
     const path = text(font.path, 200)
     const family = text(font.family, MAX_NAME_LENGTH)
-    if (!FONT_PATH.test(path)) {
-      return { value: null, error: `字体路径不合法：${path || '(空)'}，只允许 fonts/*.woff2` }
+    if (path && !FONT_PATH.test(path)) {
+      return { value: null, error: `字体路径不合法：${path}，只允许 fonts/*.woff2` }
     }
     if (!FAMILY_NAME.test(family)) {
       return { value: null, error: `字体名不合法：${family || '(空)'}` }
@@ -77,7 +77,14 @@ function validateFonts(raw: unknown): ValidationResult<ThemePackFont[]> {
     }
     const style =
       font.style === 'italic' ? 'italic' : font.style === undefined ? undefined : 'normal'
-    fonts.push({ path, family, ...(weight ? { weight } : {}), ...(style ? { style } : {}) })
+    const license = text(font.license, 80)
+    fonts.push({
+      ...(path ? { path } : {}),
+      family,
+      ...(weight ? { weight } : {}),
+      ...(style ? { style } : {}),
+      ...(license ? { license } : {})
+    })
   }
 
   const families = new Set<string>()

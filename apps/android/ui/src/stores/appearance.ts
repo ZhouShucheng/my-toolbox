@@ -6,21 +6,29 @@ import {
   buildPackArchive,
   openPackArchive
 } from '../themes/archive'
-import { builtinAssetUrl } from '../themes/assets'
 import { normalizeThemeCss } from '../themes/css'
+import { builtinFontUrl, formatFromPath, normalizeFont, type FontRecord } from '../themes/fonts'
 import {
   BUILTIN_PACKS,
   RESERVED_PACK_IDS,
   builtinEntries,
   findBuiltinEntry,
   nextPackId,
-  packFontFamilies,
   uniquePackName
 } from '../themes/registry'
-import { buildPackCss, buildPreviewCss } from '../themes/runtime'
 import {
+  buildPackCss,
+  buildPreviewCss,
+  fontMime,
+  packFontKey,
+  type ResolvedFont
+} from '../themes/runtime'
+import {
+  loadFonts,
   loadPackEntries,
+  removeFont,
   removePackEntry,
+  saveFont,
   savePackEntry,
   type StorageKind
 } from '../themes/storage'
@@ -34,7 +42,7 @@ import {
   themeNameFromTokens,
   themeTemplateText
 } from '../themes/tokens'
-import type { PackSource, ThemePack, ThemePackEntry } from '../themes/types'
+import type { PackSource, ThemePack, ThemePackEntry, ThemePackFont } from '../themes/types'
 
 export { THEME_TOKENS, TOKEN_DOCS, currentThemeTokens, themeNameFromTokens, themeTemplateText }
 export { BUILTIN_PACKS as BUILTIN_PRESETS }
@@ -163,7 +171,7 @@ function migrateFromV1(raw: StoredAppearanceV1): {
     })
     legacy.push({
       pack,
-      source: 'user',
+      source: 'editor',
       files: {},
       bytes: packBytes(pack),
       updatedAt: Date.now()
@@ -288,6 +296,7 @@ export const useAppearanceStore = defineStore('appearance', () => {
   const quickButton = ref(initial.quickButton !== false)
   const snapshot = ref<ThemePack | null>(initial.snapshot ?? null)
   const installed = ref<ThemePackEntry[]>([])
+  const fontRecords = ref<FontRecord[]>([])
   const storageKind = ref<StorageKind>('idb')
   const storageError = ref('')
   const loaded = ref(false)
@@ -317,16 +326,22 @@ export const useAppearanceStore = defineStore('appearance', () => {
     return mode.value === 'system' ? (systemDark.value ? 'dark' : 'light') : mode.value
   })
 
-  const fontFamilies = computed(() => packFontFamilies(activePack.value))
-
   const installedPacks = computed(() =>
     installed.value.slice().sort((left, right) => right.updatedAt - left.updatedAt)
   )
 
-  /** 已安装主题包占用的本机空间（不含内置包）。 */
-  const installedBytes = computed(() =>
+  /** 主题包本体占用的空间（不含全局字体）。 */
+  const packBytesTotal = computed(() =>
     installed.value.reduce((total, entry) => total + entry.bytes, 0)
   )
+
+  /** 已装字体的体积；字体是全局共享的，装一次算一次。 */
+  const fontBytesTotal = computed(() =>
+    fontRecords.value.reduce((total, record) => total + record.bytes, 0)
+  )
+
+  /** 本机实际占用：包本体 + 字体（内置字体在 APK 里，不计入）。 */
+  const installedBytes = computed(() => packBytesTotal.value + fontBytesTotal.value)
 
   const usedNames = computed(() => allEntries.value.map((entry) => entry.pack.name))
 
@@ -357,45 +372,85 @@ export const useAppearanceStore = defineStore('appearance', () => {
     return style
   }
 
-  const fontUrlCache = new Map<string, { key: string; urls: Record<string, string> }>()
+  const objectUrls = new Map<string, string>()
 
-  function fontUrlsFor(entry: ThemePackEntry | null): Record<string, string> {
-    if (!entry || !entry.pack.fonts?.length) return {}
-    if (entry.source === 'builtin') {
-      const urls: Record<string, string> = {}
-      for (const font of entry.pack.fonts) {
-        const url = builtinAssetUrl(entry.pack.id, font.path)
-        if (url) urls[font.path] = url
-      }
-      return urls
-    }
-    const key = `${entry.updatedAt}:${Object.keys(entry.files).join(',')}`
-    const cached = fontUrlCache.get(entry.pack.id)
-    if (cached?.key === key) return cached.urls
+  const fontIndex = computed(() => {
+    const map = new Map<string, FontRecord>()
+    for (const record of fontRecords.value) map.set(record.key, record)
+    return map
+  })
 
-    if (cached) {
-      for (const url of Object.values(cached.urls)) URL.revokeObjectURL(url)
+  /** 能用的字体族：内置字体 + 已装字体 + 当前包声明的 */
+  const availableFamilies = computed(() => {
+    const names = new Set<string>()
+    for (const record of fontRecords.value) names.add(record.family)
+    for (const pack of BUILTIN_PACKS) {
+      for (const font of pack.fonts ?? []) names.add(font.family)
     }
-    const urls: Record<string, string> = {}
-    for (const font of entry.pack.fonts ?? []) {
-      const blob = entry.files[font.path]
-      if (!blob) continue
-      try {
-        urls[font.path] = URL.createObjectURL(blob)
-      } catch {
-        /* blob 不可用时回退系统字体 */
-      }
+    for (const font of activePack.value?.fonts ?? []) names.add(font.family)
+    return [...names]
+  })
+
+  function fontUrl(record: FontRecord): string | null {
+    if (record.url) return record.url
+    if (!record.blob) return null
+    const cached = objectUrls.get(record.key)
+    if (cached) return cached
+    try {
+      const url = URL.createObjectURL(record.blob)
+      objectUrls.set(record.key, url)
+      return url
+    } catch {
+      return null
     }
-    fontUrlCache.set(entry.pack.id, { key, urls })
-    return urls
   }
 
-  function disposeFontUrls(id?: string) {
-    for (const [key, value] of fontUrlCache) {
-      if (id && key !== id) continue
-      for (const url of Object.values(value.urls)) URL.revokeObjectURL(url)
-      fontUrlCache.delete(key)
+  function revokeFontUrl(key: string) {
+    const url = objectUrls.get(key)
+    if (!url) return
+    URL.revokeObjectURL(url)
+    objectUrls.delete(key)
+  }
+
+  /** 按 family + weight + style 查全局字体表，内置字体优先。 */
+  function resolveFont(font: ThemePackFont): ResolvedFont | null {
+    const key = packFontKey(font)
+    const builtin = builtinFontUrl(key)
+    if (builtin) return builtin
+    const record = fontIndex.value.get(key)
+    if (!record) return null
+    const url = fontUrl(record)
+    return url ? { url, format: record.format } : null
+  }
+
+  /** 导出时要把字体一起打进包：声明过的 + `--font-family` 实际引用的。 */
+  function fontsForExport(pack: ThemePack): ThemePackFont[] {
+    const list = [...(pack.fonts ?? [])]
+    const family = pack.tokens['--font-family']
+    if (family && !(FONT_KEYWORDS as readonly string[]).includes(family)) {
+      const known = list.some((font) => font.family.toLowerCase() === family.toLowerCase())
+      if (!known) list.push({ family })
     }
+    return list
+  }
+
+  /** 卸载最后一个引用某字体的包之后，把字体从表里清掉。 */
+  async function collectUnusedFonts() {
+    const used = new Set<string>()
+    for (const entry of installed.value) {
+      for (const font of entry.pack.fonts ?? []) used.add(font.family.toLowerCase())
+      const family = entry.pack.tokens['--font-family']
+      if (family) used.add(family.toLowerCase())
+    }
+    const orphans = fontRecords.value.filter((record) => !used.has(record.family.toLowerCase()))
+    if (orphans.length === 0) return
+    for (const record of orphans) {
+      await removeFont(record.key)
+      revokeFontUrl(record.key)
+    }
+    fontRecords.value = fontRecords.value.filter(
+      (record) => !orphans.some((item) => item.key === record.key)
+    )
   }
 
   function apply() {
@@ -407,18 +462,19 @@ export const useAppearanceStore = defineStore('appearance', () => {
     let theme: string = resolvedTheme.value
     let css = ''
 
+    const families = availableFamilies.value
+
     if (previewTokens.value !== null) {
       const preview = parseThemeText(previewTokens.value)
       if (!preview.error) {
         theme = 'preview'
-        css = buildPreviewCss(preview.tokens, previewCss.value)
+        css = buildPreviewCss(preview.tokens, previewCss.value, families)
       }
     }
 
     if (!css && theme === 'pack') {
-      const entry = activeEntry.value
       const pack = activePack.value
-      if (pack) css = buildPackCss(pack, { fontUrls: fontUrlsFor(entry) })
+      if (pack) css = buildPackCss(pack, { families, resolveFont })
     }
 
     if (theme === 'pack' && !css) {
@@ -444,11 +500,66 @@ export const useAppearanceStore = defineStore('appearance', () => {
     }
     pendingLegacyPacks = []
     const result = await loadPackEntries()
-    installed.value = result.entries
+    const entries = result.entries
     storageKind.value = result.storage
     if (result.error) storageError.value = result.error
+
+    // v1 的包把字体存在包里，搬到全局字体表后从包里摘掉。
+    for (const entry of entries) {
+      const carried = Object.keys(entry.files).filter((path) => path.startsWith('fonts/'))
+      if (carried.length === 0) continue
+      const migrated = await migratePackFonts(entry, carried)
+      if (migrated) {
+        const saved = await savePackEntry(migrated)
+        if (saved.ok) Object.assign(entry, migrated)
+      }
+    }
+
+    fontRecords.value = await loadFonts()
+    installed.value = entries
     loaded.value = true
     apply()
+  }
+
+  /** 把旧包里自带的字体搬到字体表，并从文件表里删掉。 */
+  async function migratePackFonts(
+    entry: ThemePackEntry,
+    carried: string[]
+  ): Promise<ThemePackEntry | null> {
+    const fonts: ThemePackFont[] = []
+    for (const font of entry.pack.fonts ?? []) {
+      const blob = font.path ? entry.files[font.path] : undefined
+      if (!blob || !font.path) {
+        fonts.push(font)
+        continue
+      }
+      const normalized = normalizeFont(font)
+      const saved = await saveFont({
+        ...normalized,
+        format: formatFromPath(font.path),
+        source: 'archive',
+        blob,
+        bytes: blob.size,
+        license: font.license ?? entry.pack.license,
+        addedAt: entry.updatedAt || Date.now()
+      })
+      if (!saved.ok) {
+        fonts.push(font)
+        continue
+      }
+      fonts.push({ family: font.family, weight: font.weight, style: font.style })
+    }
+
+    if (fonts.every((font) => !font.path)) {
+      const files = { ...entry.files }
+      for (const path of carried) delete files[path]
+      return {
+        ...entry,
+        pack: { ...entry.pack, fonts: fonts.length ? fonts : undefined },
+        files
+      }
+    }
+    return null
   }
 
   function init() {
@@ -510,7 +621,7 @@ export const useAppearanceStore = defineStore('appearance', () => {
   }
 
   async function createCustomTheme(text: string, cssText = ''): Promise<string> {
-    const parsed = parseThemeText(text, { families: fontFamilies.value })
+    const parsed = parseThemeText(text, { families: availableFamilies.value })
     if (parsed.error) return parsed.error
     if (Object.keys(parsed.tokens).length === 0) return '主题里没有变量'
 
@@ -528,7 +639,7 @@ export const useAppearanceStore = defineStore('appearance', () => {
     if (extra.css) pack.css = extra.css
     const entry: ThemePackEntry = {
       pack,
-      source: 'user',
+      source: 'editor',
       files: {},
       bytes: packBytes(pack),
       updatedAt: Date.now()
@@ -544,9 +655,9 @@ export const useAppearanceStore = defineStore('appearance', () => {
   async function updateCustomTheme(id: string, text: string, cssText = ''): Promise<string> {
     const entry = installed.value.find((item) => item.pack.id === id)
     if (!entry) return '主题不存在'
-    if (entry.source !== 'user') return '内置主题不能编辑'
+    if (entry.source === 'builtin') return '内置主题不能编辑，先另存为我的主题'
 
-    const parsed = parseThemeText(text, { families: packFontFamilies(entry.pack) })
+    const parsed = parseThemeText(text, { families: availableFamilies.value })
     if (parsed.error) return parsed.error
     if (Object.keys(parsed.tokens).length === 0) return '主题里没有变量'
 
@@ -571,19 +682,45 @@ export const useAppearanceStore = defineStore('appearance', () => {
     const result = await savePackEntry(next)
     if (!result.ok) return result.error
 
-    disposeFontUrls(id)
     installed.value = installed.value.map((item) => (item.pack.id === id ? next : item))
     if (activePackId.value === id) apply()
     else persist()
     return ''
   }
 
+  /** 把任意包复制成可编辑副本；字体是全局资源，不需要复制二进制。 */
+  async function duplicatePack(id: string): Promise<string> {
+    const entry = allEntries.value.find((item) => item.pack.id === id)
+    if (!entry) return '主题不存在'
+
+    const pack: ThemePack = {
+      ...entry.pack,
+      id: nextPackId(allEntries.value),
+      name: uniquePackName(`${entry.pack.name} 副本`, usedNames.value),
+      version: '1.0.0',
+      author: '我自己'
+    }
+    const created: ThemePackEntry = {
+      pack,
+      source: 'editor',
+      files: {},
+      bytes: packBytes(pack),
+      updatedAt: Date.now()
+    }
+    const result = await savePackEntry(created)
+    if (!result.ok) return result.error
+
+    installed.value = [...installed.value, created]
+    activate(created)
+    return ''
+  }
+
   async function deletePack(id: string) {
     const entry = installed.value.find((item) => item.pack.id === id)
     if (!entry || entry.source === 'builtin') return
-    disposeFontUrls(id)
     await removePackEntry(id)
     installed.value = installed.value.filter((item) => item.pack.id !== id)
+    await collectUnusedFonts()
     if (activePackId.value === id) {
       activePackId.value = ''
       snapshot.value = null
@@ -615,10 +752,25 @@ export const useAppearanceStore = defineStore('appearance', () => {
       }
     }
 
+    // 先把字体写进全局表，失败就不继续，避免留下半个包
+    for (const item of opened.fonts) {
+      const normalized = normalizeFont(item.font)
+      const saved = await saveFont({
+        ...normalized,
+        format: formatFromPath(item.path),
+        source: 'archive',
+        blob: new Blob([item.data.slice()], { type: fontMime(item.path) }),
+        bytes: item.data.byteLength,
+        license: item.font.license ?? entry.pack.license,
+        addedAt: Date.now()
+      })
+      if (!saved.ok) return { error: saved.error, conflict: null }
+    }
+    if (opened.fonts.length) fontRecords.value = await loadFonts()
+
     const result = await savePackEntry(entry)
     if (!result.ok) return { error: result.error, conflict: null }
 
-    disposeFontUrls(entry.pack.id)
     installed.value = collision
       ? installed.value.map((item) => (item.pack.id === entry.pack.id ? entry : item))
       : [...installed.value, entry]
@@ -632,17 +784,23 @@ export const useAppearanceStore = defineStore('appearance', () => {
   ): Promise<{ blob: Blob | null; name: string; error: string }> {
     const entry = allEntries.value.find((item) => item.pack.id === id)
     if (!entry) return { blob: null, name: '', error: '主题不存在' }
-    const built = await buildPackArchive(entry.pack, entry.files, {
-      resolveFile: async (path) => {
-        const href = entry.source === 'builtin' ? builtinAssetUrl(entry.pack.id, path) : null
-        if (!href) return null
-        try {
-          const response = await fetch(href)
-          if (!response.ok) return null
-          return new Uint8Array(await response.arrayBuffer())
-        } catch {
-          return null
+    const pack: ThemePack = { ...entry.pack, fonts: fontsForExport(entry.pack) }
+    const built = await buildPackArchive(pack, entry.files, {
+      resolveFont: async (font) => {
+        const key = packFontKey(font)
+        const builtin = builtinFontUrl(key)
+        if (builtin) {
+          try {
+            const response = await fetch(builtin.url)
+            if (!response.ok) return null
+            return { bytes: new Uint8Array(await response.arrayBuffer()), format: builtin.format }
+          } catch {
+            return null
+          }
         }
+        const record = fontIndex.value.get(key)
+        if (!record?.blob) return null
+        return { bytes: new Uint8Array(await record.blob.arrayBuffer()), format: record.format }
       }
     })
     return {
@@ -663,7 +821,7 @@ export const useAppearanceStore = defineStore('appearance', () => {
 
   function exportThemes(): string {
     const themes = installed.value
-      .filter((entry) => entry.source === 'user')
+      .filter((entry) => entry.source === 'editor')
       .map((entry) => ({
         name: entry.pack.name,
         tokens: Object.entries(entry.pack.tokens)
@@ -715,7 +873,7 @@ export const useAppearanceStore = defineStore('appearance', () => {
       })
       const entry: ThemePackEntry = {
         pack,
-        source: 'user',
+        source: 'editor',
         files: {},
         bytes: packBytes(pack),
         updatedAt: Date.now()
@@ -745,12 +903,13 @@ export const useAppearanceStore = defineStore('appearance', () => {
     allEntries,
     installedPacks,
     installedBytes,
+    availableFamilies,
+    fontRecords,
     storageKind,
     storageError,
     loaded,
     quickButton,
     resolvedTheme,
-    fontFamilies,
     fontKeywordOptions: FONT_KEYWORDS,
     init,
     setMode,
@@ -760,6 +919,7 @@ export const useAppearanceStore = defineStore('appearance', () => {
     clearPreview,
     createCustomTheme,
     updateCustomTheme,
+    duplicatePack,
     deletePack,
     installArchive,
     installFile,

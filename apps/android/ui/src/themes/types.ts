@@ -7,12 +7,19 @@
 
 export const PACK_SCHEMA = 1
 
-/** 主题包自带的字体，`path` 是包内路径，引擎负责换成可访问地址。 */
+/**
+ * 主题包需要的字体。
+ *
+ * `path` 只有「包里自带字体」时才有；引用本机全局字体表时留空。
+ * 导出时引擎会把全局表里的二进制打回 `fonts/`，所以导出的包永远自洽。
+ */
 export interface ThemePackFont {
-  path: string
+  path?: string
   family: string
   weight?: number
   style?: 'normal' | 'italic'
+  /** 字体授权说明，随包展示 */
+  license?: string
 }
 
 export interface ThemePack {
@@ -35,7 +42,11 @@ export interface ThemePack {
   preview?: string
 }
 
-export type PackSource = 'builtin' | 'installed' | 'user'
+/**
+ * 包从哪来：随应用编译 / zip 安装 / 编辑器新建。
+ * 能不能编辑由渲染层判断（非 builtin 都能改），跟来源无关。
+ */
+export type PackSource = 'builtin' | 'zip' | 'editor'
 
 export interface ThemePackEntry {
   pack: ThemePack
