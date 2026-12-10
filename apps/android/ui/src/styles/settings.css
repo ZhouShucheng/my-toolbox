@@ -191,19 +191,6 @@
   outline-offset: 2px;
 }
 
-.appearance-preset-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding-top: 4px;
-  border-top: 1px solid var(--border);
-}
-
-.appearance-preset-row .appearance-select-wrap {
-  max-width: 190px;
-}
-
 .appearance-theme-list {
   display: grid;
   gap: 8px;
@@ -305,11 +292,6 @@
   color: var(--muted);
   font-size: 13px;
   line-height: 1.6;
-}
-
-.appearance-empty-inline {
-  color: var(--muted);
-  font-size: 13px;
 }
 
 .appearance-quick-toggle {

@@ -37,21 +37,21 @@ export const BUILTIN_PRESETS: BuiltinPreset[] = [
     ].join('\n')
   },
   {
-    id: 'midnight',
-    name: '深空黑',
+    id: 'lime',
+    name: '青柠夜',
     tokens: [
-      '--bg: #05070b;',
-      '--surface: #0c1119;',
-      '--surface-2: #111824;',
-      '--border: #1e2838;',
-      '--text: #e9eff8;',
-      '--muted: #92a1b7;',
-      '--primary: #6ea8ff;',
-      '--primary-soft: rgba(110, 168, 255, 0.16);',
-      '--on-primary: #05070b;',
+      '--bg: #07120f;',
+      '--surface: #0d1a16;',
+      '--surface-2: #12231d;',
+      '--border: #1f3a30;',
+      '--text: #e7f5ee;',
+      '--muted: #93b3a5;',
+      '--primary: #4ade80;',
+      '--primary-soft: rgba(74, 222, 128, 0.14);',
+      '--on-primary: #052e16;',
       '--success: #34d399;',
       '--danger: #fb7185;',
-      '--radius: 10px;',
+      '--radius: 14px;',
       '--font-size: 16px;'
     ].join('\n')
   }
@@ -95,6 +95,7 @@ function normalizeMode(value: unknown): ThemeMode {
 }
 
 function normalizePresetId(value: unknown): string {
+  if (value === 'midnight') return 'lime'
   return typeof value === 'string' && BUILTIN_PRESETS.some((preset) => preset.id === value)
     ? value
     : BUILTIN_PRESETS[0].id

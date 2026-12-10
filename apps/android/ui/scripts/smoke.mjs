@@ -427,17 +427,17 @@ async function main() {
       '切换到浅色后 data-theme 不正确'
     )
 
-    await page.getByLabel('选择内置预设').selectOption({ label: '暖砂纸' })
+    await page.getByLabel('选择自定义主题').selectOption({ label: '暖砂纸' })
     assert.equal(
       await page.evaluate(() => document.documentElement.dataset.theme),
       'preset',
-      '选择内置预设后没有切到 preset'
+      '选择内置主题后没有切到 preset'
     )
     assert(
       await page.evaluate(() =>
         Boolean(document.getElementById('toolbox-custom-theme')?.textContent?.includes('#f7f3ea'))
       ),
-      '内置预设没有写入 style'
+      '内置主题没有写入 style'
     )
     await page.getByRole('button', { name: '浅色' }).click()
     assert.equal(
@@ -542,7 +542,14 @@ async function main() {
     await editDialog.waitFor()
     await editDialog.getByRole('button', { name: '删除主题' }).click()
     await editDialog.getByRole('button', { name: '确认删除' }).click()
-    assert.equal(await page.getByLabel('选择自定义主题').count(), 0, '自定义主题没有删除')
+    assert(
+      await page
+        .getByLabel('选择自定义主题')
+        .evaluate((element) =>
+          Array.from(element.options).every((option) => option.textContent?.trim() !== '冒烟主题')
+        ),
+      '自定义主题没有删除'
+    )
     await page.getByRole('button', { name: '跟随系统' }).click()
     assert.equal(
       await page.getByRole('button', { name: '快速切换主题' }).count(),

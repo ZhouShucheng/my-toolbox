@@ -52,20 +52,27 @@ const currentTheme = computed(() =>
   appearance.mode === 'custom' ? appearance.activeCustomTheme : null
 )
 
-const currentSelectValue = computed(() => currentTheme.value?.id ?? '')
+const currentSelectValue = computed(() => {
+  if (appearance.mode === 'preset') return `preset:${appearance.presetId}`
+  if (appearance.mode === 'custom' && appearance.activeCustomId) {
+    return `custom:${appearance.activeCustomId}`
+  }
+  return ''
+})
 
 watch(tokens, (value) => {
   if (open.value) appearance.setPreview(value)
 })
 
 function onSelect(event: Event) {
-  const id = (event.target as HTMLSelectElement).value
-  if (id) appearance.selectCustomTheme(id)
-}
-
-function onPreset(event: Event) {
-  const id = (event.target as HTMLSelectElement).value
-  if (id) appearance.setPreset(id)
+  const value = (event.target as HTMLSelectElement).value
+  if (value.startsWith('preset:')) {
+    appearance.setPreset(value.slice('preset:'.length))
+    return
+  }
+  if (value.startsWith('custom:')) {
+    appearance.selectCustomTheme(value.slice('custom:'.length))
+  }
 }
 
 function editCurrent() {
@@ -205,8 +212,8 @@ async function pasteCode() {
 
     <div class="settings-card-body">
       <div class="appearance-mode">
-        <span class="appearance-mode-label">内置主题</span>
-        <div class="appearance-segmented" role="group" aria-label="内置主题">
+        <span class="appearance-mode-label">默认主题</span>
+        <div class="appearance-segmented" role="group" aria-label="默认主题">
           <button
             v-for="item in modes"
             :key="item.id"
@@ -221,37 +228,34 @@ async function pasteCode() {
         </div>
       </div>
 
-      <div class="appearance-preset-row">
-        <span class="appearance-mode-label">内置预设</span>
-        <div class="appearance-select-wrap">
-          <select
-            :value="appearance.mode === 'preset' ? appearance.presetId : ''"
-            aria-label="选择内置预设"
-            @change="onPreset"
-          >
-            <option value="" disabled>未启用</option>
-            <option v-for="preset in appearance.presets" :key="preset.id" :value="preset.id">
-              {{ preset.name }}
-            </option>
-          </select>
-          <ChevronDown :size="14" aria-hidden="true" />
-        </div>
-      </div>
-
       <div class="appearance-theme-list" aria-label="自定义主题">
         <div class="appearance-current-row">
           <div class="appearance-current-info">
             <span class="appearance-mode-label">自定义主题</span>
-            <div v-if="appearance.customThemes.length" class="appearance-select-wrap">
+            <div class="appearance-select-wrap">
               <select :value="currentSelectValue" aria-label="选择自定义主题" @change="onSelect">
                 <option value="" disabled>未启用</option>
-                <option v-for="theme in appearance.customThemes" :key="theme.id" :value="theme.id">
-                  {{ theme.name }}
-                </option>
+                <optgroup label="内置主题">
+                  <option
+                    v-for="preset in appearance.presets"
+                    :key="preset.id"
+                    :value="`preset:${preset.id}`"
+                  >
+                    {{ preset.name }}
+                  </option>
+                </optgroup>
+                <optgroup v-if="appearance.customThemes.length" label="我的主题">
+                  <option
+                    v-for="theme in appearance.customThemes"
+                    :key="theme.id"
+                    :value="`custom:${theme.id}`"
+                  >
+                    {{ theme.name }}
+                  </option>
+                </optgroup>
               </select>
               <ChevronDown :size="14" aria-hidden="true" />
             </div>
-            <span v-else class="appearance-empty-inline">还没有</span>
           </div>
 
           <div class="appearance-current-actions">
@@ -272,7 +276,7 @@ async function pasteCode() {
         </div>
 
         <p v-if="appearance.customThemes.length === 0" class="appearance-empty">
-          新建一套后，它会作为额外主题出现，不影响内置浅色和深色。
+          内置主题可直接选择；新建后会出现在「我的主题」里。
         </p>
       </div>
 

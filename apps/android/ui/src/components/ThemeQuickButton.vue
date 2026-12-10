@@ -17,14 +17,23 @@ const modes: Array<{ id: Extract<ThemeMode, 'system' | 'light' | 'dark'>; label:
   { id: 'dark', label: '深色' }
 ]
 
-const currentTheme = computed(() =>
-  appearance.mode === 'custom' ? appearance.activeCustomTheme : null
-)
-const selectValue = computed(() => currentTheme.value?.id ?? '')
+const selectValue = computed(() => {
+  if (appearance.mode === 'preset') return `preset:${appearance.presetId}`
+  if (appearance.mode === 'custom' && appearance.activeCustomId) {
+    return `custom:${appearance.activeCustomId}`
+  }
+  return ''
+})
 
 function onSelect(event: Event) {
-  const id = (event.target as HTMLSelectElement).value
-  if (id) appearance.selectCustomTheme(id)
+  const value = (event.target as HTMLSelectElement).value
+  if (value.startsWith('preset:')) {
+    appearance.setPreset(value.slice('preset:'.length))
+    return
+  }
+  if (value.startsWith('custom:')) {
+    appearance.selectCustomTheme(value.slice('custom:'.length))
+  }
 }
 
 function openSettings() {
@@ -47,8 +56,8 @@ function openSettings() {
   <AppDialog :open="open" title="外观" @close="open = false">
     <div class="quick-theme">
       <div class="appearance-mode">
-        <span class="appearance-mode-label">内置主题</span>
-        <div class="appearance-segmented" role="group" aria-label="内置主题">
+        <span class="appearance-mode-label">默认主题</span>
+        <div class="appearance-segmented" role="group" aria-label="默认主题">
           <button
             v-for="item in modes"
             :key="item.id"
@@ -65,20 +74,33 @@ function openSettings() {
         </div>
       </div>
 
-      <div v-if="appearance.customThemes.length" class="quick-theme-custom">
+      <div class="quick-theme-custom">
         <span class="appearance-mode-label">自定义主题</span>
         <div class="appearance-select-wrap">
           <select :value="selectValue" aria-label="快速选择自定义主题" @change="onSelect">
             <option value="" disabled>未启用</option>
-            <option v-for="theme in appearance.customThemes" :key="theme.id" :value="theme.id">
-              {{ theme.name }}
-            </option>
+            <optgroup label="内置主题">
+              <option
+                v-for="preset in appearance.presets"
+                :key="preset.id"
+                :value="`preset:${preset.id}`"
+              >
+                {{ preset.name }}
+              </option>
+            </optgroup>
+            <optgroup v-if="appearance.customThemes.length" label="我的主题">
+              <option
+                v-for="theme in appearance.customThemes"
+                :key="theme.id"
+                :value="`custom:${theme.id}`"
+              >
+                {{ theme.name }}
+              </option>
+            </optgroup>
           </select>
           <ChevronDown :size="14" aria-hidden="true" />
         </div>
       </div>
-
-      <p v-else class="quick-theme-empty">还没有自定义主题，可以在设置里新建。</p>
     </div>
 
     <template #footer>
@@ -126,12 +148,5 @@ function openSettings() {
 
 .quick-theme-custom .appearance-select-wrap {
   max-width: none;
-}
-
-.quick-theme-empty {
-  margin: 0;
-  color: var(--muted);
-  font-size: 13px;
-  line-height: 1.6;
 }
 </style>
