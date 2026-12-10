@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch, type Component } from 'vue'
+import { computed, nextTick, ref, watch, type Component } from 'vue'
 import {
   ChevronDown,
   Download,
@@ -15,7 +15,13 @@ import {
 } from 'lucide-vue-next'
 import AppDialog from './AppDialog.vue'
 import { copyText } from '../utils/clipboard'
-import { themeNameFromTokens, useAppearanceStore, type ThemeMode } from '../stores/appearance'
+import {
+  themeNameFromTokens,
+  TOKEN_DOCS,
+  useAppearanceStore,
+  type ThemeMode,
+  type TokenDoc
+} from '../stores/appearance'
 
 type BuiltinMode = Extract<ThemeMode, 'system' | 'light' | 'dark'>
 
@@ -31,6 +37,7 @@ const transferOpen = ref(false)
 const transferMode = ref<'import' | 'export'>('import')
 const transferText = ref('')
 const transferError = ref('')
+const tokenArea = ref<HTMLTextAreaElement | null>(null)
 
 const modes: Array<{ id: BuiltinMode; label: string; icon: Component }> = [
   { id: 'system', label: '跟随系统', icon: Monitor },
@@ -196,10 +203,17 @@ function buildAiPrompt(currentTokens: string): string {
 要求：
 1. 主题名称写在代码第一行注释里，格式为 /* 主题名称: AI 生成 */，请把“AI 生成”替换成贴合主题的中文名。
 2. 只输出 CSS 变量声明，不要写选择器、@import、url() 或任何 JavaScript。
-3. 可用变量只有：--bg、--surface、--surface-2、--border、--text、--muted、--primary、--primary-soft、--on-primary、--success、--danger、--radius、--font-size。
-4. 颜色要考虑文字对比度、移动端可读性和深色/浅色场景。
-5. 先生成 4 个方向，每个方向写：主题名称、背景色、主色、文字色、整体气质。
-6. 我选定一个方向后，你再输出完整主题代码，格式如下：
+3. 基础变量必须全部给出：--bg、--surface、--surface-2、--border、--text、--muted、--primary、--primary-soft、--on-primary、--success、--danger、--radius、--font-size。
+4. 可选变量按需补充，不写就用默认值：
+   - 圆角：--radius-sm（按钮、输入框，默认 10px）、--radius-lg（弹窗，默认 16px）、--radius-pill（胶囊，默认 999px）
+   - 立体感：--shadow（卡片阴影）、--shadow-lg（弹窗阴影）
+   - 文字层级：--label（第三级文字色）
+   - 状态提示：--success-soft / --success-border（成功提示底色与描边）、--danger-soft / --danger-border（错误提示底色与描边）
+   - 交互：--focus-ring（键盘焦点圈）、--overlay（弹层遮罩，rgba 值）
+   - 排版：--font-family 只能是 sans、serif、mono 之一；--letter-spacing 只能写 -0.05em 到 0.1em；--density 只能写 0.95 到 1.05
+5. 颜色要考虑文字对比度、移动端可读性和深色/浅色场景。
+6. 先生成 4 个方向，每个方向写：主题名称、背景色、主色、文字色、整体气质。
+7. 我选定一个方向后，你再输出完整主题代码，格式如下：
 
 /* 主题名称: 夜间橙 */
 --bg: #0f1115;
@@ -207,6 +221,8 @@ function buildAiPrompt(currentTokens: string): string {
 --text: #f2f5f9;
 --primary: #ff8a3d;
 --radius: 16px;
+--radius-sm: 10px;
+--shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
 
 当前主题代码（可在此基础上改）：
 \`\`\`css
@@ -240,6 +256,29 @@ async function pasteCode() {
   } catch {
     editorNotice.value = '无法读取剪贴板，请手动长按输入框粘贴。'
   }
+}
+
+const requiredDocs = computed(() => TOKEN_DOCS.filter((doc) => !doc.optional))
+const optionalDocs = computed(() => TOKEN_DOCS.filter((doc) => doc.optional))
+
+function insertToken(doc: TokenDoc) {
+  const declaration = `${doc.name}: ${doc.hint};`
+  const area = tokenArea.value
+  if (!area) {
+    tokens.value = `${tokens.value.trimEnd()}\n${declaration}`
+    return
+  }
+  const start = area.selectionStart ?? tokens.value.length
+  const end = area.selectionEnd ?? start
+  const before = tokens.value.slice(0, start)
+  const snippet = `${before && !before.endsWith('\n') ? '\n' : ''}${declaration}\n`
+  tokens.value = `${before}${snippet}${tokens.value.slice(end)}`
+  editorNotice.value = `已插入 ${doc.name}，把值改成你要的即可。`
+  void nextTick(() => {
+    area.focus()
+    const caret = start + snippet.length
+    area.setSelectionRange(caret, caret)
+  })
 }
 </script>
 
@@ -349,15 +388,12 @@ async function pasteCode() {
   <AppDialog :open="open" :title="dialogTitle" tall @close="closeEditor">
     <div class="theme-editor">
       <p class="theme-editor-hint">
-        只支持 CSS 变量，每行一个。第一行用 <code>/* 主题名称: ... */</code> 写名字。
-        可用变量：<code>--bg</code>、<code>--surface</code>、<code>--surface-2</code>、
-        <code>--border</code>、<code>--text</code>、<code>--muted</code>、
-        <code>--primary</code>、<code>--primary-soft</code>、<code>--on-primary</code>、
-        <code>--success</code>、<code>--danger</code>、<code>--radius</code>、
-        <code>--font-size</code>。
+        只支持 CSS 变量，每行一个。第一行用 <code>/* 主题名称: ... */</code> 写名字； 基础 13
+        个变量必填，其余可选，没写的用默认值。
       </p>
 
       <textarea
+        ref="tokenArea"
         v-model="tokens"
         class="theme-textarea"
         spellcheck="false"
@@ -374,6 +410,38 @@ async function pasteCode() {
         <button class="btn btn-sm" type="button" @click="pasteCode">粘贴代码</button>
       </div>
       <p class="theme-editor-hint">点“问 AI”会复制提示词，去问任意 AI 生成主题代码。</p>
+
+      <details class="theme-token-docs">
+        <summary>全部变量说明（{{ TOKEN_DOCS.length }} 个，点一项插入）</summary>
+        <div class="theme-token-group">
+          <p class="theme-token-group-title">基础</p>
+          <button
+            v-for="doc in requiredDocs"
+            :key="doc.name"
+            class="theme-token-row"
+            type="button"
+            @click="insertToken(doc)"
+          >
+            <code>{{ doc.name }}</code>
+            <span>{{ doc.label }}</span>
+            <em>{{ doc.hint }}</em>
+          </button>
+        </div>
+        <div class="theme-token-group">
+          <p class="theme-token-group-title">可选</p>
+          <button
+            v-for="doc in optionalDocs"
+            :key="doc.name"
+            class="theme-token-row"
+            type="button"
+            @click="insertToken(doc)"
+          >
+            <code>{{ doc.name }}</code>
+            <span>{{ doc.label }}</span>
+            <em>{{ doc.hint }}</em>
+          </button>
+        </div>
+      </details>
 
       <p v-if="editorNotice" class="theme-ai-notice" role="status">{{ editorNotice }}</p>
 

@@ -29,7 +29,7 @@
   display: inline-flex;
   padding: 3px;
   border: 1px solid var(--border);
-  border-radius: 9px;
+  border-radius: var(--radius-sm);
   background: var(--surface-2);
 }
 
@@ -37,7 +37,7 @@
   min-height: 30px;
   padding: 0 10px;
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--radius-xs);
   background: transparent;
   color: var(--muted);
   font: inherit;
@@ -104,7 +104,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 9px 10px 9px 14px;
+  padding: 9px 10px 9px
+    14px;
   border-bottom: 1px solid var(--border);
 }
 
@@ -191,7 +192,7 @@ textarea.code-area {
   margin-top: 14px;
   padding: 12px 14px;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius);
   background: var(--surface);
   font-size: var(--fs-md);
 }
@@ -233,8 +234,8 @@ textarea.code-area {
 }
 
 .status-success {
-  border-color: color-mix(in srgb, var(--success) 35%, var(--border));
-  background: color-mix(in srgb, var(--success) 8%, var(--surface));
+  border-color: var(--success-border);
+  background: var(--success-soft);
 }
 
 .status-success .status-icon,
@@ -243,8 +244,8 @@ textarea.code-area {
 }
 
 .status-error {
-  border-color: color-mix(in srgb, var(--danger) 35%, var(--border));
-  background: color-mix(in srgb, var(--danger) 8%, var(--surface));
+  border-color: var(--danger-border);
+  background: var(--danger-soft);
 }
 
 .status-error .status-icon,
@@ -261,7 +262,7 @@ textarea.code-area {
   height: 34px;
   margin: -5px -6px -5px 0;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--muted);
   cursor: pointer;
@@ -297,7 +298,7 @@ textarea.code-area {
 /* ---------- 石墨蓝视觉统一 ---------- */
 
 .options-bar {
-  border-radius: calc(var(--radius) + 4px);
+  border-radius: var(--radius-lg);
   box-shadow: none;
   padding: 12px 14px;
 }
@@ -325,7 +326,7 @@ textarea.code-area {
 }
 
 .status {
-  border-radius: calc(var(--radius) + 4px);
+  border-radius: var(--radius-lg);
 }
 
 @media (max-width: 820px) {
@@ -351,7 +352,7 @@ textarea.code-area {
 
 /* 面板与编辑器统一到共享组件 */
 .panel {
-  border-radius: calc(var(--radius) + 4px);
+  border-radius: var(--radius-lg);
   box-shadow: none;
 }
 

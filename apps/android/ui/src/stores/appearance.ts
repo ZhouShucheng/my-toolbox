@@ -32,7 +32,12 @@ export const BUILTIN_PRESETS: BuiltinPreset[] = [
       '--on-primary: #ffffff;',
       '--success: #2f7d5c;',
       '--danger: #b91c1c;',
+      '--radius-sm: 12px;',
       '--radius: 16px;',
+      '--radius-lg: 20px;',
+      '--shadow: 0 1px 2px rgba(120, 90, 40, 0.07);',
+      '--shadow-lg: 0 24px 60px rgba(80, 60, 30, 0.24);',
+      '--overlay: rgba(60, 45, 25, 0.45);',
       '--font-size: 16px;'
     ].join('\n')
   },
@@ -51,7 +56,12 @@ export const BUILTIN_PRESETS: BuiltinPreset[] = [
       '--on-primary: #052e16;',
       '--success: #34d399;',
       '--danger: #fb7185;',
+      '--radius-sm: 12px;',
       '--radius: 14px;',
+      '--radius-lg: 18px;',
+      '--shadow: 0 1px 2px rgba(0, 0, 0, 0.45);',
+      '--shadow-lg: 0 24px 60px rgba(0, 0, 0, 0.6);',
+      '--overlay: rgba(2, 6, 23, 0.6);',
       '--font-size: 16px;'
     ].join('\n')
   }
@@ -60,21 +70,93 @@ export const BUILTIN_PRESETS: BuiltinPreset[] = [
 const STORAGE_KEY = 'toolbox:appearance'
 const STYLE_ID = 'toolbox-custom-theme'
 
-const TOKEN_TYPES: Record<string, 'color' | 'radius' | 'font-size'> = {
-  '--bg': 'color',
-  '--surface': 'color',
-  '--surface-2': 'color',
-  '--border': 'color',
-  '--text': 'color',
-  '--muted': 'color',
-  '--primary': 'color',
-  '--primary-soft': 'color',
-  '--on-primary': 'color',
-  '--success': 'color',
-  '--danger': 'color',
-  '--radius': 'radius',
-  '--font-size': 'font-size'
+type TokenSpec =
+  | { type: 'color' }
+  | { type: 'radius' }
+  | { type: 'font-size' }
+  | { type: 'shadow' }
+  | { type: 'number'; min: number; max: number }
+  | { type: 'enum'; values: readonly string[] }
+  | { type: 'length'; unit: 'em' | 'px'; min: number; max: number }
+
+/**
+ * 自定义主题允许改写的全部变量。只认白名单里的名字，
+ * 值必须能通过对应的 CSS 校验或落在限定区间内。
+ */
+export const THEME_TOKENS: Record<string, TokenSpec> = {
+  '--bg': { type: 'color' },
+  '--surface': { type: 'color' },
+  '--surface-2': { type: 'color' },
+  '--border': { type: 'color' },
+  '--text': { type: 'color' },
+  '--muted': { type: 'color' },
+  '--label': { type: 'color' },
+  '--primary': { type: 'color' },
+  '--primary-soft': { type: 'color' },
+  '--on-primary': { type: 'color' },
+  '--success': { type: 'color' },
+  '--danger': { type: 'color' },
+  '--success-soft': { type: 'color' },
+  '--success-border': { type: 'color' },
+  '--danger-soft': { type: 'color' },
+  '--danger-border': { type: 'color' },
+  '--focus-ring': { type: 'color' },
+  '--overlay': { type: 'color' },
+  '--shadow': { type: 'shadow' },
+  '--shadow-lg': { type: 'shadow' },
+  '--radius-sm': { type: 'radius' },
+  '--radius': { type: 'radius' },
+  '--radius-lg': { type: 'radius' },
+  '--radius-pill': { type: 'radius' },
+  '--font-size': { type: 'font-size' },
+  '--letter-spacing': { type: 'length', unit: 'em', min: -0.05, max: 0.1 },
+  '--density': { type: 'number', min: 0.95, max: 1.05 },
+  '--font-family': { type: 'enum', values: ['sans', 'serif', 'mono'] }
 }
+
+export interface TokenDoc {
+  name: string
+  label: string
+  hint: string
+  optional: boolean
+}
+
+/** 编辑器和 AI 提示词共用的变量说明，顺序即展示顺序。 */
+export const TOKEN_DOCS: TokenDoc[] = [
+  { name: '--bg', label: '页面底色', hint: '#f5f7fa', optional: false },
+  { name: '--surface', label: '卡片 / 弹窗底色', hint: '#ffffff', optional: false },
+  { name: '--surface-2', label: '次级填充', hint: '#eef2f7', optional: false },
+  { name: '--border', label: '描边 / 分隔线', hint: '#dfe5ee', optional: false },
+  { name: '--text', label: '主文字', hint: '#0b1220', optional: false },
+  { name: '--muted', label: '次要文字', hint: '#5f6f84', optional: false },
+  { name: '--primary', label: '主色', hint: '#2f6bff', optional: false },
+  { name: '--primary-soft', label: '主色浅底', hint: 'rgba(47, 107, 255, 0.12)', optional: false },
+  { name: '--on-primary', label: '主色上的文字', hint: '#ffffff', optional: false },
+  { name: '--success', label: '成功色', hint: '#0f9f6e', optional: false },
+  { name: '--danger', label: '错误 / 危险色', hint: '#e5484d', optional: false },
+  { name: '--radius', label: '卡片圆角', hint: '12px', optional: false },
+  { name: '--font-size', label: '基准字号', hint: '16px', optional: false },
+  { name: '--label', label: '第三级文字', hint: '由 text / muted 混色', optional: true },
+  { name: '--success-soft', label: '成功提示底色', hint: 'success 10%', optional: true },
+  { name: '--success-border', label: '成功提示描边', hint: 'success 35%', optional: true },
+  { name: '--danger-soft', label: '错误提示底色', hint: 'danger 10%', optional: true },
+  { name: '--danger-border', label: '错误提示描边', hint: 'danger 35%', optional: true },
+  { name: '--focus-ring', label: '键盘焦点圈', hint: '跟随主色', optional: true },
+  { name: '--overlay', label: '弹层遮罩', hint: 'rgba(2, 6, 23, 0.58)', optional: true },
+  { name: '--shadow', label: '卡片阴影', hint: '0 1px 2px rgba(15, 23, 42, 0.04)', optional: true },
+  {
+    name: '--shadow-lg',
+    label: '弹窗阴影',
+    hint: '0 24px 60px rgba(15, 23, 42, 0.3)',
+    optional: true
+  },
+  { name: '--radius-sm', label: '按钮 / 输入框圆角', hint: '10px', optional: true },
+  { name: '--radius-lg', label: '大卡片 / 弹窗圆角', hint: '16px', optional: true },
+  { name: '--radius-pill', label: '胶囊圆角', hint: '999px', optional: true },
+  { name: '--letter-spacing', label: '标题字距', hint: '-0.035em', optional: true },
+  { name: '--density', label: '间距密度（0.95–1.05）', hint: '1', optional: true },
+  { name: '--font-family', label: '字体（sans / serif / mono）', hint: 'sans', optional: true }
+]
 
 interface StoredAppearance {
   mode?: ThemeMode
@@ -190,6 +272,68 @@ function supports(property: string, value: string): boolean {
     : true
 }
 
+const BLOCKED_VALUE =
+  /[{}<>]|@import|url\s*\(|var\s*\(|expression|javascript:|behavior:|-moz-binding/i
+
+const FONT_STACKS: Record<string, string> = {
+  sans: "system-ui, -apple-system, 'Segoe UI', Roboto, 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC', 'Microsoft YaHei', sans-serif",
+  serif: "'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', STSong, 'SimSun', serif",
+  mono: 'var(--mono)'
+}
+
+function isValueAllowed(spec: TokenSpec, value: string): boolean {
+  switch (spec.type) {
+    case 'color':
+      return supports('color', value)
+    case 'radius':
+      return supports('border-radius', value)
+    case 'font-size':
+      // 视口单位和百分比会把布局撑坏，只接受固定字号。
+      return supports('font-size', value) && !/%|v(w|h|i|min|max)/i.test(value)
+    case 'shadow':
+      return supports('box-shadow', value)
+    case 'number': {
+      if (!/^\d+(?:\.\d+)?$/.test(value)) return false
+      const numeric = Number(value)
+      return numeric >= spec.min && numeric <= spec.max
+    }
+    case 'enum':
+      return spec.values.includes(value)
+    case 'length': {
+      const match = value.match(/^(-?\d+(?:\.\d+)?)(em|px)$/)
+      if (!match || match[2] !== spec.unit) return false
+      const numeric = Number(match[1])
+      return numeric >= spec.min && numeric <= spec.max
+    }
+  }
+}
+
+function describeSpec(spec: TokenSpec): string {
+  switch (spec.type) {
+    case 'color':
+      return '颜色值'
+    case 'radius':
+      return '圆角值'
+    case 'font-size':
+      return '固定字号，如 16px'
+    case 'shadow':
+      return '阴影值，如 0 1px 2px rgba(0, 0, 0, 0.1)'
+    case 'number':
+      return `${spec.min} 到 ${spec.max} 之间的数字`
+    case 'enum':
+      return `只能是 ${spec.values.join(' / ')}`
+    case 'length':
+      return `${spec.min} 到 ${spec.max}${spec.unit}`
+  }
+}
+
+/** 把 --font-family 的关键字展开成真实字体栈，关键字本身不直接进 CSS。 */
+function expandTokens(css: string): string {
+  const family = /--font-family:\s*([a-z-]+)\s*;/.exec(css)?.[1]
+  const stack = family ? FONT_STACKS[family] : ''
+  return stack ? `${css}\n--font-ui: ${stack};` : css
+}
+
 /** 只接受 `--变量: 值;`，避免用户把选择器或脚本注入页面。 */
 export function sanitizeThemeTokens(text: string): { css: string; error: string } {
   const lines = text.split(/\r?\n/)
@@ -206,30 +350,51 @@ export function sanitizeThemeTokens(text: string): { css: string; error: string 
 
     const name = match[1]
     const value = match[2].trim()
-    const type = TOKEN_TYPES[name]
-    if (!type) {
+    const spec = THEME_TOKENS[name]
+    if (!spec) {
       return { css: '', error: `第 ${index + 1} 行不支持变量 ${name}` }
     }
 
-    if (/[{}<>]|@import|url\s*\(|expression|javascript:|behavior:|-moz-binding/i.test(value)) {
+    if (BLOCKED_VALUE.test(value)) {
       return { css: '', error: `第 ${index + 1} 行包含不允许的内容` }
     }
 
-    const ok =
-      type === 'color'
-        ? supports('color', value)
-        : type === 'radius'
-          ? supports('border-radius', value)
-          : supports('font-size', value)
-
-    if (!ok) {
-      return { css: '', error: `第 ${index + 1} 行的值不合法` }
+    if (!isValueAllowed(spec, value)) {
+      return { css: '', error: `第 ${index + 1} 行的值不合法，应为${describeSpec(spec)}` }
     }
 
     declarations.push(`${name}: ${value};`)
   }
 
   return { css: declarations.join('\n'), error: '' }
+}
+
+let schemeProbe: HTMLDivElement | null = null
+
+/** 自定义主题和预设没有 color-scheme，按背景亮度补一个，原生控件才不会串色。 */
+function detectScheme(): 'light' | 'dark' {
+  if (typeof document === 'undefined' || !document.body) return 'light'
+  try {
+    if (!schemeProbe) {
+      schemeProbe = document.createElement('div')
+      schemeProbe.setAttribute('aria-hidden', 'true')
+      schemeProbe.style.cssText =
+        'position:fixed;top:-1px;left:-1px;width:1px;height:1px;opacity:0;pointer-events:none'
+      document.body.appendChild(schemeProbe)
+    }
+    schemeProbe.style.backgroundColor = 'var(--bg)'
+    const resolved = getComputedStyle(schemeProbe).backgroundColor
+    const match = resolved.match(
+      /rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,/\s]+([\d.]+))?/
+    )
+    if (!match) return 'light'
+    if (match[4] !== undefined && Number(match[4]) === 0) return 'light'
+    const luminance =
+      (0.2126 * Number(match[1]) + 0.7152 * Number(match[2]) + 0.0722 * Number(match[3])) / 255
+    return luminance < 0.45 ? 'dark' : 'light'
+  } catch {
+    return 'light'
+  }
 }
 
 export const useAppearanceStore = defineStore('appearance', () => {
@@ -285,36 +450,39 @@ export const useAppearanceStore = defineStore('appearance', () => {
     if (typeof document === 'undefined') return
     const style = ensureStyle()
     if (!style) return
+    const root = document.documentElement
+
+    let theme: string = resolvedTheme.value
+    let css = ''
 
     if (previewTokens.value !== null) {
       const preview = sanitizeThemeTokens(previewTokens.value)
       if (!preview.error) {
-        document.documentElement.dataset.theme = 'preview'
-        style.textContent = `:root[data-theme='preview'] {\n${preview.css}\n}`
-        return
+        theme = 'preview'
+        css = expandTokens(preview.css)
       }
     }
 
-    document.documentElement.dataset.theme = resolvedTheme.value
-
-    if (mode.value === 'preset') {
-      const preset = BUILTIN_PRESETS.find((item) => item.id === presetId.value)
-      style.textContent = preset ? `:root[data-theme='preset'] {\n${preset.tokens}\n}` : ''
-      return
+    if (!css) {
+      if (mode.value === 'preset') {
+        const preset = BUILTIN_PRESETS.find((item) => item.id === presetId.value)
+        theme = 'preset'
+        css = preset ? expandTokens(preset.tokens) : ''
+      } else if (mode.value === 'custom' && activeCustomTheme.value) {
+        theme = 'custom'
+        const result = sanitizeThemeTokens(activeCustomTheme.value.tokens)
+        css = result.error ? '' : expandTokens(result.css)
+      }
     }
 
-    if (mode.value !== 'custom' || !activeCustomTheme.value) {
-      style.textContent = ''
-      return
-    }
+    root.dataset.theme = theme
+    style.textContent = css ? `:root[data-theme='${theme}'] {\n${css}\n}` : ''
 
-    const result = sanitizeThemeTokens(activeCustomTheme.value.tokens)
-    if (result.error) {
-      style.textContent = ''
-      return
+    if (theme === 'custom' || theme === 'preset' || theme === 'preview') {
+      root.style.colorScheme = detectScheme()
+    } else {
+      root.style.removeProperty('color-scheme')
     }
-
-    style.textContent = `:root[data-theme='custom'] {\n${result.css}\n}`
   }
 
   function init() {

@@ -5,7 +5,7 @@
   margin-bottom: 14px;
   padding: 14px;
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: var(--radius);
   background: var(--surface);
   box-shadow: var(--shadow);
 }
@@ -53,7 +53,7 @@
 
 .settings-page .tool-title h1 {
   font-size: var(--fs-2xl);
-  letter-spacing: -0.035em;
+  letter-spacing: var(--letter-spacing);
 }
 
 .settings-page .tool-title p {
@@ -67,7 +67,7 @@
   margin: 0 0 12px;
   padding: 0;
   border: 1px solid var(--border);
-  border-radius: calc(var(--radius) + 4px);
+  border-radius: var(--radius-lg);
   background: var(--surface);
   box-shadow: none;
   overflow: hidden;
@@ -166,7 +166,7 @@
   min-height: 40px;
   padding: 0 6px;
   border: 0;
-  border-radius: 9px;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--label);
   font: inherit;
@@ -187,7 +187,7 @@
 .appearance-icon-btn:focus-visible,
 .appearance-select-wrap select:focus-visible,
 .theme-ai-btn:focus-visible {
-  outline: 2px solid var(--primary);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 
@@ -228,7 +228,7 @@
   min-height: 38px;
   padding: 0 28px 0 10px;
   border: 1px solid var(--border);
-  border-radius: 9px;
+  border-radius: var(--radius-sm);
   background: var(--surface-2);
   color: var(--text);
   font: inherit;
@@ -259,7 +259,7 @@
   width: 34px;
   height: 34px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--surface);
   color: var(--muted);
   cursor: pointer;
@@ -277,7 +277,7 @@
   min-height: 34px;
   padding: 0 9px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--surface);
   color: var(--primary);
   font: inherit;
@@ -329,7 +329,7 @@
 
 .theme-editor-hint code {
   padding: 1px 5px;
-  border-radius: 5px;
+  border-radius: var(--radius-xs);
   background: var(--surface-2);
   font-family: var(--mono);
   font-size: var(--fs-sm);
@@ -349,7 +349,7 @@
   min-height: 36px;
   padding: 0 12px;
   border: 1px solid color-mix(in srgb, var(--primary) 40%, var(--border));
-  border-radius: 9px;
+  border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--primary) 8%, var(--surface));
   color: var(--primary);
   font: inherit;
@@ -366,7 +366,7 @@
 .theme-ai-notice {
   margin: 0;
   padding: 8px 10px;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--surface-2);
   color: var(--muted);
   font-size: var(--fs-sm);
@@ -388,7 +388,7 @@
 }
 
 .theme-textarea:focus-visible {
-  outline: 2px solid var(--primary);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 1px;
 }
 
@@ -397,6 +397,82 @@
   color: var(--danger);
   font-size: var(--fs-md);
   line-height: 1.5;
+}
+
+/* 变量说明 */
+.theme-token-docs {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+
+.theme-token-docs > summary {
+  padding: 10px 12px;
+  color: var(--text);
+  font-size: var(--fs-md);
+  font-weight: 500;
+  cursor: pointer;
+  list-style-position: inside;
+}
+
+.theme-token-docs[open] > summary {
+  border-bottom: 1px solid var(--border);
+}
+
+.theme-token-group {
+  padding: 8px 12px 12px;
+}
+
+.theme-token-group + .theme-token-group {
+  border-top: 1px solid var(--border);
+}
+
+.theme-token-group-title {
+  margin: 0 0 6px;
+  color: var(--label);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.theme-token-row {
+  display: grid;
+  grid-template-columns: minmax(0, auto) 1fr;
+  align-items: baseline;
+  gap: 2px 10px;
+  width: 100%;
+  padding: 6px 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.theme-token-row:hover code,
+.theme-token-row:focus-visible code {
+  color: var(--primary);
+}
+
+.theme-token-row code {
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+
+.theme-token-row span {
+  color: var(--muted);
+}
+
+.theme-token-row em {
+  grid-column: 1 / -1;
+  color: var(--label);
+  font-size: var(--fs-2xs);
+  font-style: normal;
+  overflow-wrap: anywhere;
 }
 
 @media (max-width: 420px) {
