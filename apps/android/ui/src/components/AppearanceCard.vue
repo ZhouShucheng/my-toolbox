@@ -17,7 +17,7 @@ import {
 import AppDialog from './AppDialog.vue'
 import { copyText } from '../utils/clipboard'
 import { saveBlob } from '../utils/download'
-import { useAppearanceStore, type ThemeMode } from '../stores/appearance'
+import { useAppearanceStore, type InstallConflict, type ThemeMode } from '../stores/appearance'
 import { cssGuideText } from '../themes/css'
 import {
   currentThemeTokens,
@@ -47,6 +47,9 @@ const transferError = ref('')
 const fileInput = ref<HTMLInputElement | null>(null)
 const confirmRemoveId = ref('')
 const busy = ref(false)
+const pendingFile = ref<File | null>(null)
+const conflict = ref<InstallConflict | null>(null)
+const conflictOpen = ref(false)
 
 const modes: Array<{ id: BuiltinMode; label: string; icon: Component }> = [
   { id: 'system', label: '跟随系统', icon: Monitor },
@@ -205,14 +208,45 @@ async function onFileChange(event: Event) {
   if (!file) return
   busy.value = true
   try {
-    const message = await appearance.installFile(file)
-    if (message) {
-      notify(message, 'error')
+    const result = await appearance.installFile(file)
+    if (result.conflict) {
+      pendingFile.value = file
+      conflict.value = result.conflict
+      conflictOpen.value = true
+      return
+    }
+    if (result.error) {
+      notify(result.error, 'error')
       return
     }
     notify(`已安装「${appearance.activePack?.name ?? '主题包'}」。`)
   } finally {
     busy.value = false
+  }
+}
+
+function cancelReplace() {
+  conflictOpen.value = false
+  pendingFile.value = null
+  conflict.value = null
+}
+
+async function confirmReplace() {
+  const file = pendingFile.value
+  if (!file) return
+  busy.value = true
+  try {
+    const result = await appearance.installFile(file, { replace: true })
+    conflictOpen.value = false
+    if (result.error) {
+      notify(result.error, 'error')
+      return
+    }
+    notify(`已更新「${appearance.activePack?.name ?? '主题包'}」。`)
+  } finally {
+    busy.value = false
+    pendingFile.value = null
+    conflict.value = null
   }
 }
 
@@ -243,14 +277,15 @@ async function removeInstalled(id: string) {
 }
 
 function formatBytes(bytes: number): string {
-  if (!bytes) return '纯样式'
+  if (!bytes) return '0 B'
   if (bytes < 1024) return `${bytes} B`
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`
 }
 
 function packMeta(entry: ThemePackEntry): string {
-  const parts = [`v${entry.pack.version}`, formatBytes(entry.bytes)]
+  const parts = [`v${entry.pack.version}`, entry.bytes ? formatBytes(entry.bytes) : '纯样式']
+  if (entry.pack.author) parts.push(entry.pack.author)
   const fonts = entry.pack.fonts ?? []
   if (fonts.length === 1) parts.push(`字体 ${fonts[0].family}`)
   else if (fonts.length > 1) parts.push(`${fonts.length} 个字体`)
@@ -518,6 +553,11 @@ async function pasteCode() {
             </button>
           </li>
         </ul>
+
+        <p v-if="installedPacks.length" class="appearance-empty">
+          已安装 {{ installedPacks.length }} 个主题包，共占
+          {{ formatBytes(appearance.installedBytes) }}
+        </p>
       </div>
 
       <label class="appearance-quick-toggle">
@@ -604,6 +644,21 @@ async function pasteCode() {
       <button class="btn btn-sm" type="button" @click="closeEditor">取消</button>
       <button class="btn btn-primary btn-sm" type="button" :disabled="busy" @click="save">
         保存主题
+      </button>
+    </template>
+  </AppDialog>
+
+  <AppDialog :open="conflictOpen" title="更新主题包" @close="cancelReplace">
+    <p class="theme-editor-hint">
+      已经装过同 ID 的主题包「{{ conflict?.name }}」v{{ conflict?.version }}， 要用新文件里的 v{{
+        conflict?.incoming
+      }}
+      覆盖吗？
+    </p>
+    <template #footer>
+      <button class="btn btn-sm" type="button" @click="cancelReplace">取消</button>
+      <button class="btn btn-primary btn-sm" type="button" :disabled="busy" @click="confirmReplace">
+        覆盖更新
       </button>
     </template>
   </AppDialog>

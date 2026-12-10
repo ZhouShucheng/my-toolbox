@@ -705,13 +705,49 @@ async function main() {
       (await page.locator('.appearance-pack-item').first().innerText()).includes('v1.2.3'),
       '已安装主题包没有显示版本'
     )
+    assert(
+      (await page.locator('.appearance-pack-item').first().innerText()).includes('冒烟'),
+      '已安装主题包没有显示作者'
+    )
+    assert(
+      (await page.locator('.appearance-empty').last().innerText()).includes('共占'),
+      '已安装列表没有显示占用汇总'
+    )
 
-    // 同 ID 再装一次要被拦住，不能悄悄覆盖
+    // 同 ID 再装一次要问一声，不能悄悄覆盖
     await page.setInputFiles('input.appearance-file-input', themePackFile())
+    const updateDialog = page.getByRole('dialog', { name: '更新主题包' })
+    await updateDialog.waitFor()
+    assert(
+      (await updateDialog.innerText()).includes('要用新文件里的 v1.2.3 覆盖吗'),
+      '覆盖更新弹窗没有说明版本'
+    )
+    await updateDialog.getByRole('button', { name: '取消' }).click()
+    assert(
+      await page
+        .getByLabel('选择自定义主题')
+        .evaluate((element) =>
+          Array.from(element.options).some((option) => option.textContent?.trim() === '测试主题包')
+        ),
+      '取消覆盖后主题包被删掉了'
+    )
+
+    // 确认覆盖要能更新版本
+    await page.setInputFiles(
+      'input.appearance-file-input',
+      themePackFile({ version: '1.3.0', tokens: { '--bg': '#0b1220', '--text': '#ffffff' } })
+    )
+    await page.getByRole('dialog', { name: '更新主题包' }).waitFor()
+    await page
+      .getByRole('dialog', { name: '更新主题包' })
+      .getByRole('button', { name: '覆盖更新' })
+      .click()
     await page.waitForFunction(() =>
-      document
-        .querySelector('.appearance-card .appearance-transfer-notice')
-        ?.textContent?.includes('已经装过')
+      Boolean(document.querySelector('.appearance-pack-item')?.textContent?.includes('v1.3.0'))
+    )
+    assert(
+      (await page.locator('.appearance-pack-item').first().innerText()).includes('v1.3.0'),
+      '覆盖更新后版本没有变'
     )
 
     // 路径穿越 / 未知文件 / 非法变量 / 缺字体都要拒绝
@@ -742,7 +778,7 @@ async function main() {
     await page.getByRole('button', { name: '导出主题包' }).click()
     assert.equal(
       (await packDownload).suggestedFilename(),
-      '测试主题包-1.2.3.tooltheme',
+      '测试主题包-1.3.0.tooltheme',
       '导出的主题包文件名不正确'
     )
 

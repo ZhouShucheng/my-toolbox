@@ -41,6 +41,19 @@ export { BUILTIN_PACKS as BUILTIN_PRESETS }
 export type { PackSource, ThemePack, ThemePackEntry }
 
 export type ThemeMode = 'system' | 'light' | 'dark' | 'pack'
+
+export interface InstallConflict {
+  id: string
+  name: string
+  version: string
+  incoming: string
+}
+
+export interface InstallResult {
+  error: string
+  /** 同 ID 已存在，等用户确认是否覆盖 */
+  conflict: InstallConflict | null
+}
 export type ResolvedTheme = 'light' | 'dark' | 'pack'
 
 /** v2 存储：只有轻量字段，主题包本体在 IndexedDB。 */
@@ -310,6 +323,11 @@ export const useAppearanceStore = defineStore('appearance', () => {
     installed.value.slice().sort((left, right) => right.updatedAt - left.updatedAt)
   )
 
+  /** 已安装主题包占用的本机空间（不含内置包）。 */
+  const installedBytes = computed(() =>
+    installed.value.reduce((total, entry) => total + entry.bytes, 0)
+  )
+
   const usedNames = computed(() => allEntries.value.map((entry) => entry.pack.name))
 
   function persist() {
@@ -575,23 +593,37 @@ export const useAppearanceStore = defineStore('appearance', () => {
     }
   }
 
-  /** 安装一份 `.tooltheme`。 */
-  async function installArchive(bytes: Uint8Array): Promise<string> {
+  /** 安装一份 `.tooltheme`；同 ID 已装过时不覆盖，交给调用方确认。 */
+  async function installArchive(
+    bytes: Uint8Array,
+    options: { replace?: boolean } = {}
+  ): Promise<InstallResult> {
     const opened = openPackArchive(bytes)
-    if (opened.error || !opened.entry) return opened.error
+    if (opened.error || !opened.entry) return { error: opened.error, conflict: null }
     const entry = opened.entry
 
-    const collision = allEntries.value.find((item) => item.pack.id === entry.pack.id)
-    if (collision) {
-      return `已经装过同 ID 的主题包（${collision.pack.name}），请先卸载再安装`
+    const collision = installed.value.find((item) => item.pack.id === entry.pack.id)
+    if (collision && !options.replace) {
+      return {
+        error: '',
+        conflict: {
+          id: collision.pack.id,
+          name: collision.pack.name,
+          version: collision.pack.version,
+          incoming: entry.pack.version
+        }
+      }
     }
 
     const result = await savePackEntry(entry)
-    if (!result.ok) return result.error
+    if (!result.ok) return { error: result.error, conflict: null }
 
-    installed.value = [...installed.value, entry]
+    disposeFontUrls(entry.pack.id)
+    installed.value = collision
+      ? installed.value.map((item) => (item.pack.id === entry.pack.id ? entry : item))
+      : [...installed.value, entry]
     activate(entry)
-    return ''
+    return { error: '', conflict: null }
   }
 
   /** 导出一份主题包；内置包的字体从构建产物地址取回。 */
@@ -620,10 +652,13 @@ export const useAppearanceStore = defineStore('appearance', () => {
     }
   }
 
-  async function installFile(file: File): Promise<string> {
-    if (file.size > MAX_ARCHIVE_BYTES) return '主题包太大了（上限 32MB）'
+  async function installFile(
+    file: File,
+    options: { replace?: boolean } = {}
+  ): Promise<InstallResult> {
+    if (file.size > MAX_ARCHIVE_BYTES) return { error: '主题包太大了（上限 32MB）', conflict: null }
     const bytes = new Uint8Array(await file.arrayBuffer())
-    return installArchive(bytes)
+    return installArchive(bytes, options)
   }
 
   function exportThemes(): string {
@@ -709,6 +744,7 @@ export const useAppearanceStore = defineStore('appearance', () => {
     activePackMissing,
     allEntries,
     installedPacks,
+    installedBytes,
     storageKind,
     storageError,
     loaded,
