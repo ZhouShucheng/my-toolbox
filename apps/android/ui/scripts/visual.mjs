@@ -38,13 +38,17 @@ const CUSTOM_TOKENS = `/* 主题名称: 截图主题 */
 --radius-pill: 4px;
 --letter-spacing: -0.01em;
 --font-size: 17px;
---font-family: sans;`
+--font-family: sans;
+--bg-image: linear-gradient(160deg, #0d1117 0%, #17233a 100%);
+--bar-bg: rgba(17, 25, 36, 0.72);
+--backdrop-blur: 16px;`
 
 const themes = [
   { id: 'light', storage: { mode: 'light' } },
   { id: 'dark', storage: { mode: 'dark' } },
   { id: 'warm', storage: { mode: 'preset', presetId: 'warm' } },
   { id: 'lime', storage: { mode: 'preset', presetId: 'lime' } },
+  { id: 'pixel', storage: { mode: 'preset', presetId: 'pixel' } },
   {
     id: 'custom',
     storage: {

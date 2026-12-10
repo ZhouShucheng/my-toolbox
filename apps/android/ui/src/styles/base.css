@@ -14,12 +14,17 @@ body {
   min-height: 100vh;
   font-family: var(--font-ui);
   font-size: var(--font-size);
-  line-height: 1.5;
+  line-height: calc(1.5 * var(--line-height-scale));
   color: var(--text);
-  background: var(--bg);
+  background-color: var(--bg);
+  background-image: var(--bg-image);
   transition:
-    background-color 0.2s ease,
-    color 0.2s ease;
+    background-color calc(0.2s * var(--motion-scale)) ease,
+    color calc(0.2s * var(--motion-scale)) ease;
+}
+
+.lucide {
+  stroke-width: var(--icon-stroke);
 }
 
 #app {

@@ -7,22 +7,22 @@
   gap: calc(6px * var(--density));
   min-height: 40px;
   padding: 0 calc(14px * var(--density));
-  border: 1px solid var(--border);
+  border: var(--border-width) solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--surface);
   color: var(--text);
   font: inherit;
   font-size: var(--fs-base-sm);
-  font-weight: 500;
+  font-weight: var(--weight-base);
   white-space: nowrap;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
   transition:
-    background-color 0.15s ease,
-    border-color 0.15s ease,
-    color 0.15s ease,
-    transform 0.05s ease;
+    background-color calc(0.15s * var(--motion-scale)) ease,
+    border-color calc(0.15s * var(--motion-scale)) ease,
+    color calc(0.15s * var(--motion-scale)) ease,
+    transform calc(0.05s * var(--motion-scale)) ease;
 }
 
 .btn:focus-visible {
@@ -102,13 +102,13 @@
   flex-direction: column;
   min-width: 0;
   overflow: hidden;
-  border: 1px solid var(--border);
+  border: var(--border-width) solid var(--border);
   border-radius: var(--radius);
   background: var(--surface);
   box-shadow: var(--shadow);
   transition:
-    border-color 0.15s ease,
-    box-shadow 0.15s ease;
+    border-color calc(0.15s * var(--motion-scale)) ease,
+    box-shadow calc(0.15s * var(--motion-scale)) ease;
 }
 
 .panel.dragging {
@@ -123,7 +123,7 @@
   gap: calc(8px * var(--density));
   padding: calc(9px * var(--density)) calc(10px * var(--density)) calc(9px * var(--density))
     calc(14px * var(--density));
-  border-bottom: 1px solid var(--border);
+  border-bottom: var(--border-width) solid var(--border);
 }
 
 .panel-title {
@@ -132,7 +132,7 @@
   gap: calc(6px * var(--density));
   color: var(--muted);
   font-size: var(--fs-md);
-  font-weight: 600;
+  font-weight: var(--weight-strong);
 }
 
 .panel-tools {
@@ -152,7 +152,7 @@
   color: var(--text);
   font-family: var(--mono);
   font-size: var(--fs-md);
-  line-height: 1.6;
+  line-height: calc(1.6 * var(--line-height-scale));
   tab-size: 2;
   outline: none;
 }
@@ -193,7 +193,7 @@ textarea.code-area {
   justify-content: space-between;
   gap: calc(8px * var(--density));
   padding: calc(8px * var(--density)) calc(14px * var(--density));
-  border-top: 1px solid var(--border);
+  border-top: var(--border-width) solid var(--border);
   color: var(--muted);
   font-size: var(--fs-sm);
 }
@@ -231,7 +231,7 @@ textarea.code-area {
 .panel-title {
   color: var(--label);
   font-size: var(--fs-base-sm);
-  font-weight: 600;
+  font-weight: var(--weight-strong);
 }
 
 .panel-foot {
@@ -282,7 +282,7 @@ select:focus-visible {
 
 .tool-title p {
   font-size: var(--fs-md);
-  line-height: 1.6;
+  line-height: calc(1.6 * var(--line-height-scale));
 }
 
 .code-area {
@@ -296,7 +296,7 @@ select:focus-visible {
 
 .option-label {
   color: var(--label);
-  font-weight: 500;
+  font-weight: var(--weight-base);
 }
 
 @media (max-width: 640px) {
@@ -348,7 +348,7 @@ select:focus-visible {
   margin: 0;
   color: var(--text);
   font-size: var(--fs-base-sm);
-  font-weight: 600;
+  font-weight: var(--weight-strong);
 }
 
 .app-empty-desc {
@@ -356,7 +356,7 @@ select:focus-visible {
   margin: 0;
   color: var(--muted);
   font-size: var(--fs-sm);
-  line-height: 1.6;
+  line-height: calc(1.6 * var(--line-height-scale));
 }
 
 .app-empty .btn {
@@ -369,7 +369,7 @@ select:focus-visible {
   gap: calc(8px * var(--density));
   color: var(--muted);
   font-size: var(--fs-sm);
-  line-height: 1.5;
+  line-height: calc(1.5 * var(--line-height-scale));
 }
 
 .app-loading.is-inline {
@@ -381,12 +381,12 @@ select:focus-visible {
   align-items: flex-start;
   gap: calc(8px * var(--density));
   padding: calc(12px * var(--density)) calc(14px * var(--density));
-  border: 1px solid var(--danger-border);
+  border: var(--border-width) solid var(--danger-border);
   border-radius: var(--radius);
   background: var(--danger-soft);
   color: var(--danger);
   font-size: var(--fs-base-sm);
-  line-height: 1.5;
+  line-height: calc(1.5 * var(--line-height-scale));
 }
 
 .app-error-body {

@@ -14,7 +14,7 @@ import { ArrowRight, FileJson2, Plus } from 'lucide-vue-next'
     <div class="tool-grid">
       <RouterLink class="tool-card" to="/tools/json">
         <span class="tool-card-icon" aria-hidden="true">
-          <FileJson2 :size="22" :stroke-width="2" />
+          <FileJson2 :size="22" />
         </span>
         <div class="tool-card-body">
           <div class="tool-card-head">

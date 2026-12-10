@@ -64,6 +64,42 @@ export const BUILTIN_PRESETS: BuiltinPreset[] = [
       '--overlay: rgba(2, 6, 23, 0.6);',
       '--font-size: 16px;'
     ].join('\n')
+  },
+  {
+    id: 'pixel',
+    name: '像素',
+    tokens: [
+      '--bg: #1b1b2f;',
+      '--surface: #232338;',
+      '--surface-2: #2d2d47;',
+      '--border: #6a6a99;',
+      '--text: #f4f4ff;',
+      '--muted: #a8a8c8;',
+      '--label: #cdcde6;',
+      '--primary: #ffcc00;',
+      '--primary-soft: rgba(255, 204, 0, 0.18);',
+      '--on-primary: #1b1b2f;',
+      '--success: #4ade80;',
+      '--danger: #ff6b6b;',
+      '--radius-sm: 0;',
+      '--radius: 0;',
+      '--radius-lg: 0;',
+      '--radius-pill: 0;',
+      '--border-width: 2px;',
+      '--weight-base: 700;',
+      '--weight-strong: 700;',
+      '--line-height-scale: 0.95;',
+      '--icon-stroke: 3;',
+      '--shadow: 4px 4px 0 #000000;',
+      '--shadow-lg: 8px 8px 0 #000000;',
+      '--overlay: rgba(8, 8, 16, 0.82);',
+      '--bar-bg: #232338;',
+      '--backdrop-blur: 0px;',
+      '--motion-scale: 0.4;',
+      '--focus-ring: #ffcc00;',
+      '--font-family: mono;',
+      '--font-size: 16px;'
+    ].join('\n')
   }
 ]
 
@@ -75,6 +111,7 @@ type TokenSpec =
   | { type: 'radius' }
   | { type: 'font-size' }
   | { type: 'shadow' }
+  | { type: 'gradient' }
   | { type: 'number'; min: number; max: number }
   | { type: 'enum'; values: readonly string[] }
   | { type: 'length'; unit: 'em' | 'px'; min: number; max: number }
@@ -102,6 +139,15 @@ export const THEME_TOKENS: Record<string, TokenSpec> = {
   '--danger-border': { type: 'color' },
   '--focus-ring': { type: 'color' },
   '--overlay': { type: 'color' },
+  '--bar-bg': { type: 'color' },
+  '--bg-image': { type: 'gradient' },
+  '--backdrop-blur': { type: 'length', unit: 'px', min: 0, max: 24 },
+  '--motion-scale': { type: 'number', min: 0, max: 1.5 },
+  '--border-width': { type: 'length', unit: 'px', min: 0, max: 4 },
+  '--weight-base': { type: 'number', min: 300, max: 800 },
+  '--weight-strong': { type: 'number', min: 300, max: 800 },
+  '--line-height-scale': { type: 'number', min: 0.85, max: 1.25 },
+  '--icon-stroke': { type: 'number', min: 1, max: 3 },
   '--shadow': { type: 'shadow' },
   '--shadow-lg': { type: 'shadow' },
   '--radius-sm': { type: 'radius' },
@@ -266,6 +312,27 @@ export const TOKEN_DOCS: TokenDoc[] = [
     optional: true
   },
   {
+    name: '--bar-bg',
+    label: '导航栏底色',
+    hint: '#ffffff',
+    desc: '底部导航栏的背景色，默认跟 --surface 一致；想做毛玻璃就写成半透明色',
+    optional: true
+  },
+  {
+    name: '--bg-image',
+    label: '页面背景渐变',
+    hint: 'linear-gradient(180deg, #eef2f7 0%, #f5f7fa 100%)',
+    desc: '铺在页面底色之上的渐变，只接受 linear-gradient / radial-gradient，最多 4 个色标；不需要就删掉这一行',
+    optional: true
+  },
+  {
+    name: '--backdrop-blur',
+    label: '毛玻璃',
+    hint: '12px',
+    desc: '弹层遮罩、吸顶条和底部导航的毛玻璃强度，默认 12px；写 0 关闭，常用 8~16px',
+    optional: true
+  },
+  {
     name: '--shadow',
     label: '卡片阴影',
     hint: '0 1px 2px rgba(15, 23, 42, 0.04)',
@@ -298,6 +365,48 @@ export const TOKEN_DOCS: TokenDoc[] = [
     label: '胶囊圆角',
     hint: '999px',
     desc: '胶囊标签和分段控件的圆角；999px 是胶囊，写小值就变方',
+    optional: true
+  },
+  {
+    name: '--border-width',
+    label: '描边粗细',
+    hint: '1px',
+    desc: '所有边框和分隔线的粗细，0~4px；像素风常用 2px',
+    optional: true
+  },
+  {
+    name: '--weight-base',
+    label: '正文字重',
+    hint: '500',
+    desc: '正文、按钮、列表的字重，300~800',
+    optional: true
+  },
+  {
+    name: '--weight-strong',
+    label: '强调字重',
+    hint: '600',
+    desc: '标题和强调文字的字重，300~800',
+    optional: true
+  },
+  {
+    name: '--line-height-scale',
+    label: '行高倍数',
+    hint: '1',
+    desc: '所有行高的缩放倍数，0.85~1.25；小于 1 更紧凑',
+    optional: true
+  },
+  {
+    name: '--icon-stroke',
+    label: '图标线宽',
+    hint: '2',
+    desc: '所有图标线条的粗细，1~3，越大越厚重',
+    optional: true
+  },
+  {
+    name: '--motion-scale',
+    label: '动效倍数',
+    hint: '1',
+    desc: '过渡和入场动画的时长倍数，0~1.5；0 等于关掉动画，1 是默认',
     optional: true
   },
   {
@@ -509,6 +618,13 @@ function isValueAllowed(spec: TokenSpec, value: string): boolean {
       return supports('font-size', value) && !/%|v(w|h|i|min|max)/i.test(value)
     case 'shadow':
       return supports('box-shadow', value)
+    case 'gradient':
+      // 只放行渐变，避免 url() / image-set() / element() 绕过取值沙箱。
+      return (
+        /^(linear|radial)-gradient\(/i.test(value) &&
+        !/url\s*\(|image-set|element\s*\(/i.test(value) &&
+        supports('background-image', value)
+      )
     case 'number': {
       if (!/^(?:\d+(?:\.\d+)?|\.\d+)$/.test(value)) return false
       const numeric = Number(value)
@@ -535,6 +651,8 @@ function describeSpec(spec: TokenSpec): string {
       return '固定字号，如 16px'
     case 'shadow':
       return '阴影值，如 0 1px 2px rgba(0, 0, 0, 0.1)'
+    case 'gradient':
+      return 'linear-gradient 或 radial-gradient 开的渐变'
     case 'number':
       return `${spec.min} 到 ${spec.max} 之间的数字`
     case 'enum':

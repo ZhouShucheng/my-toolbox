@@ -21,11 +21,12 @@
   background: var(--bg);
 }
 
+/* 吸顶条常驻显示，默认 12px；主题把 --backdrop-blur 设成 0 可以关掉 */
 @supports (backdrop-filter: blur(12px)) {
   .bookmark-sticky {
     background: color-mix(in srgb, var(--bg) 88%, transparent);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(var(--backdrop-blur));
+    -webkit-backdrop-filter: blur(var(--backdrop-blur));
   }
 }
 
@@ -58,7 +59,7 @@
 .crumb-current {
   padding: calc(4px * var(--density)) calc(7px * var(--density));
   color: var(--text);
-  font-weight: 600;
+  font-weight: var(--weight-strong);
   overflow-wrap: anywhere;
 }
 
@@ -90,7 +91,7 @@
   gap: calc(2px * var(--density));
   min-width: 100%;
   padding: calc(4px * var(--density));
-  border: 1px solid var(--border);
+  border: var(--border-width) solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--surface);
   box-shadow: 0 12px 30px rgba(15, 23, 42, 0.16);
@@ -117,7 +118,7 @@
 
 .sort-menu button.is-active {
   color: var(--primary);
-  font-weight: 600;
+  font-weight: var(--weight-strong);
 }
 
 .row-menu {
@@ -130,7 +131,7 @@
   max-height: calc(100vh - 16px);
   overflow-y: auto;
   padding: calc(4px * var(--density));
-  border: 1px solid var(--border);
+  border: var(--border-width) solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--surface);
   box-shadow: 0 12px 30px rgba(15, 23, 42, 0.16);
@@ -174,7 +175,7 @@
   margin-bottom: calc(12px * var(--density));
   padding: calc(8px * var(--density)) calc(10px * var(--density)) calc(8px * var(--density))
     calc(14px * var(--density));
-  border: 1px solid color-mix(in srgb, var(--primary) 30%, var(--border));
+  border: var(--border-width) solid color-mix(in srgb, var(--primary) 30%, var(--border));
   border-radius: var(--radius);
   background: var(--primary-soft);
 }
@@ -192,13 +193,13 @@
   margin: 0;
   color: var(--muted);
   font-size: var(--fs-sm);
-  line-height: 1.5;
+  line-height: calc(1.5 * var(--line-height-scale));
 }
 
 .selection-count {
   color: var(--primary);
   font-size: var(--fs-md);
-  font-weight: 600;
+  font-weight: var(--weight-strong);
 }
 
 .selection-actions {
@@ -233,7 +234,7 @@
 }
 
 .bookmark-row.is-located {
-  animation: bookmark-located 2.4s ease-out;
+  animation: bookmark-located calc(2.4s * var(--motion-scale)) ease-out;
 }
 
 @keyframes bookmark-located {
@@ -263,13 +264,13 @@
   margin: 0;
   padding: calc(8px * var(--density)) calc(10px * var(--density)) calc(8px * var(--density))
     calc(14px * var(--density));
-  border: 1px solid var(--border);
+  border: var(--border-width) solid var(--border);
   border-radius: var(--radius);
   background: var(--surface);
   box-shadow: 0 10px 30px rgba(15, 23, 42, 0.18);
   font-size: var(--fs-md);
   transform: translateX(-50%);
-  animation: bookmark-notice-in 0.16s ease-out;
+  animation: bookmark-notice-in calc(0.16s * var(--motion-scale)) ease-out;
 }
 
 @keyframes bookmark-notice-in {
@@ -328,7 +329,7 @@
 }
 
 .bookmark-panel {
-  border: 1px solid var(--border);
+  border: var(--border-width) solid var(--border);
   border-radius: var(--radius);
   background: var(--surface);
   box-shadow: var(--shadow);
@@ -347,8 +348,8 @@
   gap: calc(8px * var(--density));
   padding: calc(8px * var(--density)) calc(12px * var(--density)) calc(8px * var(--density))
     calc(10px * var(--density));
-  border-bottom: 1px solid var(--border);
-  transition: background-color 0.12s ease;
+  border-bottom: var(--border-width) solid var(--border);
+  transition: background-color calc(0.12s * var(--motion-scale)) ease;
 }
 
 .bookmark-row:last-child {
@@ -426,7 +427,7 @@
 
 .bookmark-name {
   font-size: var(--fs-base-sm);
-  font-weight: 500;
+  font-weight: var(--weight-base);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -499,7 +500,7 @@
   margin: calc(4px * var(--density)) 0 0;
   color: var(--text);
   font-size: var(--fs-base-sm);
-  font-weight: 600;
+  font-weight: var(--weight-strong);
 }
 
 .bookmark-empty span {
@@ -518,7 +519,7 @@
   margin: calc(12px * var(--density)) calc(2px * var(--density)) 0;
   color: var(--muted);
   font-size: var(--fs-sm);
-  line-height: 1.6;
+  line-height: calc(1.6 * var(--line-height-scale));
 }
 
 /* ---------- 石墨蓝视觉统一 ---------- */
@@ -539,7 +540,7 @@
 .bookmark-name {
   color: var(--text);
   font-size: var(--fs-base-sm);
-  font-weight: 600;
+  font-weight: var(--weight-strong);
 }
 
 .bookmark-meta {

@@ -255,7 +255,7 @@ async function pasteCode() {
             :aria-pressed="appearance.mode === item.id"
             @click="appearance.setMode(item.id)"
           >
-            <component :is="item.icon" :size="14" :stroke-width="2" aria-hidden="true" />
+            <component :is="item.icon" :size="14" aria-hidden="true" />
             {{ item.label }}
           </button>
         </div>

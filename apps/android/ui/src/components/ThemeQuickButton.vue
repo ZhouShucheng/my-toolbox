@@ -50,7 +50,7 @@ function openSettings() {
     aria-label="快速切换主题"
     @click="open = true"
   >
-    <Palette :size="18" :stroke-width="2" aria-hidden="true" />
+    <Palette :size="18" aria-hidden="true" />
   </button>
 
   <AppDialog :open="open" title="外观" @close="open = false">
@@ -116,18 +116,18 @@ function openSettings() {
 <style scoped>
 .theme-quick-button {
   position: fixed;
-  right: 12px;
-  bottom: calc(80px + env(safe-area-inset-bottom));
+  right: calc(12px * var(--density));
+  bottom: calc(80px * var(--density) + env(safe-area-inset-bottom));
   z-index: 35;
   display: grid;
   place-items: center;
   width: 40px;
   height: 40px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
+  border: var(--border-width) solid var(--border);
+  border-radius: var(--radius-sm);
   background: var(--surface);
   color: var(--primary);
-  box-shadow: 0 6px 18px rgb(2 6 23 / 0.14);
+  box-shadow: var(--shadow);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
@@ -138,12 +138,12 @@ function openSettings() {
 
 .quick-theme {
   display: grid;
-  gap: 14px;
+  gap: calc(14px * var(--density));
 }
 
 .quick-theme-custom {
   display: grid;
-  gap: 8px;
+  gap: calc(8px * var(--density));
 }
 
 .quick-theme-custom .appearance-select-wrap {

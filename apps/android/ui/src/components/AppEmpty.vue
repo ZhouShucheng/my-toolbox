@@ -19,7 +19,7 @@ const iconComponent = computed(() => props.icon ?? Inbox)
 
 <template>
   <div class="app-empty">
-    <component :is="iconComponent" :size="28" :stroke-width="1.6" aria-hidden="true" />
+    <component :is="iconComponent" :size="28" aria-hidden="true" />
     <p class="app-empty-title">{{ title }}</p>
     <p v-if="description" class="app-empty-desc">{{ description }}</p>
     <slot />

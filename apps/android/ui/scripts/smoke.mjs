@@ -454,7 +454,7 @@ async function main() {
     const defaultTokens = await themeDialog.locator('textarea.theme-textarea').inputValue()
     const defaultLines = defaultTokens.split('\n').filter((line) => line.startsWith('--'))
     assert(
-      defaultLines.length === 28,
+      defaultLines.length === 37,
       `新建主题没有默认展示全部变量（实际 ${defaultLines.length} 个）`
     )
     assert(
@@ -529,7 +529,14 @@ async function main() {
           '--density: 1.05;',
           '--letter-spacing: -0.005em;',
           '--font-family: serif;',
-          '--overlay: rgba(0, 0, 0, 0.8);'
+          '--overlay: rgba(0, 0, 0, 0.8);',
+          '--border-width: 3px;',
+          '--weight-base: 700;',
+          '--line-height-scale: 0.9;',
+          '--icon-stroke: 3;',
+          '--bg-image: linear-gradient(180deg, #0d1117 0%, #17233a 100%);',
+          '--bar-bg: rgb(20, 30, 44);',
+          '--motion-scale: 0.5;'
         ].join('\n')
       )
     const themeMetrics = await page.evaluate(() => {
@@ -538,13 +545,23 @@ async function main() {
       const layer = document.querySelector('.dialog-layer')
       const title = document.querySelector('.tool-title h1')
       const button = document.querySelector('.btn')
+      const icon = document.querySelector('.lucide')
+      const bar = document.querySelector('.app-tabbar')
+      const body = getComputedStyle(document.body)
       return {
         scheme: root.colorScheme,
-        font: getComputedStyle(document.body).fontFamily,
+        font: body.fontFamily,
         cardGap: card ? getComputedStyle(card).marginBottom : '',
         overlay: layer ? getComputedStyle(layer).backgroundColor : '',
         letter: title ? getComputedStyle(title).letterSpacing : '',
-        radius: button ? getComputedStyle(button).borderTopLeftRadius : ''
+        radius: button ? getComputedStyle(button).borderTopLeftRadius : '',
+        borderWidth: button ? getComputedStyle(button).borderTopWidth : '',
+        weight: button ? getComputedStyle(button).fontWeight : '',
+        lineHeight: body.lineHeight,
+        stroke: icon ? getComputedStyle(icon).strokeWidth : '',
+        bgImage: body.backgroundImage,
+        barBg: bar ? getComputedStyle(bar).backgroundColor : '',
+        transition: button ? getComputedStyle(button).transitionDuration : ''
       }
     })
     assert.equal(themeMetrics.scheme, 'dark', '深色自定义主题没有自动切换 color-scheme')
@@ -553,6 +570,19 @@ async function main() {
     assert.equal(themeMetrics.cardGap, '12.6px', '--density 没有作用到间距')
     assert.equal(themeMetrics.overlay, 'rgba(0, 0, 0, 0.8)', '--overlay 没有作用到弹层遮罩')
     assert(Math.abs(parseFloat(themeMetrics.letter)) < 0.5, '--letter-spacing 没有作用到页面标题')
+    assert.equal(themeMetrics.borderWidth, '3px', '--border-width 没有作用到按钮边框')
+    assert.equal(themeMetrics.weight, '700', '--weight-base 没有作用到按钮字重')
+    assert(themeMetrics.bgImage.includes('linear-gradient'), '--bg-image 没有作用到页面背景')
+    assert.equal(themeMetrics.barBg, 'rgb(20, 30, 44)', '--bar-bg 没有作用到导航栏')
+    assert.equal(themeMetrics.stroke, '3px', '--icon-stroke 没有作用到图标')
+    assert(
+      themeMetrics.transition.includes('0.075s'),
+      `--motion-scale 没有作用到过渡时长：${themeMetrics.transition}`
+    )
+    assert(
+      parseFloat(themeMetrics.lineHeight) < 24,
+      `--line-height-scale 没有作用到行高：${themeMetrics.lineHeight}`
+    )
     await tokensDialog.getByRole('button', { name: '取消' }).click()
 
     // 非法变量要被拦住
@@ -561,7 +591,11 @@ async function main() {
       { tokens: '--density: 1.4;', expect: '0.95 到 1.05' },
       { tokens: '--font-family: 微软雅黑;', expect: 'sans / serif / mono' },
       { tokens: '--bg: var(--text);', expect: '不允许的内容' },
-      { tokens: '--font-size: 10vw;', expect: '固定字号' }
+      { tokens: '--font-size: 10vw;', expect: '固定字号' },
+      { tokens: '--bg-image: url(https://x/y.png);', expect: '不允许的内容' },
+      { tokens: '--bg-image: image-set("a.png" 1x);', expect: '渐变' },
+      { tokens: '--border-width: 9px;', expect: '0 到 4px' },
+      { tokens: '--motion-scale: 3;', expect: '0 到 1.5' }
     ]
     for (const item of invalidTokens) {
       await page.getByRole('button', { name: '新建', exact: true }).click()

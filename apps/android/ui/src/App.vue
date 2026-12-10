@@ -41,7 +41,7 @@ const activeId = computed(() => {
         :class="{ 'is-active': activeId === tab.id }"
         :aria-current="activeId === tab.id ? 'page' : undefined"
       >
-        <component :is="tab.icon" :size="21" :stroke-width="2" aria-hidden="true" />
+        <component :is="tab.icon" :size="21" aria-hidden="true" />
         <span>{{ tab.label }}</span>
       </RouterLink>
     </nav>
@@ -57,7 +57,7 @@ const activeId = computed(() => {
 }
 
 .app-main-with-tabbar {
-  padding-bottom: calc(88px + env(safe-area-inset-bottom));
+  padding-bottom: calc(88px * var(--density) + env(safe-area-inset-bottom));
 }
 
 .app-tabbar {
@@ -68,39 +68,41 @@ const activeId = computed(() => {
   z-index: 40;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 4px;
-  padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
-  border-top: 1px solid var(--border);
-  background: var(--surface);
-  box-shadow: 0 -4px 16px rgb(15 23 42 / 4%);
+  gap: calc(4px * var(--density));
+  padding: calc(6px * var(--density)) calc(8px * var(--density))
+    calc(6px * var(--density) + env(safe-area-inset-bottom));
+  border-top: var(--border-width) solid var(--border);
+  background: var(--bar-bg);
+  backdrop-filter: blur(var(--backdrop-blur));
+  -webkit-backdrop-filter: blur(var(--backdrop-blur));
 }
 
 .app-tab {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
+  gap: calc(2px * var(--density));
   min-height: 48px;
-  padding: 6px 4px;
-  border-radius: 12px;
+  padding: calc(6px * var(--density)) calc(4px * var(--density));
+  border-radius: var(--radius-sm);
   color: var(--label);
   font-size: var(--fs-sm);
-  font-weight: 500;
+  font-weight: var(--weight-base);
   text-decoration: none;
   -webkit-tap-highlight-color: transparent;
   transition:
-    color 0.15s ease,
-    background-color 0.15s ease;
+    color calc(0.15s * var(--motion-scale)) ease,
+    background-color calc(0.15s * var(--motion-scale)) ease;
 }
 
 .app-tab.is-active {
   background: var(--primary-soft);
   color: var(--primary);
-  font-weight: 600;
+  font-weight: var(--weight-strong);
 }
 
 .app-tab:focus-visible {
-  outline: 2px solid var(--primary);
+  outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
 }
 </style>
