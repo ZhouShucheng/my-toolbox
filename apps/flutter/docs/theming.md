@@ -87,6 +87,7 @@ fontFamily  fontSize       letterSpacing  uppercase
 ## 5. 字体
 
 - 字体是全局资源，按 `family|weight|style` 存
+- Flutter 只认 ttf/otf：内置像素字体的 woff2 已转成 ttf（4.0 MB，打包约 +2 MB）；woff2 保留给 Web 端和主题包导出
 - 内置字体只登记资源路径，不占存储
 - 安装包内的字体在导入时抽到全局表；导出时按引用反查并回填
 - 卸载最后一个引用者时回收

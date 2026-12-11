@@ -1,6 +1,6 @@
 # Flutter 重写执行计划
 
-> 状态：Phase 0 进行中。Spike A（浏览器引擎）已通过；native 侧（QuickJS / 异步桥 / ffmpeg）待 CI 与真机。结论见 `compatibility.md`。
+> 状态：Phase 0 进行中。Spike A（浏览器引擎）、A2（QuickJS）、C（视觉）已通过；异步桥与 ffmpeg 放到 Phase 2。结论见 `compatibility.md`。
 > 相关：`architecture.md`（怎么搭）、`capabilities.md`（三端差异）、`theming.md`（主题降级）、`decisions.md`（为什么这么选）。
 
 ## 1. 目标

@@ -68,6 +68,18 @@ AbortSignal                              2
 
 Spike A 的浏览器验证仍然有效：它证明 bundle 在非 Node 引擎下行为一致，但**不作为 Web 的生产实现**。
 
+### 4. 视觉验证（Spike C）
+
+headless Chromium 在本机跑 Flutter Web 会反复丢 WebGL 上下文（`CONTEXT_LOST_WEBGL`），截图全白，**浏览器截图这条路不可用**。改用 `flutter test` 的 golden：
+
+- 软件光栅化，不需要 GPU / 浏览器，390×844、1x
+- 字体用 `FontLoader` 显式加载（像素字体 + MaterialIcons，否则图标渲染成方框）
+- 设置页、工具页与旧版观感一致：抖动底、2px 描边、角落括角、硬投影、点阵字、黄色强调色
+
+已知差异：新版正文字号 12px（点阵字体整数倍），旧版 13px，所以整体略小一档；这是有意的取舍。
+
+另外，Flutter 不认 woff2，像素字体需转成 ttf（589 KB → 4.0 MB，打进包约 +2 MB）。
+
 ## 仍未验证
 
 | 项                      | 为什么没验                                             | 计划                   |
