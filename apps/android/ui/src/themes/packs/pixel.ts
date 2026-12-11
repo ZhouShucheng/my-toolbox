@@ -74,7 +74,10 @@ const pixelCss = `
 
 .settings-card-title, .panel-title, .tool-title {
   letter-spacing: 0.06em;
-  text-shadow: 2px 2px 0 rgba(255, 210, 63, 0.55);
+}
+
+.settings-card-title, .tool-title {
+  color: #ffffff;
 }
 
 .btn {
