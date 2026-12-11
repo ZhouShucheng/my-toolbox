@@ -23,7 +23,7 @@ App 里所有与 ffmpeg 相关的东西都收在这个目录：**版本、裁剪
 | ffprobe                 | ❌       | 分辨率 / 时长改用 `MediaMetadataRetriever`    |
 | 封面抽帧                | ❌       | 改用 `MediaMetadataRetriever`（不需要解码器） |
 
-这样做的直接结果：单 ABI 目标 **2–3 MB**（旧版整套 5.9 MB）。
+实测产物（FFmpeg 7.1.1 + NDK 26.1）：**arm64-v8a 1.6 MB，armeabi-v7a 1.1 MB**（旧版整套 5.9 MB）。
 
 ## 目录
 
