@@ -3,7 +3,7 @@
 ## 定位
 
 - Web 只做**直链下载**：粘贴分享文案，服务端解析平台 CDN 地址，文件由浏览器直接下载，服务器不代理媒体字节。
-- 完整下载、任务队列、1080P 合流、实况动图、抽音频、下载历史、Cookie、第三方兜底和文件名模板都在 `apps/android/ui`（Android）。Web 的「下载完整版」按钮只做导流。
+- 完整下载、任务队列、1080P 合流、实况动图、抽音频、下载历史、Cookie、第三方兜底和文件名模板都属于 App 客户端（`apps/flutter`，重写中）。Web 的「下载完整版」按钮只做导流。
 - 解析服务：`apps/services/media-resolver`。Web 默认**同源**访问：线上由 Cloudflare Worker 转发 `/api/*` 到 Render，开发时 Vite 代理到 `http://127.0.0.1:8787`。
 
 ## 使用前
@@ -104,6 +104,6 @@
 
 ## 测试
 
-- `pnpm -C apps/web test`：JSON 与书签单元测试；媒体测试在 `apps/android/ui`。
+- `pnpm -C apps/web test`：JSON 与书签单元测试；媒体测试将随 `apps/flutter` 重建。
 - `pnpm -C apps/web build && pnpm -C apps/web smoke`：Web 冒烟，视频直链使用本地 mock 服务，不访问真实平台。
-- App 的完整媒体流程见 `apps/android/ui` 的冒烟脚本。
+- App 的完整媒体流程将在 `apps/flutter` 的集成测试里验证（见 `apps/flutter/docs/testing.md`）。

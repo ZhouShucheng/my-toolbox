@@ -4,8 +4,8 @@ Flutter 重写版客户端，Android 优先，随后 iOS 与 Web。**不承载�
 
 ## 当前状态
 
-- 目前只有文档与规范，Dart 工程尚未生成（Phase 0 未开始）。
-- 旧实现（`apps/web`、`apps/android/ui`、`apps/android`、`apps/services/media-resolver`）**冻结**：只做发版级修复，不接新功能。冻结解除条件见 `docs/plan.md` 的 Phase 5。
+- Flutter 3.50.3 工程已生成（android / ios / web），Phase 0 进行中：解析 Spike A 已过，native 侧待 CI。
+- 旧 Android 客户端已移除，源码在 `backup/2026-12-11`；`apps/web` 与 `apps/services` 冻结，只做发版级修复。
 
 ## 硬约束（不可协商）
 

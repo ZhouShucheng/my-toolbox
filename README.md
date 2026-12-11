@@ -7,8 +7,7 @@
 | 目录                           | 说明                                                            |
 | ------------------------------ | --------------------------------------------------------------- |
 | `apps/web`                     | Web 入口：JSON 格式化、书签管理、视频直链解析；可安装、离线可用 |
-| `apps/android/ui`              | Android 完整功能前端：解析、任务、下载、历史、设置              |
-| `apps/android`                 | Android 壳：WebView + 本地解析 bundle + ffmpeg，18787 静态服务  |
+| `apps/flutter`                 | Flutter 重写版客户端：Android / iOS / Web（进行中）             |
 | `apps/ios`                     | iOS 方案占位；后续 SwiftUI + AVFoundation，不嵌入 Node / ffmpeg |
 | `apps/services/media-resolver` | 解析服务，端口 8787，提供直链、计划和完整下载接口               |
 | `packages/contract`            | `MediaPlan` JSON Schema 与契约测试                              |
@@ -19,7 +18,7 @@ Web 只做**直链**：服务端解析平台 CDN 地址，文件由浏览器直�
 
 服务端 `POST /api/plan` 返回 Web / iOS 共用的 `MediaPlan`（轨道、请求头、合流标记、文件名），只给地址、不代理媒体。契约在 `packages/contract`，客户端调用封装在 `packages/media-core`；Android 在本地解析后使用同一套命名和错误映射。
 
-前端说明见 [`apps/web/README.md`](apps/web/README.md)，App 入口见 [`apps/android/ui/README.md`](apps/android/ui/README.md)，服务说明见 [`apps/services/README.md`](apps/services/README.md)。
+前端说明见 [`apps/web/README.md`](apps/web/README.md)，App 重写计划见 [`apps/flutter/README.md`](apps/flutter/README.md)，服务说明见 [`apps/services/README.md`](apps/services/README.md)。
 
 ## 线上地址
 

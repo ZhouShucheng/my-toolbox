@@ -161,51 +161,25 @@ P0 结构占位、P1 契约与 `/api/plan`、P2 前端拆分、P3 共享客户�
 - 云端解析：`https://my-toolbox-resolver.onrender.com`，`ALLOW_SERVER_DOWNLOAD=0`，三个平台可用；B 站签名地址已跨 IP 验证，不绑解析服务器 IP。
 - 公网 Web：`https://my-toolbox-dm8.pages.dev`，Pages Worker 同源转发 `/api/*`。
 - 账号：`AUTH_ENABLED=1`，Turso（Singapore），邀请码注册；书签与平台 Cookie 同步可用。
-- Android：`apps/android/build/my-toolbox.apk`，本地解析与下载，APK 约 3.1 MB。
+- Android：旧 APK 仍在手机上（约 3.7 MB）；源码已移除，功能由 `apps/flutter` 重写。
 
 ## 7. 后续
 
 ### Flutter 重写
 
-- 计划与约束：`apps/flutter/docs/plan.md`、`apps/flutter/AGENTS.md`；当前处于文档阶段，Phase 0 未开始。
+- 计划与约束：`apps/flutter/docs/plan.md`、`apps/flutter/AGENTS.md`；Phase 0 进行中（脚手架与解析 Spike 已过）。
 - 目标：一套 Dart 代码覆盖 Android / iOS / Web；解析复用现成 parse bundle（`flutter_js`，不用 WebView）。
-- 旧客户端冻结：`apps/web`、`apps/android/ui`、`apps/android` 只做发版级修复，直到 Phase 5 验收通过。
+- 旧 Android 客户端已移除；`apps/web` 冻结（只做发版级修复），直到 Phase 5 / 7 验收通过。
 - 回退点：GitHub 分支 `backup/2026-12-11`。
 
 ### 发布与 CI
 
-- [ ] Android APK 自动构建 / GitHub Releases：ffmpeg / ffprobe 共约 5.9 MB，不进 git；需决定上传 Release 或改用 CI 缓存，并把 `build-apk.sh` 的 qemu 依赖改成 x86 runner 可用。
+- [ ] Flutter APK 自动构建 / GitHub Releases：CI 需安装 NDK + cmake（`flutter_js` 编译 QuickJS），产物按 ABI 拆分。
 - [ ] iOS TestFlight（等 iOS 工程创建后）。
 
-### Android UI
+### Android UI（已迁移）
 
-- [x] 设置页视觉样张：石墨蓝 token、明暗模式、多套 CSS 变量自定义主题（内置主题不被覆盖）。
-- [x] 解析 / 书签 / JSON / 工具页铺开同一套 token、面板与移动端弹层。
-- [x] 全局快捷主题入口（非设置页悬浮按钮）。
-- [x] 自定义主题实时预览、复制 / 粘贴代码、暖砂纸 / 青柠夜 / 像素内置主题。
-- [x] 设置页列表行、全站字号 token、统一空 / 加载 / 错误状态。
-- [x] 主题变量扩展到 37 个（阴影、状态色、焦点圈、遮罩、圆角分级、字距、间距密度、字体关键字），含区间 / 枚举校验与自动 `color-scheme`。
-- [x] 质感与排版变量：背景渐变、毛玻璃、导航底色、动效倍数、描边粗细、字重、行高倍数、图标线宽。
-- [x] 间距统一走 `--density`，默认 1 时像素不变。
-- [x] 浅色 / 深色 / 内置主题包 / 全量自定义主题截图基线回归（11 种主题 × 5 个页面）。
-- [x] 主题包契约 `ThemePack`：内置 / 已安装 / 自建主题统一成包，`mode: 'pack'` 单一路径渲染。
-- [x] 已安装主题包存 IndexedDB（可放字体、预览图），`toolbox:appearance` 只留轻量字段，v1 数据自动迁移并留备份。
-- [x] `.tooltheme`（zip）安装 / 导出 / 卸载：只认 `theme.json`、`fonts/*.woff2`、`preview.*`、`LICENSE`，拒绝路径穿越与超限体积。
-- [x] Android WebView 文件选择器：主题包、书签、JSON 导入都能选文件。
-- [x] 中文像素字体主题包：内置 Fusion Pixel 12px（OFL-1.1，589KB woff2），字体随包分发，`--font-family` 支持包内字体名，导出包带字体与授权。
-- [x] 高级样式沙箱：白名单类名与外观属性，改得到描边 / 阴影 / 字体 / 渐变，改不了位置、显隐、层级；带样式的主题包可直接安装。
-- [x] 主题包管理：体积 / 作者 / 字体 / 授权展示、占用汇总（含字体）、同 ID 覆盖更新需二次确认。
-- [x] 全局字体表：字体按族名共享，内置字体不占本机存储，自建主题可直接引用；导出时自动把字体打回 zip。
-- [x] 来源与权限拆分：`source` 只表示 builtin / zip / editor，非内置都能就地编辑，内置可「另存为我的主题」。
-- [x] 外观设置改版：默认主题 / 自定义主题各自标题行，五个常驻操作按钮（图标 + 文字，不可用置灰），结果走底部悬浮提示；变量与高级样式合并成一段文本编辑。
-- [x] 「问 AI」提示词升级：AI 先问 6 个问题（明暗 / 气质 / 主色 / 形状 / 字体 / 精细度），答完再输出一个 ` ```css ` 代码块；整段回复粘贴回来会自动提取代码块。
-- [x] 去掉旧的 JSON 主题导入 / 导出，只保留 `.tooltheme`。
-- [x] 内置主题扩到 8 套：像素（深 / 浅）、赛博朋克（深 / 浅）、中国风（深 / 浅）都靠底纹、发光 / 硬边投影、字距和字体换掉整站风格。
-- [x] `--bg-image` 支持 `repeating-linear-gradient` 叠加（最多 4 层），用来铺像素网格、霓虹网格和宣纸纤维。
-- [x] 像素（深）按「低分辨率一致性」重做：纯黑底 + 固定 8 色板、面板角落像素括角、纯色硬投影、终端绿代码区、零圆角与步进动效。
-- [x] 背景图案：新增 `--bg-size`，`--bg-image` 放行 conic-gradient，主题可以铺 8px 棋盘格抖动底纹。
-- [x] 抖动铺满整站：面板 / 按钮 / 输入框 / 列表行 / 吸顶条 / 导航栏都带底纹；高级样式额外放行 `input` / `textarea` / `select` 元素名，表单控件也能上像素字体。
-- [ ] 从链接安装主题包（需要额外的隐私确认与域名白名单）。
+旧 Vue 客户端已移除，其界面与主题设计事实记录在 `apps/flutter/docs/reference/`；功能由 `apps/flutter` 按 `docs/plan.md` 的 Phase 重建。
 
 ### 账号
 

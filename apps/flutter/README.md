@@ -8,12 +8,11 @@
 
 旧版仍然可用：
 
-| 端       | 位置                           | 说明                |
-| -------- | ------------------------------ | ------------------- |
-| Web      | `apps/web`                     | 直链解析 PWA        |
-| Android  | `apps/android/ui`              | Vue 完整功能界面    |
-| 原生壳   | `apps/android`                 | WebView + Java 原语 |
-| 解析服务 | `apps/services/media-resolver` | Node + TypeScript   |
+| 端       | 位置                           | 说明                      |
+| -------- | ------------------------------ | ------------------------- |
+| Web      | `apps/web`                     | 直链解析 PWA（在跑）      |
+| 解析服务 | `apps/services/media-resolver` | Node + TypeScript（在跑） |
+| 旧 App   | `backup/2026-12-11` 分支       | 已移除的 Vue + Java 实现  |
 
 ## 为什么不原地改
 

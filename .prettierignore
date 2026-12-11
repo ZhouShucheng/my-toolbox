@@ -7,7 +7,3 @@ apps/web/public/icons
 apps/web/public/apple-touch-icon.png
 apps/services/data
 apps/services/.tools
-apps/android/app/src/main/assets
-apps/android/app/src/main/jniLibs
-apps/android/build
-apps/android/cpp

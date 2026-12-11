@@ -121,7 +121,7 @@
 
 ## 6. 变更控制
 
-- **旧工程冻结**：`apps/web`、`apps/android/ui`、`apps/android` 只接受发版级修复；新功能一律落在 `apps/flutter`
+- **旧工程冻结**：`apps/web` 只接受发版级修复；旧 Android 客户端已移除（`backup/2026-12-11`）；新功能一律落在 `apps/flutter`
 - **单点决策**：Phase 0 未过不进入 Phase 1；Phase 5 未过不删除旧代码
 - **依赖变更**：≤1 MB 直接用并在提交说明写用途；>1 MB 先确认；同步更新 `docs/decisions.md`
 - **计划变更**：只改本文件，并在 `decisions.md` 追加一条 ADR

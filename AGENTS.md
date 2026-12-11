@@ -8,8 +8,6 @@
 
 ```text
 apps/web/                        Web 入口：直链下载 + App 下载入口（Vue 3 + Vite，端口 5173）
-apps/android/ui/                        Android 完整功能前端（Vue 3 + Vite，端口 5174）
-apps/android/                    Android 壳（WebView + 同进程解析 bundle + ffmpeg，本地静态服务 18787）
 apps/ios/                        iOS 客户端占位（计划并入 apps/flutter，SwiftUI 方案暂缓）
 apps/flutter/                    Flutter 重写版（文档阶段，未生成工程）
 apps/services/media-resolver/    抖音 / 快手 / B 站视频与图文解析、直链、下载服务（127.0.0.1:8787）
@@ -25,8 +23,6 @@ docs/                            文档索引与长期路线图
 子项目细节见各自的 `AGENTS.md`：
 
 - `apps/web/AGENTS.md`：页面、路由、PWA、书签与 JSON 工具、测试与冒烟
-- `apps/android/ui/AGENTS.md`：App 专用界面、共享核心、构建方式
-- `apps/android/AGENTS.md`：本地解析、Java 原语、WebView、APK 构建
 - `apps/ios/AGENTS.md`：SwiftUI、AVFoundation、无 Node / ffmpeg
 - `apps/flutter/AGENTS.md`：Flutter 重写版的硬约束（禁用 WebView、依赖白名单、能力层隔离）、阶段计划与文档地图
 - `packages/AGENTS.md`：共享包边界；`contract`、`media-core` 与 `toolbox-core` 子目录各有说明
@@ -41,8 +37,8 @@ docs/                            文档索引与长期路线图
 - **云端解析**：只返回 `MediaPlan` / 直链，不代理媒体字节；媒体由设备直连平台 CDN。
 - **共享代码**：类型、错误映射、格式化、解析客户端放 `packages/media-core`；书签 / 回收站 / JSON 纯函数放 `packages/toolbox-core`；UI 不共享页面。
 - **契约**：`POST /api/plan` 返回 `MediaPlan`，是三个客户端的统一下载计划；`/api/direct` 给 Web，`/api/resolve` 给 App / 本机完整下载。
-- **当前状态**：Web 已收窄为直链；Android 加载 `apps/android/ui/dist`，解析在设备本地；`/api/direct` 与 `/api/plan` 共用 `src/naming.ts` 的命名映射，各自解析。
-- **Flutter 重写**：`apps/flutter/` 处于文档阶段（Phase 0 未开始），计划用一套 Dart 代码覆盖 Android / iOS / Web；旧客户端冻结，只做发版级修复。约束与阶段见 `apps/flutter/AGENTS.md` 与 `apps/flutter/docs/plan.md`。
+- **当前状态**：Web 已收窄为直链；Android / iOS 由 `apps/flutter` 重写中（Phase 0），旧 Vue 客户端已移除，源码在 `backup/2026-12-11` 分支；`/api/direct` 与 `/api/plan` 共用 `src/naming.ts` 的命名映射，各自解析。
+- **Flutter 重写**：`apps/flutter/` 处于 Phase 0（脚手架与解析 Spike 已过），用一套 Dart 代码覆盖 Android / iOS / Web；`apps/web` 冻结，只做发版级修复。约束与阶段见 `apps/flutter/AGENTS.md` 与 `apps/flutter/docs/plan.md`。
 
 ## 维护规则（重要）
 
@@ -74,7 +70,7 @@ docs/                            文档索引与长期路线图
 - 数据只存本机 localStorage；所有读写都包 `try/catch`，隐私模式 / 容量满时不能崩。
 - 用户输入只通过 `{{ }}` 渲染，**禁止 `v-html`**。
 - 加工具必须懒加载（`() => import(...)`），不要把所有工具打进首页主包。
-- 改 `apps/web/public/sw.js` 的应用壳 URL 或缓存策略时，**必须递增 `CACHE_NAME`**（当前 `toolbox-v7`）。`apps/android/ui` 不做 Service Worker。
+- 改 `apps/web/public/sw.js` 的应用壳 URL 或缓存策略时，**必须递增 `CACHE_NAME`**（当前 `toolbox-v7`）。Flutter 客户端不做 Service Worker。
 - `apps/web/index.html` 内联主题脚本与 `src/stores/settings.ts` 的键名和判断逻辑**必须一致**，否则首屏会闪。
 - 不引入 UI 组件库；图标优先 lucide，其次内联 SVG。
 - `lucide-vue-next` 在 `package.json` 里用 tarball URL 锁版本；不要随手改回 `^0.468.0` 后不验证安装。
@@ -82,7 +78,7 @@ docs/                            文档索引与长期路线图
 - 改 UI 或使用现代 Web API 前，可按需加载 `modern-web-guidance` skill 查相关指南；指南只是参考，不覆盖本项目约束，落地后仍要跑测试和 UI 冒烟。
 - 新特性以 Baseline Widely available 为底线；不够 Baseline 时必须特性检测或给轻量回退，不引入 polyfill 依赖。
 - 视频解析只调用本机服务或已配置的云端解析服务，不要把链接发给第三方解析 API；去水印只使用平台返回的干净源，不做像素处理。
-- `apps/android/ui` 只放 App 专用界面；通用类型、错误映射、格式化、解析客户端放 `packages/media-core`，不要复制 `apps/web/src/views`。
+- App 专用界面只在 `apps/flutter`；`packages/media-core` 仍是契约与错误映射的 TypeScript 参考实现，Dart 侧按同样语义重建。
 - Web / App 都通过 `packages/media-core` 的 `HttpResolverApi` 调用解析服务，不在 view 里拼 `/api/*`；直链仍走 `/api/direct`。
 
 ## 常用命令
@@ -124,12 +120,11 @@ NODE_OPTIONS="--dns-result-order=ipv4first --no-network-family-autoselection" \
 
 ## 客户端入口
 
-| 入口       | 目录              | 说明                                                       |
-| ---------- | ----------------- | ---------------------------------------------------------- |
-| Web        | `apps/web`        | 只做直链解析和浏览器下载，另提供 App 下载入口              |
-| App 前端   | `apps/android/ui` | Android 完整功能界面（解析、任务、下载、历史、设置）       |
-| Android 壳 | `apps/android`    | WebView 加载 App 前端与 parse bundle，内置 ffmpeg，无 Node |
-| iOS 壳     | `apps/ios`        | 占位，后续 SwiftUI + AVFoundation                          |
+| 入口       | 目录           | 说明                                           |
+| ---------- | -------------- | ---------------------------------------------- |
+| Web        | `apps/web`     | 只做直链解析和浏览器下载，另提供 App 下载入口  |
+| App 客户端 | `apps/flutter` | Flutter 重写版：Android / iOS / Web（Phase 0） |
+| iOS 壳     | `apps/ios`     | 占位，后续 SwiftUI + AVFoundation              |
 
 ## 环境
 

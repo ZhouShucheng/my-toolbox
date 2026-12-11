@@ -8,9 +8,8 @@
 - [../packages/media-core/README.md](../packages/media-core/README.md)：跨端共享核心
 - [../packages/toolbox-core/README.md](../packages/toolbox-core/README.md)：书签 / 回收站 / JSON 纯函数
 - [../apps/services/README.md](../apps/services/README.md)：解析服务集合与依赖
-- [../apps/android/ui/README.md](../apps/android/ui/README.md)：Android 完整功能前端
 - [../apps/ios/README.md](../apps/ios/README.md)：iOS 方案与前置条件
-- [../apps/android/README.md](../apps/android/README.md)：Android 构建与真机安装
+- [../apps/flutter/README.md](../apps/flutter/README.md)：Flutter 重写版客户端
 
 ## 前端（`apps/web/docs/`）
 

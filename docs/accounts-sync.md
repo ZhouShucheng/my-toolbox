@@ -190,12 +190,12 @@ PUT /api/sync/bookmarks            → { baseRev, data }
 - 本机每次成功写入 localStorage 后 1.5 秒防抖 PUT；服务端返回 409 就拉取云端版本，弹窗让用户选择，取消可「暂不同步」。
 - 版本号、开关和最近同步时间存在 `json-toolbox:bookmark-sync`；退出账号不会删除云端副本。
 
-**App 书签同步**（`apps/android/ui/src/stores/bookmark-sync.ts`）
+**App 书签同步**（旧 App 实现已移除，新实现见 `apps/flutter` Phase 4）
 
 - 与 Web 使用同一份 `{ version: 1, root }` 文档和 `rev` 乐观锁；App 新增 / 删除 / 排序书签都会在 1.5 秒后上传，Web 改完 App 点「立即同步」即可取回。
 - 同步范围是整份书签树，包含文件夹、顺序和添加时间。
 
-**App Cookie 同步**（`apps/android/ui/src/stores/credential-sync.ts`）
+**App Cookie 同步**（旧 App 实现已移除，新实现见 `apps/flutter` Phase 4）
 
 - 只对 App scope 开放，服务端 AES-256-GCM 加密后落库；Web 调 `/api/sync/credentials` 返回 403。
 - 默认关闭。输入过的 Cookie 明文留在 WebView 的 `toolbox:credential-vault`（与本地接口状态同一信任边界）；开启时先把本机 vault 合并上传（同名平台本机优先），再拉回云端值并写入本地凭据。
