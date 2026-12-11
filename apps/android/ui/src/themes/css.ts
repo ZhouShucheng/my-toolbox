@@ -19,6 +19,7 @@ export const CSS_SELECTOR_CLASSES = [
   'app-toast',
   'appearance-segmented',
   'bookmark-name',
+  'bookmark-panel',
   'bookmark-row',
   'breadcrumb',
   'btn',
@@ -119,7 +120,7 @@ const BLOCKED_VALUE =
 
 const MAX_RULES = 60
 const MAX_DECLARATIONS = 12
-const MAX_VALUE_LENGTH = 360
+const MAX_VALUE_LENGTH = 480
 
 export interface CssResult {
   rules: CssRule[]

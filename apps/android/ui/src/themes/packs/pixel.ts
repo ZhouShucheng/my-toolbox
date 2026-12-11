@@ -33,11 +33,16 @@ const FRAME = '#6a6a99'
 const SHADE = '#26263c'
 const YELLOW = '#ffd23f'
 const GREEN = '#5cff8f'
+const DOT = '#1a1a26'
 
 /**
  * 面板角落的像素括角：四段 2px 直角，用 background 的定位层画出来。
  * 比 border-radius 更像素，也不用 clip-path。
  */
+function ditherTile(): string {
+  return `repeating-conic-gradient(${DOT} 0 90deg, ${PANEL} 0 180deg) 0 0 / 16px 16px`
+}
+
 function cornerBrackets(color: string): string {
   const line = `linear-gradient(${color}, ${color})`
   return [
@@ -51,19 +56,19 @@ function cornerBrackets(color: string): string {
 const pixelCss = `
 .panel, .settings-card, .tool-card {
   border-color: ${FRAME};
-  background: ${cornerBrackets(FRAME)}, ${PANEL};
+  background: ${cornerBrackets(FRAME)}, ${ditherTile()}, ${PANEL};
   box-shadow: inset -2px -2px 0 rgba(0, 0, 0, 0.55), 4px 4px 0 ${SHADE};
 }
 
 .dialog-card {
   border-color: ${FRAME};
-  background: ${cornerBrackets(YELLOW)}, ${PANEL};
+  background: ${cornerBrackets(YELLOW)}, ${ditherTile()}, ${PANEL};
   box-shadow: inset -2px -2px 0 rgba(0, 0, 0, 0.55), 8px 8px 0 ${SHADE};
 }
 
 .media-dialog {
   border-color: ${FRAME};
-  background: ${cornerBrackets(YELLOW)}, ${PANEL};
+  background: ${cornerBrackets(YELLOW)}, ${ditherTile()}, ${PANEL};
   box-shadow: inset -2px -2px 0 rgba(0, 0, 0, 0.55), 8px 8px 0 ${SHADE};
 }
 
@@ -102,6 +107,12 @@ const pixelCss = `
   box-shadow: inset 1px 1px 0 rgba(122, 84, 0, 0.55);
 }
 
+.bookmark-panel {
+  border-color: ${FRAME};
+  background: ${ditherTile()}, ${PANEL};
+  box-shadow: 4px 4px 0 ${SHADE};
+}
+
 .media-row, .bookmark-row, .media-service {
   border-color: ${FRAME};
   background: ${PANEL};
@@ -128,6 +139,7 @@ const pixelCss = `
 
 .app-tabbar {
   border-top: 2px solid ${FRAME};
+  background: ${ditherTile()}, ${PANEL};
   box-shadow: none;
 }
 
