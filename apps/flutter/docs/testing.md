@@ -29,13 +29,21 @@
 
 ## 4. CI
 
-| Job         | Runner | 触发            | 内容                                                   |
-| ----------- | ------ | --------------- | ------------------------------------------------------ |
-| `analyze`   | Linux  | 每次 push       | `dart format --set-exit-if-changed`、`flutter analyze` |
-| `test`      | Linux  | 每次 push       | `dart test`、`flutter test`                            |
-| `build-web` | Linux  | 每次 push       | **护栏**：共享层混入平台 API 会在这里失败              |
-| `build-apk` | Linux  | 每次 push / tag | `--release --split-per-abi`，产物上传                  |
-| `build-ios` | macOS  | tag             | 编译 + 归档，计费高，不跑每次提交                      |
+`.github/workflows/flutter.yml`，三个 job 并行：
+
+| Job       | Runner | 内容                                                                                                                |
+| --------- | ------ | ------------------------------------------------------------------------------------------------------------------- |
+| `quality` | Linux  | `dart format --set-exit-if-changed`、`flutter analyze`、`flutter test`、`flutter build web --release`（共享层护栏） |
+| `quickjs` | Linux  | 装 `qjs`，跑 `node scripts/check_quickjs.mjs`：QuickJS 的解析结果必须与 Node 逐字段一致                             |
+| `apk`     | Linux  | JDK 17 + Android SDK，`flutter build apk --release --split-per-abi`，打印并上传 APK                                 |
+
+Trigger：push 到 `main` / `feat/flutter-rewrite`，以及改了 `apps/flutter`、`media-resolver`、`contract` 的 PR。
+
+要点：
+
+- QuickJS 用 `qjs` CLI 验证，不用 `flutter test`：flutter_js 在 Linux 上走 `DynamicLibrary.process()`，测试进程里没有链接 QuickJS
+- Android 原生库来自 JitPack AAR，CI **不需要 NDK / CMake**
+- iOS 构建需要 macOS runner，等 Phase 6 再加，不跑每次提交
 
 本机不跑 Gradle。APK 从 CI 下载，安装前核对签名与 versionCode。
 

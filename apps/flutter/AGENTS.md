@@ -115,6 +115,7 @@ Phase 0 生成工程后可用：
 
 ```bash
 ./scripts/sync_parse_bundle.sh   # 构建前同步 bundle（产物不提交）
+node scripts/check_quickjs.mjs    # QuickJS 兼容性关卡（需 qjs）
 flutter analyze
 flutter test
 flutter test --update-goldens      # 重出视觉基线，需人工看图

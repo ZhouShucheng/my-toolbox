@@ -37,6 +37,19 @@ AbortSignal                              2
 
 这证明「同一份 bundle 换引擎」这条路成立。
 
+### 3. QuickJS 跑通（Spike A2 的前置）
+
+用 `qjs`（2021-03-27）直接执行「手写 shim + parse bundle + 假宿主」：
+
+- 修复前报 `UNSUPPORTED_PLATFORM`：QuickJS 没有 `URL`，`hostOf` 里的 `new URL` 抛错被吞掉
+- 补齐 `assets/js/quickjs-shims.js`（URL / URLSearchParams / AbortSignal / AbortController）后，输出与 Node **逐字段一致**
+- 检查脚本：`node scripts/check_quickjs.mjs`，CI 的 `quickjs` job 每次提交都跑
+
+顺带确认了两件事：
+
+- flutter_js 在 Linux 上用的是 `DynamicLibrary.process()`，`flutter test` 的进程里没有链接 QuickJS，**不能用 Linux 单测验证它**；所以用 `qjs` 做引擎关卡
+- Android 的原生库是 JitPack AAR，不需要 NDK
+
 ### 3. 工具链
 
 - `flutter analyze`：0 issue
@@ -57,16 +70,16 @@ Spike A 的浏览器验证仍然有效：它证明 bundle 在非 Node 引擎下�
 
 ## 仍未验证
 
-| 项                  | 为什么没验                                                            | 计划                                           |
-| ------------------- | --------------------------------------------------------------------- | ---------------------------------------------- |
-| QuickJS 执行 bundle | `flutter_js` 的 Linux 预编译 `.so` 是 **x86-64**，本机 arm64 加载不了 | 放到 CI 的 x64 runner 上用 `flutter test` 验证 |
-| 异步桥真实网络      | 需要 Dart 侧 HTTP 与 JS Promise 互通，Web 走不到这条路                | CI x64 + Phase 2 真机                          |
-| ffmpeg 合流         | 本机没有 Android 设备/模拟器，且 Flutter 需 Gradle                    | CI 出 APK 后真机验证                           |
-| 像素主题渲染        | Spike C 未做                                                          | Phase 1 用 golden 对比                         |
+| 项                      | 为什么没验                                             | 计划                   |
+| ----------------------- | ------------------------------------------------------ | ---------------------- |
+| ~~QuickJS 执行 bundle~~ | 已用 `qjs` 验证（CI 每次提交）                         | 完成                   |
+| 异步桥真实网络          | 需要 Dart 侧 HTTP 与 JS Promise 互通，Web 走不到这条路 | CI x64 + Phase 2 真机  |
+| ffmpeg 合流             | 本机没有 Android 设备/模拟器，且 Flutter 需 Gradle     | CI 出 APK 后真机验证   |
+| 像素主题渲染            | Spike C 未做                                           | Phase 1 用 golden 对比 |
 
 ## 已知约束
 
-1. **flutter_js 的 Android 侧用 CMake 编译 QuickJS**，CI 必须装 NDK + cmake，并在缓存里保留，否则每次构建很慢。
+1. **flutter_js 的 Android 原生库来自 JitPack AAR**（`com.github.fast-development.android-js-runtimes:fastdev-jsruntimes-quickjs:0.3.6`），不需要 NDK / CMake；代价是构建依赖 JitPack 可达。
 2. QuickJS 没有 Web API，需要约 2 KB 手写 shim：`URL` / `URLSearchParams` / `AbortController` / `AbortSignal`。iOS 的 JSC 自带这些，无需 shim。
 3. `host.state` / `host.hash` 是同步接口，flutter_js 只有异步通道：
    - `state` 改为启动注入快照 + 结束回写
@@ -79,5 +92,5 @@ Spike A 的浏览器验证仍然有效：它证明 bundle 在非 Node 引擎下�
 
 - Phase 0 的 Gate 需要拆成两段：**Web 侧已过**；native 侧（QuickJS + 异步桥 + ffmpeg）等 CI 与真机
 - Phase 7（Web）的解析方案改为 `/api/direct`，不再实现浏览器内解析
-- Phase 2 增加两项：QuickJS shim 与 CI 的 NDK 构建
+- Phase 2 增加一项：Dart ↔ JS 异步桥（QuickJS shim 已在 Phase 0 完成）
 - 主题渲染（Spike C）提前到 Phase 1 第一周，因为它决定视觉是否达标

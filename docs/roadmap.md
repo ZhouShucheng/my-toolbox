@@ -174,7 +174,7 @@ P0 结构占位、P1 契约与 `/api/plan`、P2 前端拆分、P3 共享客户�
 
 ### 发布与 CI
 
-- [ ] Flutter APK 自动构建 / GitHub Releases：CI 需安装 NDK + cmake（`flutter_js` 编译 QuickJS），产物按 ABI 拆分。
+- [ ] Flutter APK 自动构建 / GitHub Releases：`.github/workflows/flutter.yml` 已按 ABI 拆分构建并上传产物；待接 Release。
 - [ ] iOS TestFlight（等 iOS 工程创建后）。
 
 ### Android UI（已迁移）

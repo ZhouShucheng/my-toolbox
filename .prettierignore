@@ -7,3 +7,7 @@ apps/web/public/icons
 apps/web/public/apple-touch-icon.png
 apps/services/data
 apps/services/.tools
+
+# Flutter 构建产物
+apps/flutter/build
+apps/flutter/.dart_tool

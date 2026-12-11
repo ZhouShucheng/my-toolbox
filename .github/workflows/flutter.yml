@@ -1,0 +1,156 @@
+name: Flutter
+
+on:
+  push:
+    branches: [main, feat/flutter-rewrite]
+    paths:
+      - 'apps/flutter/**'
+      - 'apps/services/media-resolver/**'
+      - 'packages/contract/**'
+      - '.github/workflows/flutter.yml'
+  pull_request:
+    paths:
+      - 'apps/flutter/**'
+      - 'apps/services/media-resolver/**'
+      - 'packages/contract/**'
+      - '.github/workflows/flutter.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: flutter-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # 共享层护栏：analyze + 单测 + Web 构建
+  quality:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/flutter
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: pnpm
+
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile
+        working-directory: .
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          channel: stable
+          cache: true
+
+      - run: flutter pub get
+
+      - name: Sync parse bundle
+        run: ./scripts/sync_parse_bundle.sh
+
+      - name: Format
+        run: dart format --output=none --set-exit-if-changed .
+
+      - name: Analyze
+        run: flutter analyze
+
+      - name: Test
+        run: flutter test
+
+      - name: Build web
+        run: flutter build web --release
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: flutter-web
+          path: apps/flutter/build/web
+          retention-days: 7
+
+  # 引擎兼容性：QuickJS 跑同一份 bundle，结果必须与 Node 一致
+  quickjs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Install QuickJS
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends quickjs
+
+      - name: Sync parse bundle
+        run: ./apps/flutter/scripts/sync_parse_bundle.sh
+
+      - name: Check bundle under QuickJS
+        run: node apps/flutter/scripts/check_quickjs.mjs
+
+  # 安装包：Flutter 引擎 + flutter_js（JitPack AAR，无需 NDK）
+  apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/flutter
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: pnpm
+
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile
+        working-directory: .
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          channel: stable
+          cache: true
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Accept Android licenses
+        run: |
+          if command -v sdkmanager > /dev/null; then
+            yes | sdkmanager --licenses > /dev/null || true
+          fi
+
+      - run: flutter pub get
+
+      - name: Sync parse bundle
+        run: ./scripts/sync_parse_bundle.sh
+
+      - name: Build split APK
+        run: flutter build apk --release --split-per-abi
+
+      - name: Report sizes
+        run: |
+          ls -lh build/app/outputs/flutter-apk/
+          du -h build/app/outputs/flutter-apk/*.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: flutter-apk
+          path: apps/flutter/build/app/outputs/flutter-apk/*.apk
+          retention-days: 14
