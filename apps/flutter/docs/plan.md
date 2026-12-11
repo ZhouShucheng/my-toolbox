@@ -60,7 +60,7 @@
 - parse 宿主：JS 侧 `host` 适配器、`URL`/`AbortSignal` shim、`state` 快照注入与回写、纯 JS 的 `md5`
 - 异步桥：request id 关联、并发上限、超时、取消、错误透传
 - 任务状态机、并发 1 的分块下载、`.part` 清理、内容类型校验
-- `MediaMerger` 接口 + Android ffmpeg 实现（合流 / 抽轨 / 封面抽帧）
+- `MediaMerger` 接口 + Android 精简 ffmpeg 实现（只做 copy：合流 / 抽轨 / 拼接）；封面与分辨率改用 `MediaMetadataRetriever`，不带 ffprobe
 - Android 原生层：前台服务、通知进度与完成通知、保存到 Downloads、文件选择
 - 历史记录
 

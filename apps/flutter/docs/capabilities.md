@@ -12,7 +12,7 @@
 | HTTP            | `dart:io HttpClient` | 同                  | 同（编译为 fetch）            | 无                             |
 | 后台下载        | 前台服务 + 分块      | URLSession 后台     | 不支持                        | 只做前台单流；离开页面即停     |
 | 断点续传        | 支持                 | 支持（系统接管）    | 不支持                        | 隐藏续传入口                   |
-| 合流 / 抽轨     | ffmpeg `.so`         | AVFoundation        | 不支持                        | 隐藏「下载并合并」，引导新标签 |
+| 合流 / 抽轨     | 精简 ffmpeg（copy）  | AVFoundation        | 不支持                        | 隐藏「下载并合并」，引导新标签 |
 | 保存到相册/下载 | MediaStore           | 分享菜单 / 照片库   | 浏览器下载                    | 平台原生行为                   |
 | 通知            | NotificationCompat   | UNUserNotification  | 需授权，常被拒                | 无通知，界面内提示             |
 | 凭据            | Keystore             | Keychain            | 内存 + 加密文件（受限）       | 提示「凭据仅本机保存」         |

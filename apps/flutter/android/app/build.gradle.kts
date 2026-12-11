@@ -31,6 +31,13 @@ android {
         versionName = flutter.versionName
     }
 
+    sourceSets {
+        getByName("main") {
+            // ffmpeg 产物统一放在 third_party/ffmpeg，构建时由 CI 生成
+            jniLibs.srcDirs("../../third_party/ffmpeg/jniLibs")
+        }
+    }
+
     buildTypes {
         release {
             // TODO: Add your own signing config for the release build.

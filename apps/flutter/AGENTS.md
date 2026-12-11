@@ -58,6 +58,8 @@ lib/
   core/            # 主题、存储、通用组件、格式化（禁止 dart:io）
   features/        # media / bookmarks / json / settings / themes（禁止平台判断）
   capabilities/    # download / merge / notify / vault / files / parse
+third_party/
+  ffmpeg/          # 精简 ffmpeg：版本 / 裁剪 / 构建 / 产物（README 为唯一说明）
 assets/
   js/              # parse-bundle.js（构建产物，不提交）
   fonts/           # 点阵字体与授权
@@ -150,15 +152,16 @@ APK 由 CI 构建，**不在手机上跑 Gradle**。
 
 ## 文档地图
 
-| 要改什么                               | 先读                    |
-| -------------------------------------- | ----------------------- |
-| 阶段拆解、验收标准、风险、变更控制     | `docs/plan.md`          |
-| 分层、数据流、异步桥、状态与错误模型   | `docs/architecture.md`  |
-| 平台能力矩阵、降级规则、接口签名       | `docs/capabilities.md`  |
-| 主题 token、主题包格式、CSS 迁移策略   | `docs/theming.md`       |
-| 单元 / golden / 集成测试、CI、基线更新 | `docs/testing.md`       |
-| 关键决策记录（为什么这么选）           | `docs/decisions.md`     |
-| Phase 0 兼容性结论、已知约束           | `docs/compatibility.md` |
+| 要改什么                               | 先读                           |
+| -------------------------------------- | ------------------------------ |
+| 阶段拆解、验收标准、风险、变更控制     | `docs/plan.md`                 |
+| 分层、数据流、异步桥、状态与错误模型   | `docs/architecture.md`         |
+| 平台能力矩阵、降级规则、接口签名       | `docs/capabilities.md`         |
+| 主题 token、主题包格式、CSS 迁移策略   | `docs/theming.md`              |
+| 单元 / golden / 集成测试、CI、基线更新 | `docs/testing.md`              |
+| 关键决策记录（为什么这么选）           | `docs/decisions.md`            |
+| Phase 0 兼容性结论、已知约束           | `docs/compatibility.md`        |
+| ffmpeg 裁剪范围、构建、许可            | `third_party/ffmpeg/README.md` |
 
 ## 完成标准
 

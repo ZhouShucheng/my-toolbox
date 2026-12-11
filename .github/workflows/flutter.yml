@@ -97,14 +97,55 @@ jobs:
       - name: Check bundle under QuickJS
         run: node apps/flutter/scripts/check_quickjs.mjs
 
-  # 安装包：Flutter 引擎 + flutter_js（JitPack AAR，无需 NDK）
+  # 精简 ffmpeg：CI 交叉编译，按配置哈希缓存
+  ffmpeg:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/cache@v4
+        id: cache
+        with:
+          path: apps/flutter/third_party/ffmpeg/jniLibs
+          key: ffmpeg-${{ hashFiles('apps/flutter/third_party/ffmpeg/version.txt', 'apps/flutter/third_party/ffmpeg/configure.args', 'apps/flutter/third_party/ffmpeg/build.sh') }}
+
+      - name: Install NDK
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;26.1.10909125" > /dev/null
+
+      - name: Build ffmpeg
+        if: steps.cache.outputs.cache-hit != 'true'
+        env:
+          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/26.1.10909125
+        run: |
+          chmod +x apps/flutter/third_party/ffmpeg/build.sh
+          apps/flutter/third_party/ffmpeg/build.sh arm64-v8a armeabi-v7a
+
+      - name: Report sizes
+        run: du -h apps/flutter/third_party/ffmpeg/jniLibs/*/libffmpeg.so || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ffmpeg-jniLibs
+          path: apps/flutter/third_party/ffmpeg/jniLibs
+          retention-days: 7
+
+  # 安装包：Flutter 引擎 + flutter_js（JitPack AAR）
   apk:
+    needs: ffmpeg
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: apps/flutter
     steps:
       - uses: actions/checkout@v5
+
+      - name: Download ffmpeg
+        uses: actions/download-artifact@v4
+        with:
+          name: ffmpeg-jniLibs
+          path: apps/flutter/third_party/ffmpeg/jniLibs
 
       - uses: pnpm/action-setup@v4
 

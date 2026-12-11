@@ -1,0 +1,46 @@
+# 只保留「流复制」需要的组件：合流、抽轨、拼接。
+# 不编解码、不滤镜、不联网、不带 ffprobe。
+--disable-everything
+--disable-autodetect
+--disable-doc
+--disable-ffplay
+--disable-ffprobe
+--disable-avdevice
+--disable-avfilter
+--disable-postproc
+--disable-swscale
+--disable-swresample
+--disable-network
+--disable-iconv
+--disable-zlib
+--disable-bzlib
+--disable-lzma
+--disable-sdl2
+--disable-xlib
+--enable-small
+--enable-static
+--disable-shared
+
+# 输入：本地文件 / 管道
+--enable-protocol=file
+--enable-protocol=pipe
+
+# 容器：MP4 / fMP4 / m4a / MKV / WebM / MP3 / ADTS，以及 concat 拼接
+--enable-demuxer=mov
+--enable-demuxer=matroska
+--enable-demuxer=mp3
+--enable-demuxer=aac
+--enable-demuxer=concat
+--enable-muxer=mov
+--enable-muxer=ipod
+--enable-muxer=matroska
+
+# 解析器与位流过滤器：保证 -c copy 时 extradata 正确
+--enable-parser=aac
+--enable-parser=h264
+--enable-parser=hevc
+--enable-parser=av1
+--enable-parser=vp9
+--enable-bsf=aac_adtstoasc
+--enable-bsf=h264_mp4toannexb
+--enable-bsf=hevc_mp4toannexb
