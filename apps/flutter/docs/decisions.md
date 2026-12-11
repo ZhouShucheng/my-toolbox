@@ -1,0 +1,91 @@
+# 决策记录
+
+只记**已经定下、会长期约束实现**的选择。每条包含背景、决定、后果。
+
+---
+
+## ADR-0001 独立新工程，不原地重构，也不立刻删除旧工程
+
+**背景**
+旧版是线上正在服务的 Web 与已发布的 APK，是唯一可运行的交付物。原地把 Dart 混进同一个 app 目录，会让 pnpm workspace、CI、旧 Vue 构建与新 Flutter 构建互相污染，旧组件也容易被顺手复用。
+
+**决定**
+新建 `apps/flutter/`，与旧工程零代码引用；旧工程冻结（只允许发版级修复）。Phase 5 验收通过并稳定运行一段时间后，再单独一个提交删除旧实现。
+
+**后果**
+
+- 过渡期仓库里同时存在两套客户端，根 `AGENTS.md` 必须标明哪套是现役
+- 新工程只消费两个跨目录输入：`packages/contract` 的 schema、`media-resolver/dist/parse-bundle.js` 构建产物
+- 回退成本低：`backup/*` 分支 + 旧目录原样保留
+
+---
+
+## ADR-0002 解析用 flutter_js，不用 WebView
+
+**背景**
+现有的 parse bundle 是 100 KB 的 IIFE，被设计成「只依赖注入的 `MediaHost`」。实测它不使用 `fetch`、定时器、`crypto`、`Buffer`、`TextEncoder`，只用到 `URL` 与 `signal.aborted`。用 WebView 跑它需要额外背一个 Chromium/WebKit 渲染栈，体积和内存都不划算，也违背「不用 WebView」的约束。
+
+**决定**
+
+- Android：`flutter_js` 内嵌 QuickJS（约 1 MB）
+- iOS：`flutter_js` 走系统 JavaScriptCore（0 增量）
+- Web：`dart:js_interop` 加载同一份 IIFE，用浏览器自己的 JS 引擎，不内嵌 wasm 版 QuickJS
+
+**后果**
+
+- 需要一层异步桥：JS 侧 `host.request()` 返回 Promise，Dart 侧用 request id 关联响应（见 `architecture.md`）
+- 需要约 2 KB 手写 shim 补齐 `URL` / `URLSearchParams` / `AbortSignal`（QuickJS 没有 Web API）
+- Phase 0 必须用**真实网络请求**验证异步桥，不能只跑固定样本
+- esbuild 目标是 `es2022`，若 QuickJS 解析失败，追加一个 `target: es2020` 的 bundle 变体（不改现有消费者）
+
+---
+
+## ADR-0003 不做桌面端，但保留能力层结构
+
+**背景**
+工具类产品的桌面需求不明确；这台开发机没有显示器，`flutter run -d linux` 无法用于预览；macOS 构建成本高。
+
+**决定**
+只生成 `android` / `ios` / `web` 三个 runner。`lib/capabilities/` 的接口保持平台无关，将来加桌面只是「加一个 runner + 一个实现文件」。
+
+**后果**
+
+- `flutter create` 明确传 `--platforms=android,ios,web`
+- 任何「顺手支持桌面」的依赖都不引入
+
+---
+
+## ADR-0004 主题包从 CSS 沙箱改为 token + 白名单样式属性
+
+**背景**
+现有主题系统建立在 CSS 上：38 个变量、49 个类名、`.tooltheme` zip、AI 输出一段 CSS。Flutter 没有 CSS，`TextStyle` / `BoxDecoration` 无法直接执行样式表。
+
+**决定**
+
+- 保留：token 模型、8 套内置主题、`.tooltheme` zip、字体全局表、安装 / 覆盖 / 导出 / 卸载、重名序号
+- 替换：CSS 高级样式 → `style` 段（JSON），按「组件 id + 白名单属性」校验
+- 「问 AI」提示词改为输出 token + style 的 JSON，并保留中文说明
+
+**后果**
+
+- 旧 `.tooltheme` 里 CSS 段无法等价应用：导入时只提取 token，能映射的样式尽量映射，其余丢弃并提示
+- 沙箱从「CSS 文本校验」变成「JSON 结构校验」，规则更简单，但仍拒绝布局属性
+- 这是本次重写中唯一有意降级的功能，需在发布说明里写清楚
+
+---
+
+## ADR-0005 依赖白名单与体积预算
+
+**背景**
+上一版的 APK 是 3.7 MB。Flutter 引擎本身会带来显著增量，任何不受控的插件都会把体积推高。
+
+**决定**
+
+- `pubspec.yaml` 只允许出现白名单依赖（见 `AGENTS.md`）
+- 新增依赖必须说明用途、体积、替代方案、能否手写，并得到用户同意
+- 预算：arm64 release APK ≤ 20 MB；Web 首屏 ≤ 2 MB gzip
+
+**后果**
+
+- 网络、存储、哈希、通知、文件选择优先用 `dart:io` 或手写 MethodChannel，而不是找现成插件
+- 体积超预算时先报告，不引入「以后再优化」的依赖

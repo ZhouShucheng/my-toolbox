@@ -10,7 +10,8 @@
 apps/web/                        Web 入口：直链下载 + App 下载入口（Vue 3 + Vite，端口 5173）
 apps/android/ui/                        Android 完整功能前端（Vue 3 + Vite，端口 5174）
 apps/android/                    Android 壳（WebView + 同进程解析 bundle + ffmpeg，本地静态服务 18787）
-apps/ios/                        iOS 客户端占位（后续 SwiftUI + AVFoundation）
+apps/ios/                        iOS 客户端占位（计划并入 apps/flutter，SwiftUI 方案暂缓）
+apps/flutter/                    Flutter 重写版（文档阶段，未生成工程）
 apps/services/media-resolver/    抖音 / 快手 / B 站视频与图文解析、直链、下载服务（127.0.0.1:8787）
 apps/services/data/              Token、临时文件、会话状态、平台凭据（不进 git）
 apps/services/.tools/            yt-dlp 等二进制（不进 git）
@@ -27,6 +28,7 @@ docs/                            文档索引与长期路线图
 - `apps/android/ui/AGENTS.md`：App 专用界面、共享核心、构建方式
 - `apps/android/AGENTS.md`：本地解析、Java 原语、WebView、APK 构建
 - `apps/ios/AGENTS.md`：SwiftUI、AVFoundation、无 Node / ffmpeg
+- `apps/flutter/AGENTS.md`：Flutter 重写版的硬约束（禁用 WebView、依赖白名单、能力层隔离）、阶段计划与文档地图
 - `packages/AGENTS.md`：共享包边界；`contract`、`media-core` 与 `toolbox-core` 子目录各有说明
 - `apps/services/AGENTS.md`：服务集合约定、凭据、第三方兜底
 - `apps/services/media-resolver/AGENTS.md`：抖音 / 快手 / B 站适配器实现要点
@@ -40,6 +42,7 @@ docs/                            文档索引与长期路线图
 - **共享代码**：类型、错误映射、格式化、解析客户端放 `packages/media-core`；书签 / 回收站 / JSON 纯函数放 `packages/toolbox-core`；UI 不共享页面。
 - **契约**：`POST /api/plan` 返回 `MediaPlan`，是三个客户端的统一下载计划；`/api/direct` 给 Web，`/api/resolve` 给 App / 本机完整下载。
 - **当前状态**：Web 已收窄为直链；Android 加载 `apps/android/ui/dist`，解析在设备本地；`/api/direct` 与 `/api/plan` 共用 `src/naming.ts` 的命名映射，各自解析。
+- **Flutter 重写**：`apps/flutter/` 处于文档阶段（Phase 0 未开始），计划用一套 Dart 代码覆盖 Android / iOS / Web；旧客户端冻结，只做发版级修复。约束与阶段见 `apps/flutter/AGENTS.md` 与 `apps/flutter/docs/plan.md`。
 
 ## 维护规则（重要）
 

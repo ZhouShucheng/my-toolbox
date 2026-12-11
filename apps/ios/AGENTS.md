@@ -2,6 +2,8 @@
 
 iOS 客户端占位目录，**尚未创建 Xcode 工程**。不要在这里放 Web 构建产物，也不要把 Node / ffmpeg 二进制打进 App。
 
+> 计划变更：iOS 客户端改由 `apps/flutter` 统一交付（见 `apps/flutter/docs/plan.md` Phase 6）。本目录的 SwiftUI 方案暂缓，待 Flutter Phase 5 验收通过后再决定是否保留。
+
 ## 目标方案
 
 - SwiftUI + URLSession + AVFoundation。

@@ -165,6 +165,13 @@ P0 结构占位、P1 契约与 `/api/plan`、P2 前端拆分、P3 共享客户�
 
 ## 7. 后续
 
+### Flutter 重写
+
+- 计划与约束：`apps/flutter/docs/plan.md`、`apps/flutter/AGENTS.md`；当前处于文档阶段，Phase 0 未开始。
+- 目标：一套 Dart 代码覆盖 Android / iOS / Web；解析复用现成 parse bundle（`flutter_js`，不用 WebView）。
+- 旧客户端冻结：`apps/web`、`apps/android/ui`、`apps/android` 只做发版级修复，直到 Phase 5 验收通过。
+- 回退点：GitHub 分支 `backup/2026-12-11`。
+
 ### 发布与 CI
 
 - [ ] Android APK 自动构建 / GitHub Releases：ffmpeg / ffprobe 共约 5.9 MB，不进 git；需决定上传 Release 或改用 CI 缓存，并把 `build-apk.sh` 的 qemu 依赖改成 x86 runner 可用。
@@ -205,12 +212,10 @@ P0 结构占位、P1 契约与 `/api/plan`、P2 前端拆分、P3 共享客户�
 - [ ] 删除账号与级联清理（`sessions` / `user_data`）。
 - 不做找回密码、邮箱验证、端到端加密。
 
-### iOS（当前不做）
+### iOS（随 Flutter 重写交付，SwiftUI 方案暂缓）
 
-- [ ] 建 SwiftUI 最小工程。
-- [ ] URLSession 调 `/api/plan` 作为兜底；本地解析走 JSC。
-- [ ] AVFoundation 合流 B 站 DASH，保存到「文件」/「照片」。
-- [ ] 真机验证抖音、快手、B 站 720P / 1080P、封面、音频、实况。
+- 计划改用 `apps/flutter` 统一交付（Phase 6），复用同一份 parse bundle；native 侧只保留 AVFoundation 合流 / 抽轨。
+- 原 SwiftUI + JSC 方案保留在 `apps/ios/AGENTS.md` 作为备选，待 Flutter Phase 5 验收后再决定取舍。
 
 ## 8. 关键风险
 

@@ -1,0 +1,101 @@
+# 平台能力矩阵
+
+一份 UI 代码，但**不是一份能力**。差异全部收敛到 `lib/capabilities/`，`features` 只调接口。
+
+## 1. 矩阵
+
+| 能力            | Android              | iOS                | Web                     | 降级行为                       |
+| --------------- | -------------------- | ------------------ | ----------------------- | ------------------------------ |
+| 解析 bundle     | QuickJS              | JavaScriptCore     | 浏览器 JS 引擎          | 无                             |
+| HTTP            | `dart:io HttpClient` | 同                 | 同（编译为 fetch）      | 无                             |
+| 后台下载        | 前台服务 + 分块      | URLSession 后台    | 不支持                  | 只做前台单流；离开页面即停     |
+| 断点续传        | 支持                 | 支持（系统接管）   | 不支持                  | 隐藏续传入口                   |
+| 合流 / 抽轨     | ffmpeg `.so`         | AVFoundation       | 不支持                  | 隐藏「下载并合并」，引导新标签 |
+| 保存到相册/下载 | MediaStore           | 分享菜单 / 照片库  | 浏览器下载              | 平台原生行为                   |
+| 通知            | NotificationCompat   | UNUserNotification | 需授权，常被拒          | 无通知，界面内提示             |
+| 凭据            | Keystore             | Keychain           | 内存 + 加密文件（受限） | 提示「凭据仅本机保存」         |
+| 文件选择        | SAF                  | UIDocumentPicker   | `<input type=file>`     | 平台原生行为                   |
+| 主题包字体      | 文件系统             | 文件系统           | 内存 / OPFS             | 会话内有效                     |
+| 剪贴板          | 原生                 | 原生               | Clipboard API           | 无                             |
+
+## 2. 接口
+
+```dart
+abstract interface class Downloader {
+  Future<DownloadTask> start(MediaAsset asset, {void Function(int done, int total)? onProgress});
+  Future<void> cancel(String id);
+  Future<void> clearFinished();
+}
+
+abstract interface class MediaMerger {
+  bool get supported;
+  Future<MergeResult> merge({required String video, String? audio, required String output});
+  Future<String> extractAudio(String video, String output);
+  Future<String?> grabCover(String video, String output, int atMs);
+}
+
+abstract interface class Notifier {
+  bool get supported;
+  Future<void> showProgress(String id, String title, int percent);
+  Future<void> showDone(String id, String title, String path);
+  Future<void> showFailed(String id, String title, String reason);
+  Future<void> cancel(String id);
+}
+
+abstract interface class Vault {
+  Future<String?> read(String key);
+  Future<void> write(String key, String value);
+  Future<void> delete(String key);
+}
+
+abstract interface class Files {
+  Future<String> pickSavePath(String suggestedName);
+  Future<void> saveToDownloads(String sourcePath, String fileName);
+  Future<String?> pickImportFile();
+}
+
+abstract interface class ParseRuntime {
+  Future<ParseResult> run(String input, ResolveOptions options);
+  Future<void> hydrate({required Map<String, dynamic> state,
+                        required Map<String, String> credentials,
+                        required Map<String, dynamic>? thirdParty});
+  Future<Map<String, dynamic>> dumpState();
+}
+```
+
+## 3. 降级规则
+
+UI **不按平台分叉**，按能力分叉：
+
+```dart
+if (!capabilities.merge.supported) {
+  // 只显示「在新标签打开」，并说明原因
+}
+if (!capabilities.downloader.background) {
+  // 提示「离开页面会中断，建议保持前台」
+}
+```
+
+规则：
+
+- 能力不可用时**隐藏或置灰**入口，不弹错误
+- 降级必须给一句话原因，不能静默少一个按钮
+- 同一页面在三端不能出现结构差异，只能出现入口差异
+
+## 4. Web 细节
+
+- 下载用 Blob + `<a download>`；> 64 MB 直接新标签打开，不进内存
+- 没有合流：B 站 DASH 需要「视频 + 音频」时，只提供两个文件并说明
+- 主题包字体存 OPFS；不可用时降级为会话内 `FontLoader`
+- `dart:js_interop` 加载 `parse-bundle.js`，不引入 wasm 运行时
+- 首屏预算 2 MB gzip，超了就砍功能而不是加包
+
+## 5. 权限
+
+| 能力     | Android                        | iOS            |
+| -------- | ------------------------------ | -------------- |
+| 通知     | `POST_NOTIFICATIONS`（13+）    | 请求授权       |
+| 前台服务 | `FOREGROUND_SERVICE_DATA_SYNC` | 不需要         |
+| 保存文件 | 不需要（MediaStore）           | 不需要（分享） |
+
+权限申请只在**用户触发对应动作**时发起，不在启动时批量弹窗。

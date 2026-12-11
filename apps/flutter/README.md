@@ -1,0 +1,44 @@
+# Flutter 重写版客户端
+
+用 Flutter 重做三端（Android → iOS → Web），Android 为主战场。解析逻辑复用服务端已有的 TypeScript parse bundle，不在 Dart 里重写平台适配器。
+
+## 现状
+
+**文档阶段**：Dart 工程尚未生成，Phase 0 未开始。
+
+旧版仍然可用：
+
+| 端       | 位置                           | 说明                |
+| -------- | ------------------------------ | ------------------- |
+| Web      | `apps/web`                     | 直链解析 PWA        |
+| Android  | `apps/android/ui`              | Vue 完整功能界面    |
+| 原生壳   | `apps/android`                 | WebView + Java 原语 |
+| 解析服务 | `apps/services/media-resolver` | Node + TypeScript   |
+
+## 为什么不原地改
+
+旧版是当前唯一可运行的交付物。原地混入 Dart 会让两套构建、两套依赖、两套 CI 互相污染，旧代码也会被顺手复用。这里采用**独立工程 + 旧工程冻结 + 零引用**，验收通过后再单独提交删除旧实现。理由见 `docs/decisions.md` 的 ADR-0001。
+
+## 关键约束
+
+- **不用 WebView**。解析走 `flutter_js`：Android 内嵌 QuickJS（约 1 MB），iOS 用系统 JavaScriptCore（0 增量）；Web 用 `dart:js_interop` 复用浏览器 JS 引擎。
+- **依赖报批**。白名单见 `AGENTS.md`，新增依赖先问。
+- **平台差异只住 `lib/capabilities/`**。
+- 主题包不再执行 CSS，改为 token + 白名单样式属性（见 `docs/theming.md`）。
+
+## 开始阅读
+
+1. `docs/plan.md` —— 阶段、验收标准、风险
+2. `docs/architecture.md` —— 分层与异步桥
+3. `docs/capabilities.md` —— 三端能力差异与降级
+4. `docs/decisions.md` —— 关键决策
+
+## 本机开发
+
+这台机器没有显示器，也不跑 Gradle：
+
+```bash
+flutter run -d web-server --web-port 5199
+```
+
+用手机浏览器打开 `http://127.0.0.1:5199` 预览。APK 由 CI 构建。
