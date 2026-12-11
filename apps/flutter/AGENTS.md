@@ -114,6 +114,23 @@ docs/              # 计划、架构、能力矩阵、主题、测试、决策
 
 超预算先报告，不接受「先加上、以后再优化」的依赖。
 
+## 安装包交付
+
+每次产出可安装的 APK（CI 构建或本地构建），都要复制到手机公共目录：
+
+```text
+/storage/emulated/0/Download/OpenCode/
+```
+
+规则：
+
+- 主包（arm64）固定命名 `my-toolbox-flutter-arm64.apk`，始终放最新一份
+- 需要回溯时另存 `my-toolbox-flutter-arm64-<短提交>.apk`
+- 其它 ABI 按需命名 `my-toolbox-flutter-<abi>.apk`
+- **不要覆盖旧的 `my-toolbox.apk`**（Vue 版回退包）
+- CI 产物在 Actions 的 `flutter-apk` artifact 里；下载后复制，不要把 APK 提交进仓库
+- 覆盖安装前确认 `applicationId` 与签名一致（当前 `com.mytoolbox.toolbox_app`，debug 签名）
+
 ## 常用命令
 
 Phase 0 生成工程后可用：

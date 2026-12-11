@@ -88,7 +88,7 @@
 - 旧 App 加「一键导出备份」，Flutter 端导入（书签 / 设置 / 历史 / 主题包）
 - parity 清单逐项打勾（见第 8 节）
 - 重出 golden 基线
-- CI 出 `--split-per-abi` APK，同签名覆盖安装
+- CI 出 `--split-per-abi` APK，同签名覆盖安装，并复制到 `/storage/emulated/0/Download/OpenCode/`
 
 **退出标准**：覆盖安装成功、数据不丢、视觉与旧版等价、体积达标。**此后才允许解冻旧工程并讨论删除。**
 
