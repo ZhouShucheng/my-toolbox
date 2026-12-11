@@ -23,7 +23,7 @@
 | 约束               | 落地方式                                              |
 | ------------------ | ----------------------------------------------------- |
 | 不用 WebView       | 解析走 `flutter_js`；Web 因 CORS 走同源 `/api/direct` |
-| 依赖报批           | 白名单 + 体积预算，新增前询问用户                     |
+| 依赖按体积决策     | ≤1 MB 直接用；>1 MB 先确认；体积以 CI 实测为准        |
 | 平台差异隔离       | 只在 `lib/capabilities/`，`features` 禁止平台判断     |
 | 旧代码不污染新工程 | 独立目录、零 import、旧工程冻结                       |
 | 媒体不中转         | 只消费 CDN 直链                                       |
@@ -123,7 +123,7 @@
 
 - **旧工程冻结**：`apps/web`、`apps/android/ui`、`apps/android` 只接受发版级修复；新功能一律落在 `apps/flutter`
 - **单点决策**：Phase 0 未过不进入 Phase 1；Phase 5 未过不删除旧代码
-- **依赖变更**：走 `AGENTS.md` 的报批流程，并同步更新 `docs/decisions.md`
+- **依赖变更**：≤1 MB 直接用并在提交说明写用途；>1 MB 先确认；同步更新 `docs/decisions.md`
 - **计划变更**：只改本文件，并在 `decisions.md` 追加一条 ADR
 
 ## 7. 风险

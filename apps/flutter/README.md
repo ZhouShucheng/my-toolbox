@@ -22,7 +22,7 @@
 ## 关键约束
 
 - **不用 WebView**。解析走 `flutter_js`：Android 内嵌 QuickJS（约 1 MB），iOS 用系统 JavaScriptCore（0 增量）；Web 因平台接口无 CORS，解析走同源 `/api/direct`，不跑本地 bundle。
-- **依赖报批**。白名单见 `AGENTS.md`，新增依赖先问。
+- **依赖按体积决策**。预估增量 ≤ 1 MB 直接用，> 1 MB 先问；见 `AGENTS.md`。
 - **平台差异只住 `lib/capabilities/`**。
 - 主题包不再执行 CSS，改为 token + 白名单样式属性（见 `docs/theming.md`）。
 

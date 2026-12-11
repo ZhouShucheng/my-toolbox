@@ -60,25 +60,44 @@ assets/
 docs/              # 计划、架构、能力矩阵、主题、测试、决策
 ```
 
-## 依赖白名单
+## 依赖策略
 
-| 依赖            | 用途                                | 体积（估）                          | 状态               |
-| --------------- | ----------------------------------- | ----------------------------------- | ------------------ |
-| `flutter_js`    | 解析 bundle 运行时                  | Android ≈1 MB；iOS 0（系统 JSC）    | 已批准             |
-| `archive`       | `.tooltheme` zip 读写               | ≈100 KB，纯 Dart                    | 已批准             |
-| `path_provider` | 应用目录                            | ≈30 KB                              | 已批准             |
-| `crypto`        | md5 / sha256                        | ≈30 KB，纯 Dart                     | 已批准             |
-| `web`           | Web 端 js_interop 辅助              | 运行时 0                            | 已批准             |
-| `material_ui`   | Flutter 3.50 起 Material 官方独立包 | 与框架同源，未用图标会被 tree-shake | 已批准（模板默认） |
-| 其他            | —                                   | —                                   | 未批准             |
+默认可以使用维护良好、采用率高的包，不需要为了「少一个依赖」去手写平台代码。判断标准只有体积：
 
-明确不用：
+- **预估增量 ≤ 1 MB**：直接用，在提交说明里写清用途
+- **预估增量 > 1 MB**：先说明「用途 / 体积 / 替代方案」，得到确认再改 `pubspec.yaml`
+- 体积以 **CI 实测**为准（APK 前后差、Web gzip 前后差），不看 pub 缓存大小；纯 Dart 包编译后通常远小于源码体积
 
-- `dio` / `http` —— `dart:io HttpClient` 足够
-- `shared_preferences` —— 自己写 JSON 文件，便于导出与迁移
-- `permission_handler` —— 手写 MethodChannel
-- `intl` —— 日期时间自己格式化
-- `flutter_local_notifications` / `file_picker` —— 优先手写 channel，评估后再议
+不要提前把用不到的插件写进 `pubspec.yaml`：插件的原生代码会随包编译，即使用不上也会进 APK。按阶段引入。
+
+### 已批准（当前会用到的）
+
+| 依赖            | 用途                  | 预估增量                         |
+| --------------- | --------------------- | -------------------------------- |
+| `flutter_js`    | 解析 bundle 运行时    | Android ≈1 MB；iOS 0（系统 JSC） |
+| `material_ui`   | Material 官方包       | 与框架同源，未用图标 tree-shake  |
+| `http`          | 跨端 HTTP             | 纯 Dart，编译后很小              |
+| `crypto`        | md5 / sha256          | 纯 Dart，< 50 KB                 |
+| `archive`       | `.tooltheme` zip 读写 | 纯 Dart，< 150 KB                |
+| `path_provider` | 应用目录              | 插件，< 50 KB                    |
+| `web`           | Web 端 interop 辅助   | 运行时 0                         |
+| `intl`          | 日期时间格式化        | 纯 Dart，编译后 < 100 KB         |
+
+两点说明：
+
+- `http` 是跨端 HTTP 的正解：`dart:io HttpClient` 在 Web 上不存在，不能用它统一三端。
+- `material_ui` 是 Flutter 3.50 起 Material 的官方独立包，`package:flutter/material.dart` 已弃用。
+
+### 候选（到对应阶段再引入）
+
+| 依赖                          | 用途                | 何时引入               |
+| ----------------------------- | ------------------- | ---------------------- |
+| `shared_preferences`          | 小型开关存储        | 需要跨端 KV 时         |
+| `flutter_local_notifications` | 下载进度 / 完成通知 | Phase 2，先量增量      |
+| `file_picker`                 | 文件选择            | Phase 4，先量增量      |
+| `permission_handler`          | 权限申请            | 仅当现有插件覆盖不到时 |
+
+引入时若 CI 实测超过 1 MB，回来问。
 
 ## 体积预算
 
