@@ -19,7 +19,9 @@ android {
         applicationId = "com.mytoolbox.toolbox_app"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
-        minSdk = flutter.minSdkVersion
+        // 最低 Android 10（API 29）：存储只需 MediaStore，通知渠道（26+）天然存在。
+        // 显式写死，将来 Flutter 抬高下限时会直接构建报错，而不是静默丢掉设备。
+        minSdk = 29
         targetSdk = flutter.targetSdkVersion
         // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
         // is added automatically by Flutter. (https://developer.android.com/studio/build/configure-apk-splits#configure-APK-versions)

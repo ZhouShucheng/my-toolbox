@@ -170,6 +170,7 @@ P0 结构占位、P1 契约与 `/api/plan`、P2 前端拆分、P3 共享客户�
 - 计划与约束：`apps/flutter/docs/plan.md`、`apps/flutter/AGENTS.md`；Phase 0 进行中（脚手架与解析 Spike 已过）。
 - 目标：一套 Dart 代码覆盖 Android / iOS / Web；解析复用现成 parse bundle（`flutter_js`，不用 WebView）。
 - 旧 Android 客户端已移除；`apps/web` 冻结（只做发版级修复），直到 Phase 5 / 7 验收通过。
+- Android 最低版本：API 29（Android 10），与旧版一致；存储只走 MediaStore。
 - 回退点：GitHub 分支 `backup/2026-12-11`。
 
 ### 发布与 CI

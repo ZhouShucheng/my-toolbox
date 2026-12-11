@@ -2,6 +2,8 @@
 
 一份 UI 代码，但**不是一份能力**。差异全部收敛到 `lib/capabilities/`，`features` 只调接口。
 
+**Android 最低 API 29（Android 10）**：存储只走 MediaStore，没有传统外部存储权限分支；通知渠道（26+）天然存在。
+
 ## 1. 矩阵
 
 | 能力            | Android              | iOS                 | Web                           | 降级行为                       |

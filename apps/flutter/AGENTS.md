@@ -45,6 +45,11 @@ Flutter 重写版客户端，Android 优先，随后 iOS 与 Web。**不承载�
 
 主题包只能修改白名单 token 与白名单样式属性，不执行任意 CSS / JS / Dart。详见 `docs/theming.md`。
 
+### 7. 最低 Android 版本
+
+`minSdk = 29`（Android 10）。存储只走 MediaStore，不需要 `WRITE_EXTERNAL_STORAGE`；通知渠道（26+）天然存在。
+不要引入要求更低 minSdk 的依赖，也不要为了「兼容更老机器」去降这个值。
+
 ## 结构
 
 ```text
