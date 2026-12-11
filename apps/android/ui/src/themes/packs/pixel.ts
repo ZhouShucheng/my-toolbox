@@ -39,9 +39,14 @@ const DOT = '#1a1a26'
  * 面板角落的像素括角：四段 2px 直角，用 background 的定位层画出来。
  * 比 border-radius 更像素，也不用 clip-path。
  */
-function ditherTile(): string {
-  return `repeating-conic-gradient(${DOT} 0 90deg, ${PANEL} 0 180deg) 0 0 / 16px 16px`
+function ditherTile(base = PANEL, dot = DOT, size = '16px 16px'): string {
+  return `repeating-conic-gradient(${dot} 0 90deg, ${base} 0 180deg) 0 0 / ${size}`
 }
+
+const FIELD = '#20202e'
+const FIELD_DOT = '#272738'
+const SLOT = '#0a0a12'
+const SLOT_DOT = '#101019'
 
 function cornerBrackets(color: string): string {
   const line = `linear-gradient(${color}, ${color})`
@@ -87,19 +92,39 @@ const pixelCss = `
 
 .btn {
   border-color: ${FRAME};
+  background: ${ditherTile()}, ${PANEL};
   letter-spacing: 0.04em;
   box-shadow: 3px 3px 0 ${SHADE};
+}
+
+.btn-primary {
+  border-color: ${BLACK};
+  background: ${ditherTile(YELLOW, '#f4c437')}, ${YELLOW};
+  color: ${BLACK};
+}
+
+.btn-danger {
+  border-color: #7a2c30;
+  background: ${ditherTile('#2b1620', '#341a27')}, #2b1620;
+  color: #ff8a8e;
+}
+
+.appearance-action {
+  background: ${ditherTile()}, ${PANEL};
+}
+
+.history-row, .trash-row {
+  background: ${ditherTile(FIELD, FIELD_DOT)}, ${FIELD};
+}
+
+.btn-ghost {
+  background: transparent;
+  box-shadow: none;
 }
 
 .btn:active {
   background: ${SUNK};
   box-shadow: inset 1px 1px 0 rgba(0, 0, 0, 0.6);
-}
-
-.btn-primary {
-  border-color: ${BLACK};
-  color: ${BLACK};
-  box-shadow: 3px 3px 0 ${SHADE};
 }
 
 .btn-primary:active {
@@ -115,7 +140,7 @@ const pixelCss = `
 
 .media-row, .bookmark-row, .media-service {
   border-color: ${FRAME};
-  background: ${PANEL};
+  background: ${ditherTile()}, ${PANEL};
   box-shadow: 2px 2px 0 ${SHADE};
 }
 
@@ -126,15 +151,28 @@ const pixelCss = `
 
 .segmented, .appearance-segmented, .options-bar {
   border-color: ${FRAME};
-  background: ${SUNK};
+  background: ${ditherTile(SUNK, '#14141f')}, ${SUNK};
   box-shadow: inset 2px 2px 0 rgba(0, 0, 0, 0.65);
 }
 
 .code-area {
-  background: #05060a;
+  background: ${ditherTile(SLOT, SLOT_DOT)}, ${SLOT};
   border-color: #2f4a3a;
   color: ${GREEN};
+  font-family: '${PIXEL_FONT_FAMILY}';
+  font-size: 16px;
+  line-height: 1.5;
   box-shadow: inset 2px 2px 0 rgba(0, 0, 0, 0.7);
+}
+
+input, textarea, select {
+  background: ${ditherTile(FIELD, FIELD_DOT)}, ${FIELD};
+  border-color: ${FRAME};
+  font-family: '${PIXEL_FONT_FAMILY}';
+}
+
+.bookmark-sticky {
+  background: ${ditherTile()}, ${PANEL};
 }
 
 .app-tabbar {
@@ -160,7 +198,7 @@ const pixelCss = `
 
 .tool-card-coming {
   border-style: dashed;
-  background: ${SUNK};
+  background: ${ditherTile(SUNK, '#14141f')}, ${SUNK};
   box-shadow: none;
 }
 `

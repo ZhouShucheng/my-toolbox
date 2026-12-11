@@ -264,7 +264,8 @@ async function main() {
   const page = await context.newPage()
   const consoleErrors = []
   page.on('console', (message) => {
-    if (message.type() === 'error') {
+    // 主题高级样式被沙箱拒掉时只是一条 warning，但整段样式会被丢弃，按错误处理
+    if (message.type() === 'error' || message.text().startsWith('[theme]')) {
       consoleErrors.push(message.text())
       console.error('[console]', message.text())
     }
@@ -479,6 +480,53 @@ async function main() {
       }),
       '像素主题没有铺上棋盘格底纹'
     )
+
+    // 面板、按钮、输入框、代码区都要是抖动面，不能有大块实心
+    const dithered = await page.evaluate(() => {
+      const pick = (selector) => {
+        const element = document.querySelector(selector)
+        return element ? getComputedStyle(element).backgroundImage : ''
+      }
+      return {
+        card: pick('.settings-card'),
+        button: pick('.appearance-action'),
+        select: pick('.appearance-select-wrap select'),
+        primary: pick('.btn-primary')
+      }
+    })
+    for (const [name, image] of Object.entries(dithered)) {
+      if (!image) continue
+      assert(image.includes('conic-gradient'), `像素主题的 ${name} 没有铺抖动底纹：${image}`)
+    }
+
+    // 代码区（任意路由都能命中 .code-area 规则）：像素字体 + 抖动底
+    const codeFont = await page.evaluate(() => {
+      const area = document.createElement('textarea')
+      area.className = 'code-area'
+      document.body.appendChild(area)
+      const style = getComputedStyle(area)
+      const result = {
+        family: style.fontFamily,
+        size: style.fontSize,
+        image: style.backgroundImage
+      }
+      area.remove()
+      return result
+    })
+    assert(
+      codeFont.family.includes('Fusion Pixel') && codeFont.size === '16px',
+      `代码区没有用像素字体：${JSON.stringify(codeFont)}`
+    )
+    assert(codeFont.image.includes('conic-gradient'), `代码区没有铺抖动底纹：${codeFont.image}`)
+
+    // 表单控件也是像素字体
+    const fieldFont = await page.evaluate(() => {
+      const field = document.querySelector(
+        '.settings-page input[type="email"], .settings-page input'
+      )
+      return field ? getComputedStyle(field).fontFamily : ''
+    })
+    assert(fieldFont.includes('Fusion Pixel'), `设置页输入框没有用像素字体：${fieldFont}`)
     await page.waitForFunction(() =>
       getComputedStyle(document.body).fontFamily.includes('Fusion Pixel')
     )

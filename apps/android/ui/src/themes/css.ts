@@ -17,16 +17,20 @@ export const CSS_SELECTOR_CLASSES = [
   'app-tab',
   'app-tabbar',
   'app-toast',
+  'appearance-action',
   'appearance-segmented',
   'bookmark-name',
   'bookmark-panel',
   'bookmark-row',
+  'bookmark-sticky',
   'breadcrumb',
   'btn',
   'btn-danger',
+  'btn-ghost',
   'btn-primary',
   'btn-sm',
   'code-area',
+  'history-row',
   'dialog-body',
   'dialog-card',
   'dialog-foot',
@@ -54,8 +58,12 @@ export const CSS_SELECTOR_CLASSES = [
   'tool-card-coming',
   'tool-card-head',
   'tool-card-icon',
+  'trash-row',
   'tool-title'
 ] as const
+
+/** 表单控件没有类名，单独按元素名放行；只影响外观，不改布局。 */
+export const CSS_ELEMENTS = ['input', 'textarea', 'select'] as const
 
 export const CSS_PSEUDOS = [
   ':active',
@@ -112,6 +120,7 @@ export const CSS_PROPERTIES = [
 
 const propertySet = new Set<string>(CSS_PROPERTIES)
 const classSet = new Set<string>(CSS_SELECTOR_CLASSES)
+const elementSet = new Set<string>(CSS_ELEMENTS)
 const pseudoSet = new Set<string>(CSS_PSEUDOS)
 
 /** 值里出现这些就拒绝：外部请求、CSS 变量、表达式 */
@@ -145,12 +154,21 @@ function parseSelector(list: string): { selectors: string[]; error: string } {
       return { selectors: [], error: `选择器层级太深：${selector}` }
     }
     for (const token of tokens) {
-      const match = token.match(/^\.([a-z][a-z0-9-]*)(::?[a-z-]+)?$/)
-      if (!match) return { selectors: [], error: `只允许 .类名 形式的选择器：${selector}` }
-      const [, className, pseudo] = match
-      if (!classSet.has(className)) {
-        return { selectors: [], error: `不支持的选择器 .${className}` }
+      const classMatch = token.match(/^\.([a-z][a-z0-9-]*)(::?[a-z-]+)?$/)
+      const elementMatch = classMatch ? null : token.match(/^([a-z]+)(::?[a-z-]+)?$/)
+
+      if (!classMatch && !elementMatch) {
+        return { selectors: [], error: `只允许 .类名 或表单元素名：${selector}` }
       }
+
+      if (classMatch && !classSet.has(classMatch[1])) {
+        return { selectors: [], error: `不支持的选择器 .${classMatch[1]}` }
+      }
+      if (elementMatch && !elementSet.has(elementMatch[1])) {
+        return { selectors: [], error: `不支持的元素选择器 ${elementMatch[1]}` }
+      }
+
+      const pseudo = classMatch ? classMatch[2] : elementMatch?.[2]
       if (pseudo && !pseudoSet.has(pseudo)) {
         return { selectors: [], error: `不支持的伪类 ${pseudo}` }
       }
@@ -262,6 +280,8 @@ export function normalizeThemeCss(text: string): { css: string; error: string } 
 export function cssGuideText(): string {
   return `可用选择器（只能写 .类名，可用空格表示层级，可加 ${CSS_PSEUDOS.join(' / ')}）：
 ${CSS_SELECTOR_CLASSES.map((name) => `.${name}`).join(' ')}
+
+表单控件可以直接写元素名：${CSS_ELEMENTS.join(' / ')}（例如 input, textarea::placeholder）
 
 可用属性：
 ${CSS_PROPERTIES.join(' ')}`

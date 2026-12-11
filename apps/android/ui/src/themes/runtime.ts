@@ -109,6 +109,10 @@ export function buildPackCss(pack: ThemePack, ctx: RuntimeContext = {}): string 
   const extra = pack.css?.trim()
   if (extra) {
     const parsed = parseThemeCss(extra)
+    if (parsed.error) {
+      // 校验失败时整段样式会被丢掉，主题只剩变量；这里要能看见原因
+      console.warn(`[theme] ${pack.name} 的高级样式被跳过：${parsed.error}`)
+    }
     if (!parsed.error && parsed.rules.length) {
       parts.push(serializeThemeCss(parsed.rules, ":root[data-theme='pack']"))
     }
