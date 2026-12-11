@@ -87,6 +87,7 @@ Spike A 的浏览器验证仍然有效：它证明 bundle 在非 Node 引擎下�
    - **bundle 源码不改**
 4. 官方 Flutter 没有 linux-arm64 安装包；本机是用 git tag + 局部 fetch 装的，升级时重复同一流程。
 5. `flutter_js` 会带入 `http` / `sync_http` / `http_parser`（纯 Dart，体积可忽略），已在依赖白名单里说明。
+6. `flutter_js` 的 `android/build.gradle` 把 Kotlin 固定为 1.8，与 AGP 给库模块的 Java 11 冲突；已在 `android/gradle.properties` 把 JVM target 校验降级为 warning（两者字节码都低于 App 的 17，运行时无影响）。
 
 ## 对计划的影响
 
