@@ -19,6 +19,7 @@
   --overlay: rgba(2, 6, 23, 0.58);
   --bar-bg: var(--surface);
   --bg-image: none;
+  --bg-size: auto;
   --backdrop-blur: 12px;
   --motion-scale: 1;
   --border-width: 1px;

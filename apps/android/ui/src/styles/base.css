@@ -18,6 +18,7 @@ body {
   color: var(--text);
   background-color: var(--bg);
   background-image: var(--bg-image);
+  background-size: var(--bg-size);
   transition:
     background-color calc(0.2s * var(--motion-scale)) ease,
     color calc(0.2s * var(--motion-scale)) ease;

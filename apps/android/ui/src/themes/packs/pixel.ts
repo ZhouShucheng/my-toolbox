@@ -52,19 +52,19 @@ const pixelCss = `
 .panel, .settings-card, .tool-card {
   border-color: ${FRAME};
   background: ${cornerBrackets(FRAME)}, ${PANEL};
-  box-shadow: inset 2px 2px 0 rgba(255, 255, 255, 0.08), inset -2px -2px 0 rgba(0, 0, 0, 0.6), 4px 4px 0 ${SHADE};
+  box-shadow: inset -2px -2px 0 rgba(0, 0, 0, 0.55), 4px 4px 0 ${SHADE};
 }
 
 .dialog-card {
   border-color: ${FRAME};
   background: ${cornerBrackets(YELLOW)}, ${PANEL};
-  box-shadow: inset 2px 2px 0 rgba(255, 255, 255, 0.08), inset -2px -2px 0 rgba(0, 0, 0, 0.6), 8px 8px 0 ${SHADE};
+  box-shadow: inset -2px -2px 0 rgba(0, 0, 0, 0.55), 8px 8px 0 ${SHADE};
 }
 
 .media-dialog {
   border-color: ${FRAME};
   background: ${cornerBrackets(YELLOW)}, ${PANEL};
-  box-shadow: inset 2px 2px 0 rgba(255, 255, 255, 0.08), inset -2px -2px 0 rgba(0, 0, 0, 0.6), 8px 8px 0 ${SHADE};
+  box-shadow: inset -2px -2px 0 rgba(0, 0, 0, 0.55), 8px 8px 0 ${SHADE};
 }
 
 .dialog-head {
@@ -83,23 +83,23 @@ const pixelCss = `
 .btn {
   border-color: ${FRAME};
   letter-spacing: 0.04em;
-  box-shadow: inset 2px 2px 0 rgba(255, 255, 255, 0.22), inset -2px -2px 0 rgba(0, 0, 0, 0.55), 3px 3px 0 ${SHADE};
+  box-shadow: 3px 3px 0 ${SHADE};
 }
 
 .btn:active {
   background: ${SUNK};
-  box-shadow: inset 2px 2px 0 rgba(0, 0, 0, 0.65), inset -2px -2px 0 rgba(255, 255, 255, 0.12);
+  box-shadow: inset 1px 1px 0 rgba(0, 0, 0, 0.6);
 }
 
 .btn-primary {
   border-color: ${BLACK};
   color: ${BLACK};
-  box-shadow: inset 2px 2px 0 rgba(255, 255, 255, 0.55), inset -2px -2px 0 rgba(122, 84, 0, 0.55), 3px 3px 0 ${SHADE};
+  box-shadow: 3px 3px 0 ${SHADE};
 }
 
 .btn-primary:active {
   background: #e0b625;
-  box-shadow: inset 2px 2px 0 rgba(122, 84, 0, 0.55), inset -2px -2px 0 rgba(255, 255, 255, 0.4);
+  box-shadow: inset 1px 1px 0 rgba(122, 84, 0, 0.55);
 }
 
 .media-row, .bookmark-row, .media-service {
@@ -148,7 +148,7 @@ const pixelCss = `
 
 .tool-card-coming {
   border-style: dashed;
-  background: transparent;
+  background: ${SUNK};
   box-shadow: none;
 }
 `
@@ -198,7 +198,8 @@ export const pixelPack: ThemePack = {
     '--backdrop-blur': '0px',
     '--motion-scale': '0',
     '--bg-image':
-      'repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.02) 0 1px, transparent 1px 4px), repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.01) 0 1px, transparent 1px 8px)',
+      'conic-gradient(#000000 0 90deg, #0f0f19 90deg 180deg, #000000 180deg 270deg, #0f0f19 270deg 360deg)',
+    '--bg-size': '16px 16px',
     '--font-family': PIXEL_FONT_FAMILY,
     '--font-size': '16px'
   },

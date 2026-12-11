@@ -469,6 +469,16 @@ async function main() {
 
     // 像素主题包自带字体：字体文件要真的加载进来
     await page.getByLabel('选择自定义主题').selectOption({ label: '像素（深）' })
+    assert(
+      await page.evaluate(() => {
+        const style = getComputedStyle(document.body)
+        return (
+          style.backgroundImage.includes('conic-gradient') &&
+          style.backgroundSize.replace(/\s+/g, ' ') === '16px 16px'
+        )
+      }),
+      '像素主题没有铺上棋盘格底纹'
+    )
     await page.waitForFunction(() =>
       getComputedStyle(document.body).fontFamily.includes('Fusion Pixel')
     )
@@ -594,7 +604,7 @@ async function main() {
     const defaultTokens = await themeDialog.locator('textarea.theme-textarea').inputValue()
     const defaultLines = defaultTokens.split('\n').filter((line) => line.startsWith('--'))
     assert(
-      defaultLines.length === 37,
+      defaultLines.length === 38,
       `新建主题没有默认展示全部变量（实际 ${defaultLines.length} 个）`
     )
     assert(

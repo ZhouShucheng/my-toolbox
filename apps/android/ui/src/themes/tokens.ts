@@ -15,6 +15,7 @@ export type TokenSpec =
   | { type: 'enum'; values: readonly string[] }
   | { type: 'font-family' }
   | { type: 'length'; unit: 'em' | 'px'; min: number; max: number }
+  | { type: 'size' }
 
 /** `--font-family` 的内置关键字；主题包可以用自带字体名追加。 */
 export const FONT_KEYWORDS = ['sans', 'serif', 'mono'] as const
@@ -44,6 +45,7 @@ export const THEME_TOKENS: Record<string, TokenSpec> = {
   '--overlay': { type: 'color' },
   '--bar-bg': { type: 'color' },
   '--bg-image': { type: 'gradient' },
+  '--bg-size': { type: 'size' },
   '--backdrop-blur': { type: 'length', unit: 'px', min: 0, max: 24 },
   '--motion-scale': { type: 'number', min: 0, max: 1.5 },
   '--border-width': { type: 'length', unit: 'px', min: 0, max: 4 },
@@ -225,7 +227,14 @@ export const TOKEN_DOCS: TokenDoc[] = [
     name: '--bg-image',
     label: '页面背景渐变',
     hint: 'linear-gradient(180deg, #eef2f7 0%, #f5f7fa 100%)',
-    desc: '铺在页面底色之上的渐变，只接受 linear-gradient / radial-gradient（可加 repeating-），最多 4 层用逗号分隔；拿 repeating-linear-gradient 可以铺网格线、扫描线，不需要就删掉这一行',
+    desc: '铺在页面底色之上的图案，只接受 linear / radial / conic 渐变（可加 repeating-），最多 4 层用逗号分隔；repeating-linear-gradient 铺网格线、扫描线，conic-gradient 配 --bg-size 铺像素棋盘格；不需要就删掉这一行',
+    optional: true
+  },
+  {
+    name: '--bg-size',
+    label: '背景图案尺寸',
+    hint: 'auto',
+    desc: '背景图案的平铺尺寸，2 到 2048px，可写一个或两个值；配 conic-gradient 时写 16px 16px 就是 8px 方格，不写就是 auto',
     optional: true
   },
   {
@@ -445,7 +454,7 @@ export function isValueAllowed(
       if (layers.length === 0 || layers.length > MAX_GRADIENT_LAYERS) return false
       const safe = layers.every(
         (layer) =>
-          /^(repeating-)?(linear|radial)-gradient\(/i.test(layer) &&
+          /^(repeating-)?(linear|radial|conic)-gradient\(/i.test(layer) &&
           !/url\s*\(|image-set|element\s*\(/i.test(layer)
       )
       return safe && supports('background-image', value)
@@ -457,6 +466,18 @@ export function isValueAllowed(
     }
     case 'enum':
       return spec.values.includes(value)
+    case 'size': {
+      if (value.toLowerCase() === 'auto') return true
+      const parts = value.trim().split(/\s+/)
+      if (parts.length < 1 || parts.length > 2) return false
+      const ok = parts.every((part) => {
+        const match = part.match(/^(\d+(?:\.\d+)?)px$/)
+        if (!match) return false
+        const numeric = Number(match[1])
+        return numeric >= 2 && numeric <= 2048
+      })
+      return ok && supports('background-size', value)
+    }
     case 'font-family':
       return (
         (FONT_KEYWORDS as readonly string[]).includes(value) ||
@@ -482,7 +503,7 @@ export function describeSpec(spec: TokenSpec): string {
     case 'shadow':
       return '阴影值，如 0 1px 2px rgba(0, 0, 0, 0.1)'
     case 'gradient':
-      return `linear-gradient / radial-gradient / repeating-linear-gradient / repeating-radial-gradient 开的渐变（最多 ${MAX_GRADIENT_LAYERS} 层，逗号分隔），或者 none`
+      return `linear-gradient / radial-gradient / conic-gradient（可加 repeating-）开的渐变（最多 ${MAX_GRADIENT_LAYERS} 层，逗号分隔），或者 none`
     case 'number':
       return `${spec.min} 到 ${spec.max} 之间的数字`
     case 'enum':
@@ -491,6 +512,8 @@ export function describeSpec(spec: TokenSpec): string {
       return `只能是 ${FONT_KEYWORDS.join(' / ')}`
     case 'length':
       return `${spec.min} 到 ${spec.max}${spec.unit}`
+    case 'size':
+      return '背景尺寸，如 16px 16px（2 到 2048px），或者 auto'
   }
 }
 
