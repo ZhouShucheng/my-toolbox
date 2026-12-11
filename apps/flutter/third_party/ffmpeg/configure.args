@@ -2,12 +2,13 @@
 # 不编解码、不滤镜、不联网、不带 ffprobe。
 --disable-everything
 --enable-ffmpeg
+# ffmpeg 程序依赖 avfilter；只选它需要的 11 个基础滤镜，不启用缩放/转码
+--enable-avfilter
 --disable-autodetect
 --disable-doc
 --disable-ffplay
 --disable-ffprobe
 --disable-avdevice
---disable-avfilter
 --disable-postproc
 --disable-swscale
 --disable-swresample
