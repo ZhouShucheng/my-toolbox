@@ -1,0 +1,83 @@
+# Phase 0 兼容性结论
+
+记录 Spike 的环境、已验证项和仍然存在的风险。后续阶段以本文为基线。
+
+## 环境
+
+| 项           | 版本                                            |
+| ------------ | ----------------------------------------------- |
+| 宿主         | Android 手机上的 Ubuntu，aarch64                |
+| Flutter      | 3.50.3（git tag 方式安装，官方无 arm64 压缩包） |
+| Dart         | 3.14.3                                          |
+| flutter_js   | 0.8.7                                           |
+| parse bundle | 99.8 KB（IIFE，esbuild `es2022`）               |
+
+## 已验证
+
+### 1. parse bundle 的可移植性
+
+拆包统计：
+
+```text
+fetch( / require( / Buffer. / process.   0
+crypto / TextEncoder / TextDecoder       0
+setTimeout / clearTimeout                0
+structuredClone                          0
+URL(                                     26
+AbortSignal                              2
+```
+
+结论：bundle 只依赖 `URL` 与 `signal.aborted`，网络、哈希、状态全部走注入的 `MediaHost`。**没有任何 WebView 专属 API。**
+
+### 2. 浏览器引擎跑通（Spike A）
+
+- 在 Flutter Web 构建里加载同一份 IIFE，调用 `parseInput`（B 站固定样本）
+- 输出与 Node 侧 `parse-bundle.mjs` **逐字段一致**
+- 产物：`video` + `audio（AAC_抽轨）` 两条 item，`platform=bilibili`
+
+这证明「同一份 bundle 换引擎」这条路成立。
+
+### 3. 工具链
+
+- `flutter analyze`：0 issue
+- `flutter build web`：通过；`main.dart.js` 2.0 MB，gzip 后 **0.57 MB**（在预算内）
+- 本机 `flutter run -d web-server` 可作为唯一预览方式
+
+## 关键修正：Web 不做本地解析
+
+浏览器直连 `api.bilibili.com` / 抖音 / 快手会被 CORS 拦掉（平台不返回 `Access-Control-Allow-Origin`）。旧 Web 正是靠同源 `/api/direct` 解决的。
+
+因此：
+
+- Web 的 `ParseRuntime` 实现是 **HTTP 客户端**，调同源 `/api/direct`
+- Android / iOS 才是本地引擎（QuickJS / JSC）
+- 不再需要 `dart:js_interop` 加载 bundle，Web 产物也不会多出 100 KB 脚本
+
+Spike A 的浏览器验证仍然有效：它证明 bundle 在非 Node 引擎下行为一致，但**不作为 Web 的生产实现**。
+
+## 仍未验证
+
+| 项                  | 为什么没验                                                            | 计划                                           |
+| ------------------- | --------------------------------------------------------------------- | ---------------------------------------------- |
+| QuickJS 执行 bundle | `flutter_js` 的 Linux 预编译 `.so` 是 **x86-64**，本机 arm64 加载不了 | 放到 CI 的 x64 runner 上用 `flutter test` 验证 |
+| 异步桥真实网络      | 需要 Dart 侧 HTTP 与 JS Promise 互通，Web 走不到这条路                | CI x64 + Phase 2 真机                          |
+| ffmpeg 合流         | 本机没有 Android 设备/模拟器，且 Flutter 需 Gradle                    | CI 出 APK 后真机验证                           |
+| 像素主题渲染        | Spike C 未做                                                          | Phase 1 用 golden 对比                         |
+
+## 已知约束
+
+1. **flutter_js 的 Android 侧用 CMake 编译 QuickJS**，CI 必须装 NDK + cmake，并在缓存里保留，否则每次构建很慢。
+2. QuickJS 没有 Web API，需要约 2 KB 手写 shim：`URL` / `URLSearchParams` / `AbortController` / `AbortSignal`。iOS 的 JSC 自带这些，无需 shim。
+3. `host.state` / `host.hash` 是同步接口，flutter_js 只有异步通道：
+   - `state` 改为启动注入快照 + 结束回写
+   - `hash` 用纯 JS 的 md5（约 3 KB）
+   - **bundle 源码不改**
+4. 官方 Flutter 没有 linux-arm64 安装包；本机是用 git tag + 局部 fetch 装的，升级时重复同一流程。
+5. `flutter_js` 会带入 `http` / `sync_http` / `http_parser`（纯 Dart，体积可忽略），已在依赖白名单里说明。
+
+## 对计划的影响
+
+- Phase 0 的 Gate 需要拆成两段：**Web 侧已过**；native 侧（QuickJS + 异步桥 + ffmpeg）等 CI 与真机
+- Phase 7（Web）的解析方案改为 `/api/direct`，不再实现浏览器内解析
+- Phase 2 增加两项：QuickJS shim 与 CI 的 NDK 构建
+- 主题渲染（Spike C）提前到 Phase 1 第一周，因为它决定视觉是否达标

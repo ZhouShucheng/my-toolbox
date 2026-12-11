@@ -36,11 +36,13 @@ export 'merge_stub.dart'
 
 ### 3.1 谁在哪里跑
 
-| 平台    | 引擎                  | 方式                                           |
-| ------- | --------------------- | ---------------------------------------------- |
-| Android | QuickJS（flutter_js） | 内嵌，约 1 MB                                  |
-| iOS     | JavaScriptCore        | 系统提供，0 增量                               |
-| Web     | 浏览器 JS 引擎        | `dart:js_interop` 加载同一份 IIFE，不内嵌 wasm |
+| 平台    | 引擎                  | 方式                                                       |
+| ------- | --------------------- | ---------------------------------------------------------- |
+| Android | QuickJS（flutter_js） | 内嵌，约 1 MB                                              |
+| iOS     | JavaScriptCore        | 系统提供，0 增量                                           |
+| Web     | 云端 `/api/direct`    | 平台接口无 CORS，浏览器不能直连；走同源代理，不加载 bundle |
+
+> 平台接口（B 站 / 抖音 / 快手）不返回 `Access-Control-Allow-Origin`，浏览器直连必然失败。Web 端的 `ParseRuntime` 实现是 HTTP 客户端，调用同源 `/api/direct`；Android / iOS 才是本地引擎。
 
 三端跑的是**同一份 `parse-bundle.js`**，语义一致。
 

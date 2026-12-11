@@ -4,19 +4,19 @@
 
 ## 1. 矩阵
 
-| 能力            | Android              | iOS                | Web                     | 降级行为                       |
-| --------------- | -------------------- | ------------------ | ----------------------- | ------------------------------ |
-| 解析 bundle     | QuickJS              | JavaScriptCore     | 浏览器 JS 引擎          | 无                             |
-| HTTP            | `dart:io HttpClient` | 同                 | 同（编译为 fetch）      | 无                             |
-| 后台下载        | 前台服务 + 分块      | URLSession 后台    | 不支持                  | 只做前台单流；离开页面即停     |
-| 断点续传        | 支持                 | 支持（系统接管）   | 不支持                  | 隐藏续传入口                   |
-| 合流 / 抽轨     | ffmpeg `.so`         | AVFoundation       | 不支持                  | 隐藏「下载并合并」，引导新标签 |
-| 保存到相册/下载 | MediaStore           | 分享菜单 / 照片库  | 浏览器下载              | 平台原生行为                   |
-| 通知            | NotificationCompat   | UNUserNotification | 需授权，常被拒          | 无通知，界面内提示             |
-| 凭据            | Keystore             | Keychain           | 内存 + 加密文件（受限） | 提示「凭据仅本机保存」         |
-| 文件选择        | SAF                  | UIDocumentPicker   | `<input type=file>`     | 平台原生行为                   |
-| 主题包字体      | 文件系统             | 文件系统           | 内存 / OPFS             | 会话内有效                     |
-| 剪贴板          | 原生                 | 原生               | Clipboard API           | 无                             |
+| 能力            | Android              | iOS                 | Web                           | 降级行为                       |
+| --------------- | -------------------- | ------------------- | ----------------------------- | ------------------------------ |
+| 解析            | 本地 QuickJS         | 本地 JavaScriptCore | 云端 `/api/direct`（无 CORS） | Web 解析依赖网络               |
+| HTTP            | `dart:io HttpClient` | 同                  | 同（编译为 fetch）            | 无                             |
+| 后台下载        | 前台服务 + 分块      | URLSession 后台     | 不支持                        | 只做前台单流；离开页面即停     |
+| 断点续传        | 支持                 | 支持（系统接管）    | 不支持                        | 隐藏续传入口                   |
+| 合流 / 抽轨     | ffmpeg `.so`         | AVFoundation        | 不支持                        | 隐藏「下载并合并」，引导新标签 |
+| 保存到相册/下载 | MediaStore           | 分享菜单 / 照片库   | 浏览器下载                    | 平台原生行为                   |
+| 通知            | NotificationCompat   | UNUserNotification  | 需授权，常被拒                | 无通知，界面内提示             |
+| 凭据            | Keystore             | Keychain            | 内存 + 加密文件（受限）       | 提示「凭据仅本机保存」         |
+| 文件选择        | SAF                  | UIDocumentPicker    | `<input type=file>`           | 平台原生行为                   |
+| 主题包字体      | 文件系统             | 文件系统            | 内存 / OPFS                   | 会话内有效                     |
+| 剪贴板          | 原生                 | 原生                | Clipboard API                 | 无                             |
 
 ## 2. 接口
 
@@ -87,7 +87,7 @@ if (!capabilities.downloader.background) {
 - 下载用 Blob + `<a download>`；> 64 MB 直接新标签打开，不进内存
 - 没有合流：B 站 DASH 需要「视频 + 音频」时，只提供两个文件并说明
 - 主题包字体存 OPFS；不可用时降级为会话内 `FontLoader`
-- `dart:js_interop` 加载 `parse-bundle.js`，不引入 wasm 运行时
+- 浏览器不能直连平台接口（无 CORS），解析走同源 `/api/direct`，不加载 `parse-bundle.js`
 - 首屏预算 2 MB gzip，超了就砍功能而不是加包
 
 ## 5. 权限

@@ -4,7 +4,7 @@
 
 ## 现状
 
-**文档阶段**：Dart 工程尚未生成，Phase 0 未开始。
+**Phase 0 进行中**：Flutter 3.50.3 工程已生成（android / ios / web），解析 Spike A 已在浏览器引擎跑通，native 侧待 CI 验证。详见 `docs/compatibility.md`。
 
 旧版仍然可用：
 
@@ -21,7 +21,7 @@
 
 ## 关键约束
 
-- **不用 WebView**。解析走 `flutter_js`：Android 内嵌 QuickJS（约 1 MB），iOS 用系统 JavaScriptCore（0 增量）；Web 用 `dart:js_interop` 复用浏览器 JS 引擎。
+- **不用 WebView**。解析走 `flutter_js`：Android 内嵌 QuickJS（约 1 MB），iOS 用系统 JavaScriptCore（0 增量）；Web 因平台接口无 CORS，解析走同源 `/api/direct`，不跑本地 bundle。
 - **依赖报批**。白名单见 `AGENTS.md`，新增依赖先问。
 - **平台差异只住 `lib/capabilities/`**。
 - 主题包不再执行 CSS，改为 token + 白名单样式属性（见 `docs/theming.md`）。

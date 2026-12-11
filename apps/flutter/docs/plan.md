@@ -1,6 +1,6 @@
 # Flutter 重写执行计划
 
-> 状态：计划阶段。Dart 工程尚未生成，Phase 0 未开始。
+> 状态：Phase 0 进行中。Spike A（浏览器引擎）已通过；native 侧（QuickJS / 异步桥 / ffmpeg）待 CI 与真机。结论见 `compatibility.md`。
 > 相关：`architecture.md`（怎么搭）、`capabilities.md`（三端差异）、`theming.md`（主题降级）、`decisions.md`（为什么这么选）。
 
 ## 1. 目标
@@ -20,13 +20,13 @@
 
 ## 3. 不可协商的约束
 
-| 约束               | 落地方式                                                     |
-| ------------------ | ------------------------------------------------------------ |
-| 不用 WebView       | 解析走 `flutter_js`；Web 用 `dart:js_interop` 复用浏览器引擎 |
-| 依赖报批           | 白名单 + 体积预算，新增前询问用户                            |
-| 平台差异隔离       | 只在 `lib/capabilities/`，`features` 禁止平台判断            |
-| 旧代码不污染新工程 | 独立目录、零 import、旧工程冻结                              |
-| 媒体不中转         | 只消费 CDN 直链                                              |
+| 约束               | 落地方式                                              |
+| ------------------ | ----------------------------------------------------- |
+| 不用 WebView       | 解析走 `flutter_js`；Web 因 CORS 走同源 `/api/direct` |
+| 依赖报批           | 白名单 + 体积预算，新增前询问用户                     |
+| 平台差异隔离       | 只在 `lib/capabilities/`，`features` 禁止平台判断     |
+| 旧代码不污染新工程 | 独立目录、零 import、旧工程冻结                       |
+| 媒体不中转         | 只消费 CDN 直链                                       |
 
 ## 4. 阶段
 
@@ -101,7 +101,7 @@
 
 ### Phase 7 · Web（1–2 周）
 
-- `dart:js_interop` 加载 IIFE，浏览器引擎直接执行，不内嵌 wasm
+- 解析走同源 `/api/direct`（浏览器无法直连平台接口），不加载 bundle
 - 能力降级：无后台下载、无合流、大文件新标签打开
 - Service Worker、Cloudflare Pages 部署、体积优化
 

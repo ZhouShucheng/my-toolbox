@@ -14,7 +14,7 @@ Flutter 重写版客户端，Android 优先，随后 iOS 与 Web。**不承载�
 不引入 `webview_flutter` / `flutter_inappwebview`；不用隐藏 WebView 执行 JS；不嵌 HTML 渲染任何界面。
 
 - Android / iOS：解析走 `flutter_js`（Android 内嵌 QuickJS，约 1 MB；iOS 用系统 JavaScriptCore，体积增量 0）
-- Web：用 `dart:js_interop` 直接调用浏览器已有的 JS 引擎，**不额外内嵌 QuickJS wasm**
+- Web：平台接口没有 CORS，**不跑本地 bundle**；解析走同源 `/api/direct`，由 `ParseRuntime` 的能力实现吸收（详见 `docs/compatibility.md`）
 - 某个平台 flutter_js 跑不通时先停下来问用户，不要临时换方案
 
 ### 2. 依赖要报批
@@ -62,14 +62,15 @@ docs/              # 计划、架构、能力矩阵、主题、测试、决策
 
 ## 依赖白名单
 
-| 依赖            | 用途                   | 体积（估）                       | 状态   |
-| --------------- | ---------------------- | -------------------------------- | ------ |
-| `flutter_js`    | 解析 bundle 运行时     | Android ≈1 MB；iOS 0（系统 JSC） | 已批准 |
-| `archive`       | `.tooltheme` zip 读写  | ≈100 KB，纯 Dart                 | 已批准 |
-| `path_provider` | 应用目录               | ≈30 KB                           | 已批准 |
-| `crypto`        | md5 / sha256           | ≈30 KB，纯 Dart                  | 已批准 |
-| `web`           | Web 端 js_interop 辅助 | 运行时 0                         | 已批准 |
-| 其他            | —                      | —                                | 未批准 |
+| 依赖            | 用途                                | 体积（估）                          | 状态               |
+| --------------- | ----------------------------------- | ----------------------------------- | ------------------ |
+| `flutter_js`    | 解析 bundle 运行时                  | Android ≈1 MB；iOS 0（系统 JSC）    | 已批准             |
+| `archive`       | `.tooltheme` zip 读写               | ≈100 KB，纯 Dart                    | 已批准             |
+| `path_provider` | 应用目录                            | ≈30 KB                              | 已批准             |
+| `crypto`        | md5 / sha256                        | ≈30 KB，纯 Dart                     | 已批准             |
+| `web`           | Web 端 js_interop 辅助              | 运行时 0                            | 已批准             |
+| `material_ui`   | Flutter 3.50 起 Material 官方独立包 | 与框架同源，未用图标会被 tree-shake | 已批准（模板默认） |
+| 其他            | —                                   | —                                   | 未批准             |
 
 明确不用：
 
@@ -94,6 +95,7 @@ docs/              # 计划、架构、能力矩阵、主题、测试、决策
 Phase 0 生成工程后可用：
 
 ```bash
+./scripts/sync_parse_bundle.sh   # 构建前同步 bundle（产物不提交）
 flutter analyze
 flutter test
 flutter test --update-goldens      # 重出视觉基线，需人工看图
@@ -106,14 +108,15 @@ APK 由 CI 构建，**不在手机上跑 Gradle**。
 
 ## 文档地图
 
-| 要改什么                               | 先读                   |
-| -------------------------------------- | ---------------------- |
-| 阶段拆解、验收标准、风险、变更控制     | `docs/plan.md`         |
-| 分层、数据流、异步桥、状态与错误模型   | `docs/architecture.md` |
-| 平台能力矩阵、降级规则、接口签名       | `docs/capabilities.md` |
-| 主题 token、主题包格式、CSS 迁移策略   | `docs/theming.md`      |
-| 单元 / golden / 集成测试、CI、基线更新 | `docs/testing.md`      |
-| 关键决策记录（为什么这么选）           | `docs/decisions.md`    |
+| 要改什么                               | 先读                    |
+| -------------------------------------- | ----------------------- |
+| 阶段拆解、验收标准、风险、变更控制     | `docs/plan.md`          |
+| 分层、数据流、异步桥、状态与错误模型   | `docs/architecture.md`  |
+| 平台能力矩阵、降级规则、接口签名       | `docs/capabilities.md`  |
+| 主题 token、主题包格式、CSS 迁移策略   | `docs/theming.md`       |
+| 单元 / golden / 集成测试、CI、基线更新 | `docs/testing.md`       |
+| 关键决策记录（为什么这么选）           | `docs/decisions.md`     |
+| Phase 0 兼容性结论、已知约束           | `docs/compatibility.md` |
 
 ## 完成标准
 

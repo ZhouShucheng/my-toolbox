@@ -29,7 +29,7 @@
 
 - Android：`flutter_js` 内嵌 QuickJS（约 1 MB）
 - iOS：`flutter_js` 走系统 JavaScriptCore（0 增量）
-- Web：`dart:js_interop` 加载同一份 IIFE，用浏览器自己的 JS 引擎，不内嵌 wasm 版 QuickJS
+- Web：平台接口不返回 CORS 头，浏览器直连必然失败；解析走同源 `/api/direct`（与旧 Web 一致），**不加载 bundle**
 
 **后果**
 
