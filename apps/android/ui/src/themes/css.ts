@@ -33,6 +33,7 @@ export const CSS_SELECTOR_CLASSES = [
   'form-field',
   'input',
   'media-cover',
+  'media-dialog',
   'media-row',
   'media-service',
   'media-thumb',
@@ -49,6 +50,7 @@ export const CSS_SELECTOR_CLASSES = [
   'settings-row',
   'tool-card',
   'tool-card-body',
+  'tool-card-coming',
   'tool-card-head',
   'tool-card-icon',
   'tool-title'
@@ -117,7 +119,7 @@ const BLOCKED_VALUE =
 
 const MAX_RULES = 60
 const MAX_DECLARATIONS = 12
-const MAX_VALUE_LENGTH = 200
+const MAX_VALUE_LENGTH = 360
 
 export interface CssResult {
   rules: CssRule[]
