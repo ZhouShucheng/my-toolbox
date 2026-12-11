@@ -110,7 +110,12 @@ const pixelCss = `
 }
 
 .appearance-action {
+  border-color: ${FRAME};
   background: ${ditherTile()}, ${PANEL};
+}
+
+.appearance-action:disabled {
+  opacity: 0.6;
 }
 
 .history-row, .trash-row {
@@ -183,6 +188,17 @@ input, textarea, select {
 
 .app-tab {
   letter-spacing: 0.1em;
+}
+
+.theme-quick-button {
+  border-color: ${YELLOW};
+  background: ${ditherTile(YELLOW, '#f4c437')}, ${YELLOW};
+  color: ${BLACK};
+  box-shadow: none;
+}
+
+.theme-quick-button:active {
+  background: #e0b625;
 }
 
 .app-toast {

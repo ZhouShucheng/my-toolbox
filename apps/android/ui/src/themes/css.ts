@@ -55,6 +55,7 @@ export const CSS_SELECTOR_CLASSES = [
   'settings-row',
   'tool-card',
   'tool-card-body',
+  'theme-quick-button',
   'tool-card-coming',
   'tool-card-head',
   'tool-card-icon',
