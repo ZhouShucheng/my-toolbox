@@ -58,6 +58,13 @@ const routes = [
     }
   ],
   [
+    '/x/frontend/finger/spi',
+    {
+      code: 0,
+      data: { b_3: 'test-buvid3', b_4: 'test-buvid4' }
+    }
+  ],
+  [
     '/x/player/playurl',
     {
       code: 0,
