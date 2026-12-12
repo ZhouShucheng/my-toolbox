@@ -325,3 +325,5 @@ void _report(DownloadProgress? callback, List<int> received, int total) {
   }
   callback(sum, total);
 }
+
+Downloader createDownloader() => const IoDownloader();

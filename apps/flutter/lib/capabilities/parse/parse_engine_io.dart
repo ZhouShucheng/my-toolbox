@@ -287,3 +287,5 @@ Future<_Assets> _readAssets() async {
   final host = await rootBundle.loadString('assets/js/quickjs-host.js');
   return _Assets(shims, bundle, host);
 }
+
+ParseEngine createParseEngine() => QuickJsParseEngine();

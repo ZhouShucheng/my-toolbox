@@ -50,10 +50,11 @@ abstract interface class Vault {
   Future<void> delete(String key);
 }
 
-abstract interface class Files {
-  Future<String> pickSavePath(String suggestedName);
-  Future<void> saveToDownloads(String sourcePath, String fileName);
-  Future<String?> pickImportFile();
+abstract interface class AppFiles {
+  Future<String> supportDir();
+  Future<String> downloadsDir();
+  Future<String?> readText(String path);
+  Future<void> writeText(String path, String content);
 }
 
 abstract interface class ParseEngine {
@@ -74,6 +75,8 @@ abstract interface class ParseStateStore {
   void update(Map<String, dynamic> state);  // 解析后回写
 }
 ```
+
+`AppFiles` 只覆盖应用目录与文本原子写；保存到系统「下载」/ 相册的 MediaStore、SAF 文件选择在后续阶段接入，接口不变。
 
 ## 3. 降级规则
 

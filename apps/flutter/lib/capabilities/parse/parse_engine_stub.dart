@@ -24,3 +24,5 @@ class UnsupportedParseEngine implements ParseEngine {
   @override
   Future<void> close() async {}
 }
+
+ParseEngine createParseEngine() => const UnsupportedParseEngine();

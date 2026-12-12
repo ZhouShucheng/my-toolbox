@@ -55,4 +55,12 @@ void main() {
       matchesGoldenFile('goldens/tools.png'),
     );
   });
+
+  testWidgets('解析页', (tester) async {
+    await render(tester, 0);
+    await expectLater(
+      find.byType(AppShell),
+      matchesGoldenFile('goldens/media.png'),
+    );
+  });
 }

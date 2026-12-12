@@ -16,3 +16,5 @@ class UnsupportedDownloader implements Downloader {
   @override
   Future<void> cleanup(String targetPath) async {}
 }
+
+Downloader createDownloader() => const UnsupportedDownloader();

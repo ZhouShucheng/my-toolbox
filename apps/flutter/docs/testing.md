@@ -2,20 +2,20 @@
 
 ## 1. 层次
 
-| 层          | 工具                            | 覆盖                                               |
-| ----------- | ------------------------------- | -------------------------------------------------- |
-| 纯逻辑单测  | `dart test`                     | 书签树、回收站、JSON、格式化、文件名模板、错误映射 |
-| 桥协议      | Node 模拟泵循环 + 设备自检      | 队列 / settle / 计划映射、状态快照                 |
-| Widget 测试 | `flutter test`                  | 交互、表单、降级分支                               |
-| Golden      | `flutter test --update-goldens` | 11 主题 × 5 页面 = 55 张                           |
-| 集成        | `integration_test`              | 真机：解析 → 下载 → 合流 → 保存                    |
-| 体积        | CI 脚本                         | APK / Web 产物体积预算                             |
+| 层          | 工具                            | 覆盖                                                                |
+| ----------- | ------------------------------- | ------------------------------------------------------------------- |
+| 纯逻辑单测  | `dart test`                     | 书签树、回收站、JSON、格式化、文件名模板、错误映射、任务队列 / 历史 |
+| 桥协议      | Node 模拟泵循环 + 设备自检      | 队列 / settle / 计划映射、状态快照                                  |
+| Widget 测试 | `flutter test`                  | 交互、表单、降级分支                                                |
+| Golden      | `flutter test --update-goldens` | 11 主题 × 5 页面 = 55 张                                            |
+| 集成        | `integration_test`              | 真机：解析 → 下载 → 合流 → 保存                                     |
+| 体积        | CI 脚本                         | APK / Web 产物体积预算                                              |
 
 **不再有 Playwright。** Flutter Web 渲染到 canvas，DOM 断言失效；改为 golden + 真机集成。
 
 ## 2. Golden 基线
 
-- 当前：Spike C 的 2 张（设置 / 工具），在 `test/golden/goldens/`
+- 当前：3 张（设置 / 工具 / 解析），在 `test/golden/goldens/`
 - Phase 1 扩到：浅色、深色、8 套内置、1 套全量自定义 = 11 主题 × 5 页面 = 55
 - 字体必须用 `FontLoader` 显式加载，否则图标和点阵字都会退化成方框
 - 本机没有 GPU，浏览器截图不可用（WebGL 上下文会丢），一律走 golden
@@ -26,6 +26,7 @@
 ## 3. 测试与真实平台解耦
 
 - 下载器与 `IoParseTransport` 单测用本地 `HttpServer`（支持 Range / 重定向 / Set-Cookie），不依赖平台
+- `MediaTaskStore` 单测用假 runner 与内存历史，覆盖成功 / 失败 / 取消 / 队列并发 1 / JSON 往返
 - 单测只用固定 HTML / JSON 样本
 - `scripts/check_host_bridge.mjs` 在 Node 里模拟 Dart 泵循环，验证 `quickjs-host.js` 的队列、`settle` 与 `toMediaPlan` 输出
 - 设置页「运行解析自检」在设备上跑两段：引擎 / bundle / shim / 命名 / md5 通道，以及固定样本的完整解析链路；样本由 `ParseTransport` 注入，不访问外网

@@ -4,7 +4,7 @@
 
 ## 现状
 
-**Phase 2 进行中**：工程与视觉骨架已过 Phase 0 / Spike C；解析宿主与异步桥、错误模型、MediaPlan、分块下载器已落地，设置页提供两段设备自检；ffmpeg 调用、任务队列与通知待做。详见 `docs/plan.md`。
+**Phase 2 进行中**：工程与视觉骨架已过 Phase 0 / Spike C；解析宿主与异步桥、错误模型、MediaPlan、分块下载器、任务队列 / 历史与解析页已落地；ffmpeg 调用、通知与保存到系统下载待做。详见 `docs/plan.md`。
 
 旧版仍然可用：
 

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/theme/pixel.dart';
 import '../core/widgets/pixel_pattern.dart';
+import '../features/media/media_page.dart';
 import '../features/settings/settings_page.dart';
 import '../features/tools/tools_page.dart';
 
@@ -50,11 +51,7 @@ class _AppShellState extends State<AppShell> {
                   child: IndexedStack(
                     index: _index,
                     children: const [
-                      _PlaceholderPage(
-                        icon: Icons.link,
-                        title: '解析',
-                        note: 'Spike C 暂未实现',
-                      ),
+                      MediaPage(),
                       _PlaceholderPage(
                         icon: Icons.bookmark_border,
                         title: '书签',

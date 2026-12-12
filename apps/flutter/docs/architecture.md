@@ -130,27 +130,23 @@ UI 只根据 `action` 渲染动作按钮，不解析文案。
 ## 6. 存储布局
 
 ```text
-<appSupport>/toolbox/
-  settings.json
-  bookmarks.json
-  trash.json
-  history.json
-  state/ttwid.json          # 解析会话快照
-  themes/packs/             # 已装主题包（目录，非 zip）
-  themes/fonts/             # 全局字体表
-  downloads/                # 临时与产物
-  backups/                  # 导出备份
+<appSupport>/              # path_provider 给出的应用目录
+  media-history.json       # 标题 / 平台 / 文件数 / 大小，不含分享链接
+  downloads/<taskId>/      # 下载产物，按任务隔离
 ```
+
+后续阶段的 `settings.json` / 书签 / 主题包 / `state/` 会话快照尚未落盘；解析状态目前是进程内快照，重启后重新获取。
 
 凭据不进这里：Android 走 Keystore 包装，iOS 走 Keychain。
 
 ## 7. 任务与下载
 
-- 全局并发 1（与旧版一致）
-- 大于阈值用 Range 分块（4 路），否则单流
-- 写 `.part` + `.part.json` 检查点；失败从已写 offset 继续
-- 取消清理 `.part`；启动时清理残留
-- 合流 / 抽轨在 `MediaMerger` 内串行执行，限时
+- `MediaTaskStore`：全局并发 1，新任务进队列，按提交顺序执行
+- 每个任务先解析一次 `MediaPlan`，再把有直链的资源按顺序下载
+- 进度按资源数等分，单资源内按字节；通知按 1% 节流
+- 终态（成功 / 失败 / 取消）写入 `media-history.json`，最多 50 条
+- 下载沿用 `Downloader`：大于阈值用 Range 分块（4 路），否则单流；写 `.part` 检查点
+- 抽轨音频（`url == null`）暂跳过；合流在 `MediaMerger` 接入后串行执行
 - Android 用前台服务保活，通知显示进度；iOS 用 URLSession 后台任务
 
 ## 8. 数据契约
