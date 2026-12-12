@@ -58,6 +58,21 @@ void main() {
     controller.dispose();
   });
 
+  test('自定义主题重启后仍在列表并可选中', () async {
+    final files = _MemoryFiles();
+    final first = ThemeController(files: files);
+    await first.init();
+    final result = await first.installJson(jsonEncode(_paletteJson));
+    expect(result.success, isTrue);
+    first.dispose();
+
+    final second = ThemeController(files: files);
+    await second.init();
+    expect(second.currentId, 'test-theme');
+    expect(second.themes.any((theme) => theme.id == 'test-theme'), isTrue);
+    second.dispose();
+  });
+
   test('损坏的主题状态回到像素主题', () async {
     final files = _MemoryFiles();
     files.files['/tmp/themes/themes.json'] = 'not json';

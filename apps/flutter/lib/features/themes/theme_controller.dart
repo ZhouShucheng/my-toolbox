@@ -65,6 +65,7 @@ class ThemeController extends ChangeNotifier {
     } catch (_) {
       // 主题状态损坏时回到默认主题
     }
+    _rebuildThemes();
     if (_find(_currentId) == null) _currentId = pixelThemeId;
     if (!_disposed) notifyListeners();
   }
