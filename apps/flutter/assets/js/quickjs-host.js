@@ -148,17 +148,17 @@
   }
 
   globalThis.__toolbox = {
-    config: function (json) {
-      var input = json ? JSON.parse(json) : {}
+    config: function (input) {
+      input = input || {}
       config = input
       state = input.state || {}
       credentials = input.credentials || {}
       thirdParty = input.thirdParty || null
       return 'ok'
     },
-    start: function (input, optionsJson) {
+    start: function (input, options) {
       run = { done: false, error: null, plan: null }
-      var options = optionsJson ? JSON.parse(optionsJson) : {}
+      options = options || {}
       var templates = ToolboxParse.DEFAULT_FILE_NAME_TEMPLATES
       try {
         ToolboxParse.parseInput(input, { aborted: false }, options, host).then(
@@ -191,15 +191,12 @@
       queue = []
       return JSON.stringify(items)
     },
-    settle: function (id, payloadJson) {
+    settle: function (id, payload) {
       var entry = pending[id]
       if (!entry) return 'missing'
       delete pending[id]
-      var payload
-      try {
-        payload = JSON.parse(payloadJson)
-      } catch (error) {
-        entry.reject(new Error('桥数据解析失败'))
+      if (!payload) {
+        entry.reject(new Error('桥数据为空'))
         return 'bad'
       }
       if (payload.error) {

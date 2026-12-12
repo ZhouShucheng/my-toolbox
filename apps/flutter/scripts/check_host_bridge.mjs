@@ -126,7 +126,7 @@ for (let tick = 0; tick < 200; tick += 1) {
       } catch (error) {
         payload = { error: true, code: 'RESOLVE_FAILED', message: String(error) }
       }
-      context.__toolbox.settle(request.id, JSON.stringify(payload))
+      context.__toolbox.settle(request.id, payload)
     })
   )
 }
