@@ -10,18 +10,15 @@ void main() {
     final sink = _MemorySink();
     final store = MediaTaskStore(
       runner: _FakeRunner((task, cancel, update) async {
-        task.plan = _plan();
-        task.phase = TaskPhase.downloading;
-        task.progress = 0.5;
-        update();
         task.files.add('/tmp/a.mp4');
         task.bytes = 100;
+        update();
       }),
       history: sink,
     );
     await store.init();
 
-    final task = store.submit('https://example.com/a');
+    final task = store.submit(_plan('固定样本'), {0});
     await _wait(() => task.finished);
 
     expect(task.phase, TaskPhase.done);
@@ -49,7 +46,7 @@ void main() {
     );
     await store.init();
 
-    final task = store.submit('https://example.com/bad');
+    final task = store.submit(_plan('失败样本'), {0});
     await _wait(() => task.finished);
 
     expect(task.phase, TaskPhase.failed);
@@ -63,15 +60,14 @@ void main() {
   test('队列并发固定为 1，按提交顺序执行', () async {
     final order = <String>[];
     final runner = _FakeRunner((task, cancel, update) async {
-      order.add(task.input);
+      order.add(task.displayTitle);
       await Future<void>.delayed(const Duration(milliseconds: 20));
-      task.plan = _plan();
     });
     final store = MediaTaskStore(runner: runner, history: _MemorySink());
     await store.init();
 
-    final first = store.submit('one');
-    final second = store.submit('two');
+    final first = store.submit(_plan('one'), {0});
+    final second = store.submit(_plan('two'), {0});
     await _wait(() => first.finished && second.finished);
 
     expect(runner.maxActive, 1);
@@ -81,17 +77,45 @@ void main() {
     store.dispose();
   });
 
-  test('取消在途任务', () async {
+  test('暂停后可恢复，恢复时换新的停止标记', () async {
+    var calls = 0;
     final store = MediaTaskStore(
       runner: _FakeRunner((task, cancel, update) async {
-        await cancel.whenCanceled;
-        throw const CanceledException();
+        calls += 1;
+        if (calls == 1) {
+          await cancel.whenStopped;
+          throw CanceledException(paused: cancel.isPaused);
+        }
       }),
       history: _MemorySink(),
     );
     await store.init();
 
-    final task = store.submit('https://example.com/slow');
+    final task = store.submit(_plan('暂停样本'), {0});
+    await _wait(() => task.phase == TaskPhase.downloading);
+    store.pause(task.id);
+    await _wait(() => task.phase == TaskPhase.paused);
+
+    final oldToken = task.cancel;
+    store.resume(task.id);
+    await _wait(() => task.finished);
+
+    expect(task.phase, TaskPhase.done);
+    expect(identical(task.cancel, oldToken), isFalse);
+    store.dispose();
+  });
+
+  test('取消在途任务', () async {
+    final store = MediaTaskStore(
+      runner: _FakeRunner((task, cancel, update) async {
+        await cancel.whenStopped;
+        throw CanceledException(paused: cancel.isPaused);
+      }),
+      history: _MemorySink(),
+    );
+    await store.init();
+
+    final task = store.submit(_plan('取消样本'), {0});
     store.cancel(task.id);
     await _wait(() => task.finished);
 
@@ -123,15 +147,23 @@ void main() {
   });
 }
 
-MediaPlan _plan() => const MediaPlan(
+MediaPlan _plan(String title) => MediaPlan(
   platform: 'bilibili',
   kind: MediaPlanKind.video,
-  title: '固定样本',
+  title: title,
   format: 'progressive',
   requiresMerge: false,
   authRequired: false,
-  notices: [],
-  assets: [],
+  notices: const [],
+  assets: const [
+    MediaAsset(
+      index: 0,
+      role: MediaAssetRole.video,
+      label: '720p',
+      fileName: 'video.mp4',
+      url: 'https://cdn/video.mp4',
+    ),
+  ],
 );
 
 Future<void> _wait(bool Function() predicate) async {

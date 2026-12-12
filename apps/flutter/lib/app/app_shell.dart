@@ -1,12 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../core/theme/pixel.dart';
+import '../core/theme/app_theme.dart';
 import '../core/widgets/pixel_pattern.dart';
 import '../features/media/media_page.dart';
 import '../features/settings/settings_page.dart';
 import '../features/tools/tools_page.dart';
 
-/// 四个底部标签的外壳。解析与书签在 Spike C 里只占位。
+/// 四个底部标签的外壳。书签仍是占位。
 class AppShell extends StatefulWidget {
   const AppShell({super.key, this.initialIndex = 3});
 
@@ -38,8 +38,9 @@ class _AppShellState extends State<AppShell> {
 
   @override
   Widget build(BuildContext context) {
+    final t = context.tokens;
     return Scaffold(
-      backgroundColor: Pixel.page,
+      backgroundColor: t.colors.page,
       body: Stack(
         children: [
           const Positioned.fill(child: CheckerBackground()),
@@ -71,8 +72,11 @@ class _AppShellState extends State<AppShell> {
           ),
           if (_index != 3)
             Positioned(
-              right: 12,
-              bottom: 60 + MediaQuery.paddingOf(context).bottom + 16,
+              right: t.metrics.md + 2,
+              bottom:
+                  t.metrics.tabBarHeight +
+                  MediaQuery.paddingOf(context).bottom +
+                  t.metrics.lg,
               child: const _QuickThemeButton(),
             ),
         ],
@@ -89,25 +93,32 @@ class _TabBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final t = context.tokens;
+    final pattern = t.patterns.panel;
     return Container(
       decoration: BoxDecoration(
-        border: Border(top: BorderSide(color: Pixel.frame, width: 2)),
-        boxShadow: const [
-          BoxShadow(color: Color(0x88000000), offset: Offset(0, -2)),
+        border: Border(
+          top: BorderSide(color: t.colors.frame, width: t.metrics.border),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: t.colors.page.withValues(alpha: 0.55),
+            offset: Offset(0, -t.metrics.border),
+          ),
         ],
       ),
       child: CustomPaint(
-        painter: const CheckerPainter(
-          base: Pixel.panel,
-          dot: Pixel.panelDot,
-          cell: Pixel.cell,
+        painter: CheckerPainter(
+          base: pattern.base,
+          dot: pattern.dot,
+          cell: pattern.cell,
         ),
         child: Padding(
           padding: EdgeInsets.only(
             bottom: MediaQuery.paddingOf(context).bottom,
           ),
           child: SizedBox(
-            height: 60,
+            height: t.metrics.tabBarHeight,
             child: Row(
               children: [
                 for (var i = 0; i < _AppShellState._tabs.length; i += 1)
@@ -117,15 +128,15 @@ class _TabBar extends StatelessWidget {
                       behavior: HitTestBehavior.opaque,
                       child: Center(
                         child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 3,
+                          padding: EdgeInsets.symmetric(
+                            horizontal: t.metrics.md,
+                            vertical: t.metrics.xs - 1,
                           ),
                           decoration: i == index
                               ? BoxDecoration(
                                   border: Border.all(
-                                    color: Pixel.yellow,
-                                    width: 1.5,
+                                    color: t.colors.accent,
+                                    width: t.metrics.border - 0.5,
                                   ),
                                 )
                               : null,
@@ -134,17 +145,19 @@ class _TabBar extends StatelessWidget {
                             children: [
                               Icon(
                                 _AppShellState._tabs[i].icon,
-                                size: 20,
-                                color: i == index ? Pixel.yellow : Pixel.muted,
+                                size: t.metrics.icon + 2,
+                                color: i == index
+                                    ? t.colors.accent
+                                    : t.colors.muted,
                               ),
                               const SizedBox(height: 2),
                               Text(
                                 _AppShellState._tabs[i].label,
-                                style: Pixel.button.copyWith(
-                                  fontSize: 10,
+                                style: t.type.button.copyWith(
+                                  fontSize: t.type.micro.fontSize,
                                   color: i == index
-                                      ? Pixel.yellow
-                                      : Pixel.muted,
+                                      ? t.colors.accent
+                                      : t.colors.muted,
                                 ),
                               ),
                             ],
@@ -167,14 +180,19 @@ class _QuickThemeButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final t = context.tokens;
     return Container(
-      width: 40,
-      height: 40,
+      width: t.metrics.quickButton,
+      height: t.metrics.quickButton,
       decoration: BoxDecoration(
-        color: Pixel.yellow,
-        border: Border.all(color: Pixel.page, width: 2),
+        color: t.colors.accent,
+        border: Border.all(color: t.colors.page, width: t.metrics.border),
       ),
-      child: const Icon(Icons.palette_outlined, size: 20, color: Pixel.page),
+      child: Icon(
+        Icons.palette_outlined,
+        size: t.metrics.icon + 2,
+        color: t.colors.page,
+      ),
     );
   }
 }
@@ -192,15 +210,16 @@ class _PlaceholderPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final t = context.tokens;
     return Center(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 24, color: Pixel.muted),
-          const SizedBox(height: 8),
-          Text(title, style: Pixel.section),
-          const SizedBox(height: 4),
-          Text(note, style: Pixel.small),
+          Icon(icon, size: t.metrics.icon + 6, color: t.colors.muted),
+          SizedBox(height: t.metrics.md - 2),
+          Text(title, style: t.type.heading),
+          SizedBox(height: t.metrics.xs),
+          Text(note, style: t.type.caption),
         ],
       ),
     );

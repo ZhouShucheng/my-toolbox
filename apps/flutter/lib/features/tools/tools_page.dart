@@ -1,22 +1,23 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/theme/pixel.dart';
+import '../../core/theme/app_theme.dart';
 import '../../core/widgets/pixel_controls.dart';
 import '../../core/widgets/pixel_panel.dart';
 
-/// Spike C：工具页的视觉样张。
+/// 工具页：当前是视觉样张，工具入口在后续阶段接入。
 class ToolsPage extends StatelessWidget {
   const ToolsPage({super.key});
 
   @override
   Widget build(BuildContext context) {
+    final t = context.tokens;
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 24, 20, 120),
+      padding: t.metrics.pagePadding,
       children: [
-        const Text('工具', style: Pixel.title),
-        const SizedBox(height: 6),
-        Text('离线可用的小工具，数据只在设备上处理。', style: Pixel.small.copyWith(height: 1.6)),
-        const SizedBox(height: 22),
+        Text('工具', style: t.type.display),
+        SizedBox(height: t.metrics.sm),
+        Text('离线可用的小工具，数据只在设备上处理。', style: t.type.caption),
+        SizedBox(height: t.metrics.xl),
         PixelPanel(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -25,37 +26,44 @@ class ToolsPage extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Container(
-                    width: 36,
-                    height: 36,
+                    width: t.metrics.buttonHeight,
+                    height: t.metrics.buttonHeight,
                     decoration: BoxDecoration(
-                      border: Border.all(color: Pixel.frame, width: 2),
+                      border: Border.all(
+                        color: t.colors.frame,
+                        width: t.metrics.border,
+                      ),
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.data_object,
-                      size: 18,
-                      color: Pixel.yellow,
+                      size: t.metrics.icon,
+                      color: t.colors.accent,
                     ),
                   ),
-                  const SizedBox(width: 10),
+                  SizedBox(width: t.metrics.md),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('JSON 格式化', style: Pixel.section),
-                        const SizedBox(height: 4),
+                        Text('JSON 格式化', style: t.type.heading),
+                        SizedBox(height: t.metrics.xs),
                         Text(
                           '格式化、压缩、校验 JSON，支持键名排序、草稿和错误行列定位。',
-                          style: Pixel.small.copyWith(height: 1.6),
+                          style: t.type.caption,
                         ),
                       ],
                     ),
                   ),
-                  const Icon(Icons.chevron_right, size: 18, color: Pixel.muted),
+                  Icon(
+                    Icons.chevron_right,
+                    size: t.metrics.icon,
+                    color: t.colors.muted,
+                  ),
                 ],
               ),
-              const SizedBox(height: 10),
-              Row(
-                children: const [
+              SizedBox(height: t.metrics.md),
+              const Row(
+                children: [
                   PixelChip(label: '格式化'),
                   SizedBox(width: 6),
                   PixelChip(label: '压缩'),
@@ -66,31 +74,38 @@ class ToolsPage extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(height: 16),
+        SizedBox(height: t.metrics.lg),
         DashedBox(
           child: Padding(
-            padding: const EdgeInsets.all(12),
+            padding: EdgeInsets.all(t.metrics.md + 2),
             child: Row(
               children: [
                 Container(
-                  width: 36,
-                  height: 36,
+                  width: t.metrics.buttonHeight,
+                  height: t.metrics.buttonHeight,
                   decoration: BoxDecoration(
-                    border: Border.all(color: Pixel.frame, width: 2),
+                    border: Border.all(
+                      color: t.colors.frame,
+                      width: t.metrics.border,
+                    ),
                   ),
-                  child: const Icon(Icons.add, size: 18, color: Pixel.muted),
+                  child: Icon(
+                    Icons.add,
+                    size: t.metrics.icon,
+                    color: t.colors.muted,
+                  ),
                 ),
-                const SizedBox(width: 10),
+                SizedBox(width: t.metrics.md),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
                         '更多工具',
-                        style: Pixel.section.copyWith(color: Pixel.label),
+                        style: t.type.heading.copyWith(color: t.colors.label),
                       ),
-                      const SizedBox(height: 4),
-                      Text('后续还会把 Web 上的工具继续搬进来。', style: Pixel.small),
+                      SizedBox(height: t.metrics.xs),
+                      Text('后续还会把 Web 上的工具继续搬进来。', style: t.type.caption),
                     ],
                   ),
                 ),

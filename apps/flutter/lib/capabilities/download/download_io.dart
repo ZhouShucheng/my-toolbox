@@ -25,8 +25,8 @@ class IoDownloader implements Downloader {
           onProgress: onProgress,
           cancel: cancel,
         );
-      } on CanceledException {
-        throw const DownloadCanceled();
+      } on CanceledException catch (error) {
+        throw DownloadCanceled(paused: error.paused);
       } on DownloadFailure catch (error) {
         lastError = error;
         if (i < urls.length - 1) {
@@ -206,7 +206,9 @@ class IoDownloader implements Downloader {
           return;
         } catch (error) {
           lastError = error;
-          if (error is CanceledException) throw const DownloadCanceled();
+          if (error is CanceledException) {
+            throw DownloadCanceled(paused: error.paused);
+          }
           if (attempt < 2) {
             await Future<void>.delayed(
               Duration(milliseconds: 300 * (attempt + 1)),

@@ -24,9 +24,12 @@
 
 ```dart
 abstract interface class Downloader {
-  Future<DownloadTask> start(MediaAsset asset, {void Function(int done, int total)? onProgress});
-  Future<void> cancel(String id);
-  Future<void> clearFinished();
+  Future<DownloadResult> download(
+    DownloadRequest request, {
+    DownloadProgress? onProgress,
+    CancelToken? cancel,
+  });
+  Future<void> cleanup(String targetPath);
 }
 
 abstract interface class MediaMerger {
@@ -77,6 +80,8 @@ abstract interface class ParseStateStore {
   void update(Map<String, dynamic> state);  // 解析后回写
 }
 ```
+
+下载的暂停 / 取消都由 `CancelToken` 表达：`pause()` 保留 `.part` 分块，`cancel()` 在任务结束时清理。
 
 `AppFiles` 覆盖应用目录、文本原子写与 `saveToDownloads`（Android 走 `MediaStore.Downloads`，`Download/` 根目录）。SAF 文件选择、相册分类保存与 iOS 实现后续接入，接口不变。
 

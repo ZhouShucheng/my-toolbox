@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../theme/pixel.dart';
+import '../theme/app_theme.dart';
 import 'pixel_panel.dart';
 
 /// 分段控件：带图标的选项，选中项底色更亮。
@@ -18,37 +18,45 @@ class PixelSegmented extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final t = context.tokens;
     return Container(
       decoration: BoxDecoration(
-        border: Border.all(color: Pixel.frame, width: 2),
+        border: Border.all(color: t.colors.frame, width: t.metrics.border),
       ),
       child: Row(
         children: [
           for (var index = 0; index < options.length; index += 1) ...[
-            if (index > 0) Container(width: 2, height: 36, color: Pixel.frame),
+            if (index > 0)
+              Container(
+                width: t.metrics.border,
+                height: t.metrics.buttonHeight,
+                color: t.colors.frame,
+              ),
             Expanded(
               child: GestureDetector(
                 onTap: () => onChanged(index),
                 behavior: HitTestBehavior.opaque,
                 child: Container(
-                  height: 36,
+                  height: t.metrics.buttonHeight,
                   color: index == selected
-                      ? const Color(0xFF1F1F2C)
+                      ? t.colors.shade
                       : Colors.transparent,
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Icon(
                         options[index].icon,
-                        size: 14,
-                        color: index == selected ? Pixel.text : Pixel.muted,
+                        size: t.metrics.iconSmall,
+                        color: index == selected
+                            ? t.colors.text
+                            : t.colors.muted,
                       ),
-                      const SizedBox(width: 5),
+                      SizedBox(width: t.metrics.xs + 1),
                       Text(
                         options[index].label,
                         style: index == selected
-                            ? Pixel.body.copyWith(color: Pixel.text)
-                            : Pixel.body.copyWith(color: Pixel.muted),
+                            ? t.type.body.copyWith(color: t.colors.text)
+                            : t.type.body.copyWith(color: t.colors.muted),
                       ),
                     ],
                   ),
@@ -81,27 +89,28 @@ class PixelActionButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final foreground = primary ? Pixel.page : Pixel.label;
+    final t = context.tokens;
+    final foreground = primary ? t.colors.page : t.colors.label;
     return Opacity(
       opacity: enabled ? 1 : 0.6,
       child: GestureDetector(
         onTap: enabled ? onTap : null,
         behavior: HitTestBehavior.opaque,
         child: Container(
-          height: 56,
+          height: t.metrics.buttonHeight + 20,
           decoration: BoxDecoration(
-            color: primary ? Pixel.yellow : Pixel.panel,
+            color: primary ? t.colors.accent : t.colors.panel,
             border: Border.all(
-              color: primary ? Pixel.yellow : Pixel.frame,
-              width: 2,
+              color: primary ? t.colors.accent : t.colors.frame,
+              width: t.metrics.border,
             ),
           ),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(icon, size: 18, color: foreground),
-              const SizedBox(height: 4),
-              Text(label, style: Pixel.button.copyWith(color: foreground)),
+              Icon(icon, size: t.metrics.icon, color: foreground),
+              SizedBox(height: t.metrics.xs),
+              Text(label, style: t.type.button.copyWith(color: foreground)),
             ],
           ),
         ),
@@ -110,7 +119,7 @@ class PixelActionButton extends StatelessWidget {
   }
 }
 
-/// 像素复选框：选中是黄底黑勾。
+/// 像素复选框：选中是强调色底。
 class PixelCheckbox extends StatelessWidget {
   const PixelCheckbox({
     super.key,
@@ -125,27 +134,32 @@ class PixelCheckbox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final t = context.tokens;
     return GestureDetector(
       onTap: () => onChanged(!checked),
       behavior: HitTestBehavior.opaque,
       child: Row(
         children: [
           Container(
-            width: 18,
-            height: 18,
+            width: t.metrics.icon,
+            height: t.metrics.icon,
             decoration: BoxDecoration(
-              color: checked ? Pixel.yellow : Colors.transparent,
+              color: checked ? t.colors.accent : Colors.transparent,
               border: Border.all(
-                color: checked ? Pixel.yellow : Pixel.frame,
-                width: 2,
+                color: checked ? t.colors.accent : t.colors.frame,
+                width: t.metrics.border,
               ),
             ),
             child: checked
-                ? const Icon(Icons.check, size: 12, color: Pixel.page)
+                ? Icon(
+                    Icons.check,
+                    size: t.metrics.iconSmall,
+                    color: t.colors.page,
+                  )
                 : null,
           ),
-          const SizedBox(width: 8),
-          Expanded(child: Text(label, style: Pixel.body)),
+          SizedBox(width: t.metrics.md - 2),
+          Expanded(child: Text(label, style: t.type.body)),
         ],
       ),
     );
@@ -161,15 +175,23 @@ class PixelSelect extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final t = context.tokens;
     return GestureDetector(
       onTap: onTap,
       behavior: HitTestBehavior.opaque,
       child: PixelWell(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        padding: EdgeInsets.symmetric(
+          horizontal: t.metrics.md,
+          vertical: t.metrics.sm + 2,
+        ),
         child: Row(
           children: [
-            Expanded(child: Text(value, style: Pixel.body)),
-            const Icon(Icons.expand_more, size: 16, color: Pixel.muted),
+            Expanded(child: Text(value, style: t.type.body)),
+            Icon(
+              Icons.expand_more,
+              size: t.metrics.icon,
+              color: t.colors.muted,
+            ),
           ],
         ),
       ),
@@ -192,21 +214,22 @@ class PixelField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final t = context.tokens;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: Pixel.fieldLabel),
-        const SizedBox(height: 4),
+        Text(label, style: t.type.label),
+        SizedBox(height: t.metrics.xs),
         PixelWell(
-          padding: const EdgeInsets.symmetric(horizontal: 8),
+          padding: EdgeInsets.symmetric(horizontal: t.metrics.md - 2),
           child: SizedBox(
-            height: 32,
+            height: t.metrics.fieldHeight,
             child: Align(
               alignment: Alignment.centerLeft,
               child: Text(
                 obscure ? '••••••••' : value,
-                style: Pixel.body.copyWith(
-                  color: value.isEmpty ? Pixel.muted : Pixel.text,
+                style: t.type.body.copyWith(
+                  color: value.isEmpty ? t.colors.muted : t.colors.text,
                 ),
               ),
             ),
@@ -234,24 +257,25 @@ class PixelButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final t = context.tokens;
     final button = GestureDetector(
       onTap: onTap,
       behavior: HitTestBehavior.opaque,
       child: Container(
-        height: 36,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
+        height: t.metrics.buttonHeight,
+        padding: EdgeInsets.symmetric(horizontal: t.metrics.lg),
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: primary ? Pixel.yellow : Pixel.sunk,
+          color: primary ? t.colors.accent : t.colors.sunk,
           border: Border.all(
-            color: primary ? Pixel.yellow : Pixel.frame,
-            width: 2,
+            color: primary ? t.colors.accent : t.colors.frame,
+            width: t.metrics.border,
           ),
         ),
         child: Text(
           label,
-          style: Pixel.button.copyWith(
-            color: primary ? Pixel.page : Pixel.label,
+          style: t.type.button.copyWith(
+            color: primary ? t.colors.page : t.colors.label,
           ),
         ),
       ),
@@ -268,12 +292,16 @@ class PixelChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final t = context.tokens;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-      decoration: BoxDecoration(
-        border: Border.all(color: Pixel.frame, width: 1),
+      padding: EdgeInsets.symmetric(
+        horizontal: t.metrics.sm,
+        vertical: t.metrics.xs / 2,
       ),
-      child: Text(label, style: Pixel.small.copyWith(color: Pixel.label)),
+      decoration: BoxDecoration(
+        border: Border.all(color: t.colors.frame, width: t.metrics.border / 2),
+      ),
+      child: Text(label, style: t.type.caption.copyWith(color: t.colors.label)),
     );
   }
 }

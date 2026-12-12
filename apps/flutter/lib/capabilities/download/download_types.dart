@@ -36,9 +36,11 @@ class DownloadResult {
   final int bytes;
 }
 
-/// 用户取消。
+/// 用户取消或暂停。
 class DownloadCanceled implements Exception {
-  const DownloadCanceled();
+  const DownloadCanceled({this.paused = false});
+
+  final bool paused;
 }
 
 /// 下载失败：`code` 与解析错误码同构，便于 UI 统一处理。

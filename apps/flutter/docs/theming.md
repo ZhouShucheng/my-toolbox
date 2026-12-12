@@ -1,5 +1,18 @@
 # 主题系统
 
+## 0. 代码里的主题层
+
+```text
+lib/core/theme/app_theme.dart     # AppTheme 接口、ThemeTokens、AppThemeScope
+lib/core/theme/themes/            # 所有主题实现（当前只有 pixel_dark.dart）
+lib/core/theme/themes/registry.dart
+```
+
+- `ThemeTokens` 分四组：`colors`（色板）、`type`（字体与字号）、`metrics`（描边 / 阴影 / 间距 / 控件尺寸）、`patterns`（底纹）
+- 页面与组件**只允许**通过 `final t = context.tokens;` 取样式，不写死颜色、字号、间距、图标尺寸
+- 新增主题：实现 `AppTheme`（id / name / tokens）→ 放进 `themes/` → 在 `registry.dart` 注册
+- 主题切换只需要在根部替换 `AppThemeScope.theme`；`AppThemeScope` 会把变更传给整棵树
+
 ## 1. 与旧版的差异
 
 | 项        | 旧版（Vue）              | 新版（Flutter）                  |

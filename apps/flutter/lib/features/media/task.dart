@@ -8,51 +8,55 @@ import '../../core/media/cancel.dart';
 import '../../core/media/failure.dart';
 import '../../core/media/plan.dart';
 
-enum TaskPhase { queued, parsing, downloading, done, failed, canceled }
+enum TaskPhase { queued, downloading, paused, done, failed, canceled }
 
-/// 一次解析 / 下载任务。`input` 只在内存里，不写进历史。
+/// 一次下载任务。任务只下载用户选中的资源，不再触发解析。
 class MediaTask {
-  MediaTask({required this.id, required this.input, required this.createdAt});
+  MediaTask({
+    required this.id,
+    required this.plan,
+    required this.selectedIndices,
+    required this.createdAt,
+    this.selectedCover = false,
+  });
 
   final String id;
-  final String input;
+  final MediaPlan plan;
+  final Set<int> selectedIndices;
+  final bool selectedCover;
   final DateTime createdAt;
 
-  final CancelToken cancel = CancelToken();
   final List<String> files = [];
 
-  /// 非致命问题（例如保存到系统下载失败、资源被跳过）。
-  final List<String> warnings = [];
+  /// 已完成的资源下标；暂停后恢复时跳过它们。
+  final Set<int> completedIndices = {};
 
+  CancelToken cancel = CancelToken();
   TaskPhase phase = TaskPhase.queued;
-  MediaPlan? plan;
   double progress = 0;
   int expectedFiles = 0;
   int bytes = 0;
+  bool coverCompleted = false;
   String? errorCode;
   String? errorMessage;
   String? errorHint;
   DateTime? finishedAt;
+  final List<String> warnings = [];
 
   bool get active =>
-      phase == TaskPhase.queued ||
-      phase == TaskPhase.parsing ||
-      phase == TaskPhase.downloading;
+      phase == TaskPhase.queued || phase == TaskPhase.downloading;
 
-  bool get finished => !active;
+  bool get finished =>
+      phase == TaskPhase.done ||
+      phase == TaskPhase.failed ||
+      phase == TaskPhase.canceled;
 
-  String get displayTitle {
-    final title = plan?.title;
-    if (title != null && title.isNotEmpty) return title;
-    return switch (phase) {
-      TaskPhase.failed => '解析失败',
-      TaskPhase.canceled => '已取消',
-      _ => '解析中…',
-    };
-  }
+  bool get paused => phase == TaskPhase.paused;
+
+  String get displayTitle => plan.title.isNotEmpty ? plan.title : '未命名作品';
 }
 
-/// 任务的执行者：生产实现走解析引擎 + 下载器，测试里换成假实现。
+/// 任务的执行者：生产实现走下载器，测试里换成假实现。
 abstract interface class MediaTaskRunner {
   Future<void> run(
     MediaTask task, {
@@ -156,7 +160,7 @@ class JsonMediaHistorySink implements MediaHistorySink {
   }
 }
 
-/// 并发固定为 1 的任务队列；成功与失败的终态都写进历史。
+/// 并发固定为 1 的任务队列；支持暂停 / 恢复 / 取消。
 class MediaTaskStore extends ChangeNotifier {
   MediaTaskStore({required this.runner, required this.history});
 
@@ -171,21 +175,29 @@ class MediaTaskStore extends ChangeNotifier {
   bool _busy = false;
   bool _disposed = false;
 
+  int get unfinishedCount =>
+      tasks.where((task) => task.active || task.paused).length;
+
   Future<void> init() async {
     final loaded = await history.load();
     if (_disposed) return;
-    // 加载期间可能有任务已经完成并写入，不能把它清掉。
     if (entries.isEmpty) {
       entries.addAll(loaded.take(historyLimit));
       _notify();
     }
   }
 
-  MediaTask submit(String input) {
+  MediaTask submit(
+    MediaPlan plan,
+    Set<int> selectedIndices, {
+    bool cover = false,
+  }) {
     final now = DateTime.now();
     final task = MediaTask(
       id: '${now.millisecondsSinceEpoch}-${_seq++}',
-      input: input.trim(),
+      plan: plan,
+      selectedIndices: Set.of(selectedIndices),
+      selectedCover: cover,
       createdAt: now,
     );
     tasks.insert(0, task);
@@ -194,15 +206,49 @@ class MediaTaskStore extends ChangeNotifier {
     return task;
   }
 
-  void cancel(String id) {
-    for (final task in tasks) {
-      if (task.id == id) task.cancel.cancel();
+  void pause(String id) {
+    final task = _find(id);
+    if (task == null || !task.active) return;
+    if (task.phase == TaskPhase.queued) {
+      task.phase = TaskPhase.paused;
+      _notify();
+      return;
     }
+    task.cancel.pause();
+  }
+
+  void resume(String id) {
+    final task = _find(id);
+    if (task == null || !task.paused) return;
+    task.cancel = CancelToken();
+    task.phase = TaskPhase.queued;
+    _notify();
+    unawaited(_pump());
+  }
+
+  void cancel(String id) {
+    final task = _find(id);
+    if (task == null || task.finished) return;
+    if (task.phase == TaskPhase.queued || task.phase == TaskPhase.paused) {
+      task.phase = TaskPhase.canceled;
+      task.finishedAt = DateTime.now();
+      _record(task);
+      _notify();
+      return;
+    }
+    task.cancel.cancel();
   }
 
   void removeFinished() {
     tasks.removeWhere((task) => task.finished);
     _notify();
+  }
+
+  MediaTask? _find(String id) {
+    for (final task in tasks) {
+      if (task.id == id) return task;
+    }
+    return null;
   }
 
   Future<void> _pump() async {
@@ -212,7 +258,7 @@ class MediaTaskStore extends ChangeNotifier {
       while (!_disposed) {
         final task = _nextQueued();
         if (task == null) break;
-        task.phase = TaskPhase.parsing;
+        task.phase = TaskPhase.downloading;
         _notify();
         try {
           await runner.run(task, cancel: task.cancel, onUpdate: _notify);
@@ -228,8 +274,8 @@ class MediaTaskStore extends ChangeNotifier {
             task.errorMessage = failure.message;
             task.errorHint = failure.hint ?? hintFor(failure.code);
           }
-        } on CanceledException {
-          task.phase = TaskPhase.canceled;
+        } on CanceledException catch (error) {
+          task.phase = error.paused ? TaskPhase.paused : TaskPhase.canceled;
         } catch (error) {
           task.phase = TaskPhase.failed;
           task.errorCode = 'INTERNAL';
@@ -237,8 +283,10 @@ class MediaTaskStore extends ChangeNotifier {
           task.errorHint = hintFor('INTERNAL');
         }
         if (task.phase == TaskPhase.done) task.progress = 1;
-        task.finishedAt = DateTime.now();
-        _record(task);
+        if (task.phase != TaskPhase.paused) {
+          task.finishedAt = DateTime.now();
+          _record(task);
+        }
         _notify();
       }
     } finally {
@@ -254,14 +302,14 @@ class MediaTaskStore extends ChangeNotifier {
   }
 
   void _record(MediaTask task) {
-    if (_disposed) return;
+    if (_disposed || task.phase == TaskPhase.paused) return;
     final plan = task.plan;
     entries.insert(
       0,
       MediaHistoryEntry(
-        title: plan?.title.isNotEmpty == true ? plan!.title : task.displayTitle,
-        platform: plan?.platform ?? '',
-        kind: plan?.kind.name ?? '',
+        title: plan.title.isNotEmpty ? plan.title : task.displayTitle,
+        platform: plan.platform,
+        kind: plan.kind.name,
         state: task.phase,
         createdAt: task.createdAt,
         files: task.files.length,

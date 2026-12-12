@@ -1,36 +1,51 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../theme/pixel.dart';
+import '../theme/app_theme.dart';
 import 'pixel_pattern.dart';
 
-/// 像素面板：2px 描边 + 抖动底 + 角落括角 + 硬投影。
+/// 像素面板：描边 + 抖动底 + 角落括角 + 硬投影，全部来自主题 token。
 class PixelPanel extends StatelessWidget {
   const PixelPanel({
     super.key,
     required this.child,
     this.padding = const EdgeInsets.all(14),
-    this.bracket = Pixel.frame,
+    this.bracket,
     this.shadow = true,
   });
 
   final Widget child;
   final EdgeInsets padding;
-  final Color bracket;
+  final Color? bracket;
   final bool shadow;
 
   @override
   Widget build(BuildContext context) {
+    final t = context.tokens;
+    final pattern = t.patterns.panel;
     return Container(
       decoration: BoxDecoration(
-        color: Pixel.panel,
-        border: Border.all(color: Pixel.frame, width: 2),
+        color: t.colors.panel,
+        border: Border.all(color: t.colors.frame, width: t.metrics.border),
         boxShadow: shadow
-            ? const [BoxShadow(color: Pixel.shade, offset: Offset(4, 4))]
+            ? [
+                BoxShadow(
+                  color: t.colors.shade,
+                  offset: Offset(t.metrics.shadow, t.metrics.shadow),
+                ),
+              ]
             : null,
       ),
       child: CustomPaint(
-        painter: const CheckerPainter(base: Pixel.panel, dot: Pixel.panelDot),
-        foregroundPainter: BracketsPainter(color: bracket),
+        painter: CheckerPainter(
+          base: pattern.base,
+          dot: pattern.dot,
+          cell: pattern.cell,
+        ),
+        foregroundPainter: BracketsPainter(
+          color: bracket ?? t.colors.frame,
+          length: t.metrics.bracket,
+          thickness: t.metrics.border,
+        ),
         child: Padding(padding: padding, child: child),
       ),
     );
@@ -50,15 +65,24 @@ class PixelWell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final t = context.tokens;
+    final pattern = t.patterns.field;
     return Container(
       decoration: BoxDecoration(
-        border: Border.all(color: Pixel.frame, width: 2),
-        boxShadow: const [
-          BoxShadow(color: Color(0x66000000), offset: Offset(2, 2)),
+        border: Border.all(color: t.colors.frame, width: t.metrics.border),
+        boxShadow: [
+          BoxShadow(
+            color: t.colors.page.withValues(alpha: 0.4),
+            offset: Offset(t.metrics.shadow / 2, t.metrics.shadow / 2),
+          ),
         ],
       ),
       child: CustomPaint(
-        painter: const CheckerPainter(base: Pixel.field, dot: Pixel.fieldDot),
+        painter: CheckerPainter(
+          base: pattern.base,
+          dot: pattern.dot,
+          cell: pattern.cell,
+        ),
         child: Padding(padding: padding, child: child),
       ),
     );
@@ -73,10 +97,19 @@ class DashedBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final t = context.tokens;
+    final pattern = t.patterns.sunk;
     return CustomPaint(
-      painter: const _DashedPainter(color: Pixel.frame),
+      painter: _DashedPainter(
+        color: t.colors.frame,
+        thickness: t.metrics.border,
+      ),
       child: CustomPaint(
-        painter: const CheckerPainter(base: Pixel.sunk, dot: Pixel.sunkDot),
+        painter: CheckerPainter(
+          base: pattern.base,
+          dot: pattern.dot,
+          cell: pattern.cell,
+        ),
         child: child,
       ),
     );
@@ -84,16 +117,17 @@ class DashedBox extends StatelessWidget {
 }
 
 class _DashedPainter extends CustomPainter {
-  const _DashedPainter({required this.color});
+  const _DashedPainter({required this.color, required this.thickness});
 
   final Color color;
+  final double thickness;
 
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
       ..color = color
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 2;
+      ..strokeWidth = thickness;
     const dash = 6.0;
     const gap = 4.0;
     final rect = Offset.zero & size;
@@ -122,5 +156,6 @@ class _DashedPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_DashedPainter old) => old.color != color;
+  bool shouldRepaint(_DashedPainter old) =>
+      old.color != color || old.thickness != thickness;
 }

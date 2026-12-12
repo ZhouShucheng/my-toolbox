@@ -1,80 +1,136 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:toolbox_app/capabilities/download/download_types.dart';
 import 'package:toolbox_app/capabilities/files/app_files.dart';
-import 'package:toolbox_app/capabilities/parse/parse_engine.dart';
-import 'package:toolbox_app/core/media/failure.dart';
 import 'package:toolbox_app/core/media/plan.dart';
 import 'package:toolbox_app/features/media/task.dart';
 import 'package:toolbox_app/features/media/task_runner.dart';
 
 void main() {
-  test('解析后只下载有直链的资源，保存到下载并清理副本', () async {
+  test('只下载选中的资源，保存到下载并清理副本', () async {
     final files = _FakeFiles();
     final downloader = _FakeDownloader();
-    final runner = DefaultMediaTaskRunner(
-      engine: _FakeEngine(_plan()),
-      downloader: downloader,
-      files: files,
-    );
-    final task = MediaTask(id: 't1', input: 'input', createdAt: DateTime.now());
+    final runner = DefaultMediaTaskRunner(downloader: downloader, files: files);
+    final task = _task(selected: {0, 2});
 
     await runner.run(task, cancel: task.cancel, onUpdate: () {});
 
-    expect(task.plan, isNotNull);
-    expect(downloader.requests, hasLength(1));
-    expect(downloader.requests.single.headers['referer'], 'https://b.com/');
-    expect(downloader.requests.single.backupUrls, ['https://cdn/v2.mp4']);
-    expect(task.files, ['Download/video.mp4']);
-    expect(files.deleted, ['/base/t1/video.mp4']);
+    expect(downloader.requests, hasLength(2));
+    expect(downloader.requests.first.headers['referer'], 'https://b.com/');
+    expect(task.completedIndices, {0, 2});
+    expect(task.files, ['Download/video.mp4', 'Download/image.jpg']);
+    expect(files.deleted, hasLength(2));
     expect(task.progress, 1);
     expect(task.warnings, isEmpty);
   });
 
-  test('保存到下载失败时保留应用目录副本并记一条警告', () async {
-    final files = _FakeFiles()..failSave = true;
+  test('抽轨音频跳过并记一条警告', () async {
+    final downloader = _FakeDownloader();
     final runner = DefaultMediaTaskRunner(
-      engine: _FakeEngine(_plan()),
-      downloader: _FakeDownloader(),
-      files: files,
+      downloader: downloader,
+      files: _FakeFiles(),
     );
-    final task = MediaTask(id: 't2', input: 'input', createdAt: DateTime.now());
+    final task = _task(selected: {0, 3});
 
     await runner.run(task, cancel: task.cancel, onUpdate: () {});
 
-    expect(task.files, ['/base/t2/video.mp4']);
+    expect(downloader.requests, hasLength(1));
+    expect(task.warnings.single, contains('音轨处理'));
+  });
+
+  test('封面作为独立资源下载', () async {
+    final downloader = _FakeDownloader();
+    final runner = DefaultMediaTaskRunner(
+      downloader: downloader,
+      files: _FakeFiles(),
+    );
+    final task = _task(selected: {0}, cover: true);
+
+    await runner.run(task, cancel: task.cancel, onUpdate: () {});
+
+    expect(downloader.requests, hasLength(2));
+    expect(downloader.requests.last.url, 'https://i0.hdslb.com/cover.jpg');
+    expect(task.coverCompleted, isTrue);
+    expect(task.files.last, 'Download/固定样本_封面.jpg');
+  });
+
+  test('保存失败时保留应用目录副本并记警告', () async {
+    final files = _FakeFiles()..failSave = true;
+    final runner = DefaultMediaTaskRunner(
+      downloader: _FakeDownloader(),
+      files: files,
+    );
+    final task = _task(selected: {0});
+
+    await runner.run(task, cancel: task.cancel, onUpdate: () {});
+
+    expect(task.files, ['/base/t1/video.mp4']);
     expect(files.deleted, isEmpty);
     expect(task.warnings.single, contains('保存到系统「下载」失败'));
   });
 
-  test('没有可直连资源时报 NO_MEDIA', () async {
+  test('暂停时保留分块、不做清理', () async {
+    final downloader = _FakeDownloader()..pauseOnCall = true;
     final runner = DefaultMediaTaskRunner(
-      engine: _FakeEngine(_audioOnlyPlan()),
-      downloader: _FakeDownloader(),
+      downloader: downloader,
       files: _FakeFiles(),
     );
-    final task = MediaTask(id: 't3', input: 'input', createdAt: DateTime.now());
+    final task = _task(selected: {0});
 
     await expectLater(
       runner.run(task, cancel: task.cancel, onUpdate: () {}),
       throwsA(
-        isA<MediaFailure>().having(
-          (failure) => failure.code,
-          'code',
-          'NO_MEDIA',
+        isA<CanceledException>().having(
+          (error) => error.paused,
+          'paused',
+          isTrue,
         ),
       ),
     );
+    expect(downloader.cleanups, 0);
   });
+
+  test('取消时清理未完成的分块', () async {
+    final downloader = _FakeDownloader()..cancelOnCall = true;
+    final runner = DefaultMediaTaskRunner(
+      downloader: downloader,
+      files: _FakeFiles(),
+    );
+    final task = _task(selected: {0});
+
+    await expectLater(
+      runner.run(task, cancel: task.cancel, onUpdate: () {}),
+      throwsA(
+        isA<CanceledException>().having(
+          (error) => error.paused,
+          'paused',
+          isFalse,
+        ),
+      ),
+    );
+    expect(downloader.cleanups, 1);
+  });
+}
+
+MediaTask _task({required Set<int> selected, bool cover = false}) {
+  final now = DateTime.now();
+  return MediaTask(
+    id: 't1',
+    plan: _plan(),
+    selectedIndices: selected,
+    selectedCover: cover,
+    createdAt: now,
+  );
 }
 
 MediaPlan _plan() => const MediaPlan(
   platform: 'bilibili',
   kind: MediaPlanKind.video,
   title: '固定样本',
-  format: 'progressive',
+  format: 'dash',
   requiresMerge: false,
   authRequired: false,
   notices: [],
+  cover: 'https://i0.hdslb.com/cover.jpg',
   assets: [
     MediaAsset(
       index: 0,
@@ -82,31 +138,26 @@ MediaPlan _plan() => const MediaPlan(
       label: '720p',
       fileName: 'video.mp4',
       url: 'https://cdn/video.mp4',
-      backupUrls: ['https://cdn/v2.mp4'],
       headers: {'referer': 'https://b.com/'},
-      size: 1234,
+      size: 1000,
     ),
     MediaAsset(
       index: 1,
       role: MediaAssetRole.audio,
-      label: '音频（AAC_抽轨）',
+      label: '音频（AAC）',
       fileName: 'audio.m4a',
-      extractFromIndex: 0,
+      url: 'https://cdn/audio.m4a',
     ),
-  ],
-);
-
-MediaPlan _audioOnlyPlan() => const MediaPlan(
-  platform: 'bilibili',
-  kind: MediaPlanKind.video,
-  title: '只有抽轨音频',
-  format: 'dash',
-  requiresMerge: true,
-  authRequired: false,
-  notices: [],
-  assets: [
     MediaAsset(
-      index: 0,
+      index: 2,
+      role: MediaAssetRole.image,
+      label: '图片 1',
+      fileName: 'image.jpg',
+      url: 'https://cdn/image.jpg',
+      headers: {'referer': 'https://b.com/'},
+    ),
+    MediaAsset(
+      index: 3,
       role: MediaAssetRole.audio,
       label: '音频（AAC_抽轨）',
       fileName: 'audio.m4a',
@@ -115,24 +166,11 @@ MediaPlan _audioOnlyPlan() => const MediaPlan(
   ],
 );
 
-class _FakeEngine implements ParseEngine {
-  _FakeEngine(this.plan);
-
-  final MediaPlan plan;
-
-  @override
-  Future<MediaPlan> resolve(
-    String input, {
-    ParseOptions options = const ParseOptions(),
-    CancelToken? cancel,
-  }) async => plan;
-
-  @override
-  Future<void> close() async {}
-}
-
 class _FakeDownloader implements Downloader {
   final List<DownloadRequest> requests = [];
+  bool pauseOnCall = false;
+  bool cancelOnCall = false;
+  int cleanups = 0;
 
   @override
   Future<DownloadResult> download(
@@ -141,13 +179,21 @@ class _FakeDownloader implements Downloader {
     CancelToken? cancel,
   }) async {
     requests.add(request);
-    onProgress?.call(600, 1234);
-    onProgress?.call(1234, 1234);
-    return DownloadResult(path: request.targetPath, bytes: 1234);
+    if (pauseOnCall) {
+      cancel?.pause();
+      throw const DownloadCanceled(paused: true);
+    }
+    if (cancelOnCall) {
+      cancel?.cancel();
+      throw const DownloadCanceled();
+    }
+    onProgress?.call(600, 1000);
+    onProgress?.call(1000, 1000);
+    return DownloadResult(path: request.targetPath, bytes: 1000);
   }
 
   @override
-  Future<void> cleanup(String targetPath) async {}
+  Future<void> cleanup(String targetPath) async => cleanups += 1;
 }
 
 class _FakeFiles implements AppFiles {

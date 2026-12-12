@@ -1,0 +1,303 @@
+import 'package:material_ui/material_ui.dart';
+
+/// 一套主题的全部样式 token。
+///
+/// 页面与组件**只允许**通过 [ThemeTokens] 取样式，不直接写颜色、字号、间距；
+/// 新增主题时实现 [AppTheme] 并把 token 放进 `themes/` 目录。
+class ThemeTokens {
+  const ThemeTokens({
+    required this.colors,
+    required this.type,
+    required this.metrics,
+    required this.patterns,
+  });
+
+  final AppColors colors;
+  final AppType type;
+  final AppMetrics metrics;
+  final AppPatterns patterns;
+}
+
+class AppColors {
+  const AppColors({
+    required this.page,
+    required this.pageDot,
+    required this.panel,
+    required this.panelDot,
+    required this.sunk,
+    required this.sunkDot,
+    required this.frame,
+    required this.shade,
+    required this.accent,
+    required this.accentDark,
+    required this.success,
+    required this.danger,
+    required this.text,
+    required this.muted,
+    required this.label,
+    required this.field,
+    required this.fieldDot,
+    required this.focus,
+  });
+
+  final Color page;
+  final Color pageDot;
+  final Color panel;
+  final Color panelDot;
+  final Color sunk;
+  final Color sunkDot;
+  final Color frame;
+  final Color shade;
+  final Color accent;
+  final Color accentDark;
+  final Color success;
+  final Color danger;
+  final Color text;
+  final Color muted;
+  final Color label;
+  final Color field;
+  final Color fieldDot;
+  final Color focus;
+}
+
+class AppType {
+  const AppType({
+    required this.family,
+    required this.display,
+    required this.heading,
+    required this.body,
+    required this.caption,
+    required this.label,
+    required this.button,
+    required this.micro,
+  });
+
+  final String family;
+  final TextStyle display;
+  final TextStyle heading;
+  final TextStyle body;
+  final TextStyle caption;
+  final TextStyle label;
+  final TextStyle button;
+  final TextStyle micro;
+}
+
+class AppMetrics {
+  const AppMetrics({
+    required this.border,
+    required this.shadow,
+    required this.bracket,
+    required this.cell,
+    required this.xs,
+    required this.sm,
+    required this.md,
+    required this.lg,
+    required this.xl,
+    required this.pagePadding,
+    required this.buttonHeight,
+    required this.fieldHeight,
+    required this.iconSmall,
+    required this.icon,
+    required this.progressHeight,
+    required this.coverThumb,
+    required this.historyThumb,
+    required this.tabBarHeight,
+    required this.quickButton,
+  });
+
+  /// 描边宽度。
+  final double border;
+
+  /// 硬投影偏移。
+  final double shadow;
+
+  /// 面板角落括角长度。
+  final double bracket;
+
+  /// 棋盘格边长。
+  final double cell;
+
+  // 间距阶梯
+  final double xs;
+  final double sm;
+  final double md;
+  final double lg;
+  final double xl;
+
+  final EdgeInsets pagePadding;
+  final double buttonHeight;
+  final double fieldHeight;
+  final double iconSmall;
+  final double icon;
+  final double progressHeight;
+  final double coverThumb;
+  final double historyThumb;
+  final double tabBarHeight;
+  final double quickButton;
+
+  double get radius => 0;
+}
+
+class AppPattern {
+  const AppPattern({required this.base, required this.dot, this.cell = 8});
+
+  final Color base;
+  final Color dot;
+  final double cell;
+}
+
+class AppPatterns {
+  const AppPatterns({
+    required this.page,
+    required this.panel,
+    required this.sunk,
+    required this.field,
+  });
+
+  final AppPattern page;
+  final AppPattern panel;
+  final AppPattern sunk;
+  final AppPattern field;
+}
+
+/// 主题实现接口。新增主题只需要实现这三项，并在 `themes/registry.dart` 注册。
+abstract interface class AppTheme {
+  String get id;
+  String get name;
+  ThemeTokens get tokens;
+}
+
+/// 把当前主题挂到 widget 树上；页面用 `context.tokens` 取。
+class AppThemeScope extends InheritedWidget {
+  const AppThemeScope({super.key, required this.theme, required super.child});
+
+  final AppTheme theme;
+
+  static AppTheme of(BuildContext context) {
+    return context.dependOnInheritedWidgetOfExactType<AppThemeScope>()?.theme ??
+        _fallback;
+  }
+
+  static ThemeTokens tokensOf(BuildContext context) => of(context).tokens;
+
+  @override
+  bool updateShouldNotify(AppThemeScope oldWidget) => oldWidget.theme != theme;
+
+  static const AppTheme _fallback = _DefaultTheme();
+}
+
+extension AppThemeContext on BuildContext {
+  ThemeTokens get tokens => AppThemeScope.tokensOf(this);
+}
+
+/// 极端情况下（例如脱离 App 单独渲染组件）使用的兜底主题。
+class _DefaultTheme implements AppTheme {
+  const _DefaultTheme();
+
+  @override
+  String get id => 'fallback';
+
+  @override
+  String get name => '默认';
+
+  @override
+  ThemeTokens get tokens => const ThemeTokens(
+    colors: AppColors(
+      page: Color(0xFF000000),
+      pageDot: Color(0xFF0F0F19),
+      panel: Color(0xFF14141D),
+      panelDot: Color(0xFF1A1A26),
+      sunk: Color(0xFF0B0B12),
+      sunkDot: Color(0xFF14141F),
+      frame: Color(0xFF6A6A99),
+      shade: Color(0xFF26263C),
+      accent: Color(0xFFFFD23F),
+      accentDark: Color(0xFFF4C437),
+      success: Color(0xFF5CFF8F),
+      danger: Color(0xFFFF5A5F),
+      text: Color(0xFFDCDCF0),
+      muted: Color(0xFF8E8EA8),
+      label: Color(0xFFB4B4CC),
+      field: Color(0xFF20202E),
+      fieldDot: Color(0xFF272738),
+      focus: Color(0xFF38E8FF),
+    ),
+    type: AppType(
+      family: 'FusionPixel',
+      display: TextStyle(
+        fontFamily: 'FusionPixel',
+        fontSize: 28,
+        height: 1.2,
+        letterSpacing: 3,
+        fontWeight: FontWeight.w700,
+        color: Color(0xFFDCDCF0),
+      ),
+      heading: TextStyle(
+        fontFamily: 'FusionPixel',
+        fontSize: 15,
+        height: 1.2,
+        letterSpacing: 1.2,
+        fontWeight: FontWeight.w700,
+        color: Color(0xFFDCDCF0),
+      ),
+      body: TextStyle(
+        fontFamily: 'FusionPixel',
+        fontSize: 12,
+        height: 1.5,
+        color: Color(0xFFDCDCF0),
+      ),
+      caption: TextStyle(
+        fontFamily: 'FusionPixel',
+        fontSize: 12,
+        height: 1.6,
+        color: Color(0xFF8E8EA8),
+      ),
+      label: TextStyle(
+        fontFamily: 'FusionPixel',
+        fontSize: 12,
+        height: 1.4,
+        letterSpacing: 0.5,
+        color: Color(0xFFB4B4CC),
+      ),
+      button: TextStyle(
+        fontFamily: 'FusionPixel',
+        fontSize: 11,
+        height: 1.2,
+        color: Color(0xFFB4B4CC),
+      ),
+      micro: TextStyle(
+        fontFamily: 'FusionPixel',
+        fontSize: 10,
+        height: 1.2,
+        color: Color(0xFF8E8EA8),
+      ),
+    ),
+    metrics: AppMetrics(
+      border: 2,
+      shadow: 4,
+      bracket: 10,
+      cell: 8,
+      xs: 4,
+      sm: 6,
+      md: 10,
+      lg: 16,
+      xl: 22,
+      pagePadding: EdgeInsets.fromLTRB(16, 24, 20, 120),
+      buttonHeight: 36,
+      fieldHeight: 32,
+      iconSmall: 14,
+      icon: 18,
+      progressHeight: 8,
+      coverThumb: 88,
+      historyThumb: 56,
+      tabBarHeight: 60,
+      quickButton: 40,
+    ),
+    patterns: AppPatterns(
+      page: AppPattern(base: Color(0xFF000000), dot: Color(0xFF0F0F19)),
+      panel: AppPattern(base: Color(0xFF14141D), dot: Color(0xFF1A1A26)),
+      sunk: AppPattern(base: Color(0xFF0B0B12), dot: Color(0xFF14141F)),
+      field: AppPattern(base: Color(0xFF20202E), dot: Color(0xFF272738)),
+    ),
+  );
+}

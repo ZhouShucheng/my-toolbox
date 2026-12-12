@@ -102,6 +102,17 @@ Dart 泵循环（每次解析新建一个 QuickJS runtime）
 
 `flutter_js` 与 UI 同线程。当前每次解析新建 runtime（加载 bundle 约 20 ms，真机自检实测）；若后续大 HTML 造成卡顿，把引擎放进后台 isolate，桥协议不变（只换执行位置）。
 
+### 3.5 解析 → 选择 → 下载
+
+解析页不再「解析即下载」：
+
+1. `ParseSession` 只负责 `输入 → MediaPlan`，结果展示标题、作者、封面、类型、资源列表
+2. 用户在结果卡片里选择视频 / 图片（单选、多选）/ 音频 / 封面
+3. `MediaTaskStore.submit(plan, selectedIndices, cover:)` 创建下载任务，队列并发 1
+4. 任务支持暂停 / 继续：`CancelToken.pause()` 保留 `.part`，恢复换新的 token 并从已完成资源之后继续
+
+解析历史独立落盘（`parse-history.json`），任务历史落盘（`media-history.json`），互不混用。
+
 ## 4. 状态管理
 
 不引入状态管理框架。约定：
@@ -110,6 +121,10 @@ Dart 泵循环（每次解析新建一个 QuickJS runtime）
 - 页面用 `ListenableBuilder`，跨页共享用 `InheritedNotifier`
 - 异步结果一律 `AsyncValue<T>`（`idle / loading / data / error`）
 - 写入磁盘走 `core/storage`，统一原子写（临时文件 + rename）
+
+### 4.1 主题与样式
+
+所有样式通过 `ThemeTokens` 取，主题实现集中在 `lib/core/theme/themes/`，见 `theming.md` 第 0 节。页面不直接写颜色 / 字号 / 间距；新增页面先接 `context.tokens`。
 
 ## 5. 错误模型
 
@@ -142,15 +157,16 @@ UI 只根据 `action` 渲染动作按钮，不解析文案。
 ## 7. 任务与下载
 
 - `MediaTaskStore`：全局并发 1，新任务进队列，按提交顺序执行
-- 每个任务先解析一次 `MediaPlan`，再把有直链的资源按顺序下载
+- 任务只下载用户选中的资源；解析在 `ParseSession` 里先完成
+- 暂停 / 继续：`CancelToken.pause()` 保留 `.part`，恢复时换新的 token 并从已完成资源之后继续
 - 进度按资源数等分，单资源内按字节；通知按 1% 节流
 - 终态（成功 / 失败 / 取消）写入 `media-history.json`，最多 50 条
 - 下载沿用 `Downloader`：大于阈值用 Range 分块（4 路），否则单流；写 `.part` 检查点
 - 单文件上限 512 MB（与旧服务 `MAX_FILE_MB` 一致），超出直接报 `TOO_LARGE`
 - 下载先写应用目录；完成后经 `toolbox/files` 通道写入 `MediaStore.Downloads`（`Download/`），再删除副本
 - 保存失败时保留应用目录副本，并在任务里记一条可见的警告；不会把成功的下载判成失败
-- 抽轨音频（`url == null`）暂跳过；合流在 `MediaMerger` 接入后串行执行
-- Android 用前台服务保活，通知显示进度；iOS 用 URLSession 后台任务
+- 抽轨音频（`url == null`）与合流尚未接入 ffmpeg，当前跳过并提示
+- 通知 / 前台服务待接入；当前依赖应用进程存活
 
 ## 8. 数据契约
 

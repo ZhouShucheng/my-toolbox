@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
-/// 8px 棋盘格抖动。整屏、面板、输入框各用一档对比度。
+import '../theme/app_theme.dart';
+
+/// 棋盘格抖动。底纹参数来自当前主题的 [AppPattern]。
 class CheckerPainter extends CustomPainter {
   const CheckerPainter({required this.base, required this.dot, this.cell = 8});
 
@@ -30,22 +32,27 @@ class CheckerPainter extends CustomPainter {
       old.base != base || old.dot != dot || old.cell != cell;
 }
 
-/// 整屏背景。
+/// 整屏背景，底纹由主题决定。
 class CheckerBackground extends StatelessWidget {
   const CheckerBackground({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return const RepaintBoundary(
+    final pattern = context.tokens.patterns.page;
+    return RepaintBoundary(
       child: CustomPaint(
-        painter: CheckerPainter(base: PixelPage.base, dot: PixelPage.dot),
+        painter: CheckerPainter(
+          base: pattern.base,
+          dot: pattern.dot,
+          cell: pattern.cell,
+        ),
         size: Size.infinite,
       ),
     );
   }
 }
 
-/// 面板角落的像素括角：四段直角，2px 粗。
+/// 面板角落的像素括角：四段直角。
 class BracketsPainter extends CustomPainter {
   const BracketsPainter({
     required this.color,
@@ -107,11 +114,4 @@ class BracketsPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(BracketsPainter old) => old.color != color;
-}
-
-/// 只在本文件内部使用的背景色常量，避免与 Pixel 主题类循环依赖。
-class PixelPage {
-  const PixelPage._();
-  static const base = Color(0xFF000000);
-  static const dot = Color(0xFF0F0F19);
 }

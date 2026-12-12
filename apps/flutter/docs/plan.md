@@ -1,6 +1,6 @@
 # Flutter 重写执行计划
 
-> 状态：Phase 0 已过（Spike A / A2 / C）。Phase 2 进行中：错误模型、MediaPlan、下载器、解析宿主与异步桥、任务队列 / 历史、保存到系统下载已完成；通知与前台服务待做，合流 / 抽轨推迟到多媒体功能阶段。
+> 状态：Phase 0 已过（Spike A / A2 / C）。Phase 2 进行中：错误模型、MediaPlan、下载器、解析宿主与异步桥、解析信息与选择下载、任务队列（暂停 / 恢复）、解析历史、保存到系统下载、主题 token 接口已完成；通知与前台服务、ffmpeg 合流 / 抽轨待做。
 > 相关：`architecture.md`（怎么搭）、`capabilities.md`（三端差异）、`theming.md`（主题降级）、`decisions.md`（为什么这么选）。
 
 ## 1. 目标
@@ -59,8 +59,8 @@
 - Dart 版解析客户端：`MediaPlan` 反序列化、错误码映射、超时与取消
 - parse 宿主：JS 侧 `host` 适配器、`URL`/`AbortSignal` shim、`state` 快照注入与回写、Dart 侧哈希（同步通道）
 - 异步桥：request id 关联、并发上限、超时、取消、错误透传
-- ~~任务状态机~~、并发 1 的分块下载、`.part` 清理、内容类型校验
-- `MediaMerger` 接口 + ffmpeg 实现（只做 copy：合流 / 抽轨 / 拼接）；封面与分辨率改用 `MediaMetadataRetriever`，不带 ffprobe。**当前暂缓**：用户计划后续增加多媒体功能，届时再决定 ffmpeg 的完整裁剪范围
+- ~~任务状态机（含暂停 / 恢复）~~、并发 1 的分块下载、`.part` 清理、内容类型校验
+- `MediaMerger` 接口 + ffmpeg 实现（合流 / 抽轨 / 拼接；封面与分辨率用 `MediaMetadataRetriever`）。**暂不进一步裁剪 ffmpeg**：保留现有 API，后续多媒体功能需要时再扩构建
 - Android 原生层：前台服务、通知进度与完成通知、保存到 Downloads、文件选择
 - 历史记录
 

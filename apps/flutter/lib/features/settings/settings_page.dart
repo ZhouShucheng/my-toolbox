@@ -1,14 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../capabilities/parse/self_test.dart';
-import '../../core/theme/pixel.dart';
+import '../../core/theme/app_theme.dart';
 import '../../core/widgets/pixel_controls.dart';
 import '../../core/widgets/pixel_panel.dart';
 
-/// Spike C：设置页的视觉样张。
-///
-/// 目标是对齐旧版像素主题的观感（描边、抖动、点阵字、硬投影），
-/// 交互只保留分段控件与复选框，真实设置项在 Phase 1 接入。
+/// 设置页：外观、账号与诊断。样式全部来自主题 token。
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
 
@@ -37,24 +34,22 @@ class _SettingsPageState extends State<SettingsPage> {
 
   @override
   Widget build(BuildContext context) {
+    final t = context.tokens;
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 24, 20, 120),
+      padding: t.metrics.pagePadding,
       children: [
-        const Text('设置', style: Pixel.title),
-        const SizedBox(height: 6),
-        Text(
-          '外观、账号与数据同步；解析画质、Cookie 和文件名模板在解析页的解析设置里。',
-          style: Pixel.small.copyWith(height: 1.6),
-        ),
-        const SizedBox(height: 22),
+        Text('设置', style: t.type.display),
+        SizedBox(height: t.metrics.sm),
+        Text('外观、账号与数据同步；解析画质、Cookie 和文件名模板在解析页的解析设置里。', style: t.type.caption),
+        SizedBox(height: t.metrics.xl),
         PixelPanel(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _sectionTitle(Icons.palette_outlined, '外观'),
-              const SizedBox(height: 14),
-              const Text('默认主题', style: Pixel.fieldLabel),
-              const SizedBox(height: 6),
+              _sectionTitle(context, Icons.palette_outlined, '外观'),
+              SizedBox(height: t.metrics.lg - 2),
+              Text('默认主题', style: t.type.label),
+              SizedBox(height: t.metrics.sm),
               PixelSegmented(
                 options: const [
                   (icon: Icons.desktop_windows_outlined, label: '跟随系统'),
@@ -64,30 +59,30 @@ class _SettingsPageState extends State<SettingsPage> {
                 selected: _mode,
                 onChanged: (value) => setState(() => _mode = value),
               ),
-              const SizedBox(height: 12),
-              Container(height: 1, color: const Color(0xFF2A2A3D)),
-              const SizedBox(height: 12),
-              const Text('自定义主题', style: Pixel.fieldLabel),
-              const SizedBox(height: 6),
+              SizedBox(height: t.metrics.md + 2),
+              Container(height: 1, color: t.colors.shade),
+              SizedBox(height: t.metrics.md + 2),
+              Text('自定义主题', style: t.type.label),
+              SizedBox(height: t.metrics.sm),
               const PixelSelect(value: '像素（深）'),
-              const SizedBox(height: 8),
+              SizedBox(height: t.metrics.md - 2),
               Row(
                 children: [
-                  Expanded(
+                  const Expanded(
                     child: PixelActionButton(
                       icon: Icons.edit_outlined,
                       label: '编辑',
                       enabled: false,
                     ),
                   ),
-                  const SizedBox(width: 6),
+                  SizedBox(width: t.metrics.sm),
                   const Expanded(
                     child: PixelActionButton(
                       icon: Icons.copy_all_outlined,
                       label: '另存',
                     ),
                   ),
-                  const SizedBox(width: 6),
+                  SizedBox(width: t.metrics.sm),
                   const Expanded(
                     child: PixelActionButton(
                       icon: Icons.add,
@@ -95,14 +90,14 @@ class _SettingsPageState extends State<SettingsPage> {
                       primary: true,
                     ),
                   ),
-                  const SizedBox(width: 6),
+                  SizedBox(width: t.metrics.sm),
                   const Expanded(
                     child: PixelActionButton(
                       icon: Icons.file_upload_outlined,
                       label: '安装',
                     ),
                   ),
-                  const SizedBox(width: 6),
+                  SizedBox(width: t.metrics.sm),
                   const Expanded(
                     child: PixelActionButton(
                       icon: Icons.file_download_outlined,
@@ -111,9 +106,9 @@ class _SettingsPageState extends State<SettingsPage> {
                   ),
                 ],
               ),
-              const SizedBox(height: 8),
-              Text('内置主题可直接选择；新建或安装后会出现在这里。', style: Pixel.small),
-              const SizedBox(height: 10),
+              SizedBox(height: t.metrics.md - 2),
+              Text('内置主题可直接选择；新建或安装后会出现在这里。', style: t.type.caption),
+              SizedBox(height: t.metrics.md),
               PixelCheckbox(
                 checked: _quickButton,
                 label: '显示全局快捷主题按钮',
@@ -122,75 +117,75 @@ class _SettingsPageState extends State<SettingsPage> {
             ],
           ),
         ),
-        const SizedBox(height: 16),
+        SizedBox(height: t.metrics.lg),
         PixelPanel(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _sectionTitle(Icons.person_outline, '账号'),
-              const SizedBox(height: 10),
+              _sectionTitle(context, Icons.person_outline, '账号'),
+              SizedBox(height: t.metrics.md),
               Text(
                 '注册需要邀请码。登录后可在多台设备同步书签；平台 Cookie 同步只在 App 里提供。',
-                style: Pixel.small.copyWith(height: 1.6),
+                style: t.type.caption,
               ),
-              const SizedBox(height: 12),
+              SizedBox(height: t.metrics.md + 2),
               Row(
                 children: [
                   const Expanded(
                     child: PixelButton(label: '登录', expanded: true),
                   ),
-                  const SizedBox(width: 10),
+                  SizedBox(width: t.metrics.md),
                   const Expanded(
                     child: PixelButton(label: '注册', expanded: true),
                   ),
                 ],
               ),
-              const SizedBox(height: 14),
+              SizedBox(height: t.metrics.lg - 2),
               const PixelField(label: '邮箱', value: ''),
-              const SizedBox(height: 10),
+              SizedBox(height: t.metrics.md),
               const PixelField(label: '密码', value: '', obscure: true),
             ],
           ),
         ),
-        const SizedBox(height: 16),
+        SizedBox(height: t.metrics.lg),
         PixelPanel(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _sectionTitle(Icons.health_and_safety_outlined, '诊断'),
-              const SizedBox(height: 10),
+              _sectionTitle(context, Icons.health_and_safety_outlined, '诊断'),
+              SizedBox(height: t.metrics.md),
               Text(
                 '两段自检都在设备本地完成，不访问外网：先验证 QuickJS 与 parse bundle，再用固定样本跑一遍完整解析链路。',
-                style: Pixel.small.copyWith(height: 1.6),
+                style: t.type.caption,
               ),
-              const SizedBox(height: 12),
+              SizedBox(height: t.metrics.md + 2),
               PixelButton(
                 label: _testing ? '自检中…' : '运行解析自检',
                 primary: true,
                 onTap: _testing ? null : _runSelfTest,
               ),
               if (_selfTest != null) ...[
-                const SizedBox(height: 10),
+                SizedBox(height: t.metrics.md),
                 Text(
                   '结果：${_selfTest!.headline}',
-                  style: Pixel.body.copyWith(
-                    color: _selfTest!.ok ? Pixel.green : Pixel.danger,
+                  style: t.type.body.copyWith(
+                    color: _selfTest!.ok ? t.colors.success : t.colors.danger,
                   ),
                 ),
                 for (final stage in _selfTest!.stages) ...[
-                  const SizedBox(height: 8),
+                  SizedBox(height: t.metrics.md - 2),
                   Text(
                     '${stage.ok ? '✓' : '✗'} ${stage.title}',
-                    style: Pixel.small.copyWith(
-                      color: stage.ok ? Pixel.green : Pixel.danger,
+                    style: t.type.caption.copyWith(
+                      color: stage.ok ? t.colors.success : t.colors.danger,
                     ),
                   ),
                   for (final line in stage.lines)
-                    Text('  $line', style: Pixel.small),
+                    Text('  $line', style: t.type.caption),
                   if (stage.error != null)
                     Text(
                       '  ${stage.error}',
-                      style: Pixel.small.copyWith(color: Pixel.danger),
+                      style: t.type.caption.copyWith(color: t.colors.danger),
                     ),
                 ],
               ],
@@ -201,12 +196,13 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
-  Widget _sectionTitle(IconData icon, String text) {
+  Widget _sectionTitle(BuildContext context, IconData icon, String text) {
+    final t = context.tokens;
     return Row(
       children: [
-        Icon(icon, size: 16, color: Pixel.label),
-        const SizedBox(width: 6),
-        Text(text, style: Pixel.section),
+        Icon(icon, size: t.metrics.iconSmall + 2, color: t.colors.label),
+        SizedBox(width: t.metrics.sm),
+        Text(text, style: t.type.heading),
       ],
     );
   }
