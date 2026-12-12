@@ -2,7 +2,7 @@
 
 记录 Spike 的环境、已验证项和仍然存在的风险。这些是**历史基线**，当前阶段与剩余任务见 `plan.md`；能力是否可用以 `capabilities.md` 为准。
 
-当前：Phase 2 进行中；Android 自检三段（引擎 / 固定样本 / ffmpeg）已实现；golden 7 张。
+当前：Phase 4 基本完成；Android 自检三段（引擎 / 固定样本 / ffmpeg）已实现；golden 8 张。
 
 ## 环境
 

@@ -1,0 +1,128 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:toolbox_app/capabilities/files/app_files.dart';
+import 'package:toolbox_app/capabilities/vault/vault.dart';
+import 'package:toolbox_app/features/settings/media_settings.dart';
+
+void main() {
+  test('设置 JSON 只保存非敏感字段，Cookie 进保险库', () async {
+    final files = _MemoryFiles();
+    final vault = _FakeVault();
+    final store = MediaSettingsStore(
+      sink: JsonMediaSettingsSink(files),
+      vault: vault,
+    );
+    await store.init();
+
+    await store.setMaxHeight(720);
+    await store.setTemplates(
+      video: '{platform}_{title}',
+      images: '{title}_{index}',
+      live: '',
+    );
+    await store.saveCookie('bilibili', 'SESSDATA=secret');
+    await store.setThirdParty(
+      enabled: true,
+      url: 'https://third.example/api',
+      key: 'third-secret',
+    );
+
+    final json = files.files.values.single;
+    expect(json, contains('720'));
+    expect(json, contains('{platform}_{title}'));
+    expect(json, isNot(contains('SESSDATA')));
+    expect(json, isNot(contains('third-secret')));
+    expect(vault.values['bilibili'], 'SESSDATA=secret');
+    expect(vault.values['thirdparty'], 'third-secret');
+
+    final host = store.settings.hostConfig();
+    expect(host.credentials['bilibili']?['cookie'], 'SESSDATA=secret');
+    expect(host.thirdParty?['baseUrl'], 'https://third.example/api');
+    expect(host.thirdParty?['apiKey'], 'third-secret');
+
+    // 重新读取：普通字段来自 JSON，密钥来自保险库。
+    final reloaded = MediaSettingsStore(
+      sink: JsonMediaSettingsSink(files),
+      vault: vault,
+    );
+    await reloaded.init();
+    expect(reloaded.settings.maxHeight, 720);
+    expect(reloaded.settings.videoTemplate, '{platform}_{title}');
+    expect(reloaded.settings.cookies['bilibili'], 'SESSDATA=secret');
+    expect(reloaded.settings.thirdPartyKey, 'third-secret');
+
+    await reloaded.removeCookie('bilibili');
+    expect(reloaded.settings.cookies.containsKey('bilibili'), isFalse);
+    expect(vault.values.containsKey('bilibili'), isFalse);
+  });
+
+  test('模板为空时不传给 parse bundle', () {
+    const settings = MediaSettings();
+    expect(settings.hasCustomTemplates, isFalse);
+    expect(settings.templates(), isEmpty);
+    expect(settings.hostConfig().thirdParty, isNull);
+    expect(settings.hostConfig().credentials, isEmpty);
+  });
+}
+
+class _MemoryFiles implements AppFiles {
+  final Map<String, String> files = {};
+
+  @override
+  Future<String> supportDir() async => '/tmp/settings';
+
+  @override
+  Future<String> downloadsDir() async => '/tmp/settings/downloads';
+
+  @override
+  Future<String?> readText(String path) async => files[path];
+
+  @override
+  Future<void> writeText(String path, String content) async {
+    files[path] = content;
+  }
+
+  @override
+  Future<void> writeBytes(String path, List<int> bytes) async {}
+
+  @override
+  Future<List<int>?> pickFile() async => null;
+
+  @override
+  Future<String> saveToDownloads(String sourcePath, String fileName) async =>
+      sourcePath;
+
+  @override
+  Future<void> deleteFile(String path) async {}
+
+  @override
+  Future<int?> fileSize(String path) async => null;
+
+  @override
+  Future<List<String>> listSubdirs(String path) async => const [];
+
+  @override
+  Future<void> deleteDir(String path) async {}
+
+  @override
+  Future<void> createZip(String zipPath, Map<String, String> entries) async {}
+}
+
+class _FakeVault implements CredentialVault {
+  final Map<String, String> values = {};
+
+  @override
+  bool get supported => true;
+
+  @override
+  Future<Map<String, String>> loadAll() async => Map.of(values);
+
+  @override
+  Future<void> save(String platform, String value) async {
+    values[platform] = value;
+  }
+
+  @override
+  Future<void> remove(String platform) async {
+    values.remove(platform);
+  }
+}

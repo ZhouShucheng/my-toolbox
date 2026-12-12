@@ -4,7 +4,7 @@ Flutter 重写版客户端，Android 优先，随后 iOS 与 Web。**不承载�
 
 ## 当前状态
 
-- Flutter 3.50.3 工程已生成（android / ios / web）。Phase 0 已过；Phase 2 进行中（Android 优先）：错误模型、MediaPlan、下载器、解析宿主与异步桥、解析先出信息再由用户选择下载、任务（暂停 / 恢复）与解析历史页、保存到系统下载、主题 token 接口、ffmpeg 合流 / 抽轨、下载项选择（全选 / 图片分组 / >2 项 ZIP）、固定签名 APK 已落地；通知与前台服务、任务持久化、解析设置、更多主题待做。iOS / Web 在 Phase 6 / 7。
+- Flutter 3.50.3 工程已生成（android / ios / web）。Phase 0 / 2 / 3 已完成（Android 优先）；Phase 4 基本完成：解析、选择、任务（暂停 / 恢复 / 落盘）、通知与前台服务、解析历史、下载历史、保存到系统下载、ffmpeg 合流 / 抽轨、>2 项 ZIP、固定签名 APK、解析设置（画质 / 模板 / Cookie / 第三方）、书签树 / 回收站 / HTML 导入导出 / 搜索 / 拖拽排序、JSON 工具、8 套主题、`.tooltheme` 安装 / 导出 / 删除、账号与书签 / Cookie 同步已落地。真机回归、字体全局表、`.tooltheme` 预览图、删除账号与级联清理待做。iOS / Web 在 Phase 6 / 7。
 - 旧 Android 客户端已移除，源码在 `backup/2026-12-11`；`apps/web` 冻结、只做发版级修复；`apps/services` 仍是现役解析后端。
 
 ## 硬约束（不可协商）
@@ -43,7 +43,7 @@ Flutter 重写版客户端，Android 优先，随后 iOS 与 Web。**不承载�
 
 ### 6. 主题沙箱
 
-主题包只能修改白名单 token 与白名单样式属性，不执行任意 CSS / JS / Dart。详见 `docs/theming.md`。
+主题包只能改 `ThemePalette` 色板与少量密度参数，不执行任意 CSS / JS / Dart，也不能改布局。详见 `docs/theming.md`。
 
 ### 7. 最低 Android 版本
 
@@ -57,7 +57,7 @@ lib/
   app/             # 路由、AppShell、四个 tab
   core/            # 主题、存储、通用组件、格式化（禁止 dart:io）
   features/        # media / bookmarks / json / settings / themes（禁止平台判断）
-  capabilities/    # download / merge / notify / vault / files / parse / probe
+  capabilities/    # download / merge / notify / vault / files / parse / probe / sync
 third_party/
   ffmpeg/          # ffmpeg：版本 / 组件配置 / 构建 / 产物（README 为唯一说明）
 assets/
@@ -159,7 +159,7 @@ APK 由 CI 构建，**不在手机上跑 Gradle**。
 | 阶段拆解、验收标准、风险、变更控制     | `docs/plan.md`                 |
 | 分层、数据流、异步桥、状态与错误模型   | `docs/architecture.md`         |
 | 平台能力矩阵、降级规则、接口签名       | `docs/capabilities.md`         |
-| 主题 token、主题包格式、CSS 迁移策略   | `docs/theming.md`              |
+| 主题 token、主题包格式、旧包迁移       | `docs/theming.md`              |
 | 单元 / golden / 集成测试、CI、基线更新 | `docs/testing.md`              |
 | 关键决策记录（为什么这么选）           | `docs/decisions.md`            |
 | Phase 0 兼容性结论、已知约束           | `docs/compatibility.md`        |

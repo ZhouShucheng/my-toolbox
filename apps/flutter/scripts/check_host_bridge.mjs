@@ -49,7 +49,7 @@ function fixture(url) {
         bvid: 'BV1test',
         aid: 1,
         title: '固定样本',
-        pic: '',
+        pic: 'https://i0.hdslb.com/bfs/archive/cover.jpg',
         duration: 60,
         pubdate: 1_700_000_000,
         owner: { name: '作者' },
@@ -86,7 +86,10 @@ context.__toolbox.config(
     thirdParty: null
   })
 )
-context.__toolbox.start('https://www.bilibili.com/video/BV1test', JSON.stringify({ plan: true }))
+context.__toolbox.start('https://www.bilibili.com/video/BV1test', {
+  plan: true,
+  fileNameTemplate: { video: '{platform}_{title}' }
+})
 
 let requests = 0
 for (let tick = 0; tick < 200; tick += 1) {
@@ -103,7 +106,8 @@ for (let tick = 0; tick < 200; tick += 1) {
     const video = plan.assets[0]
     assert.equal(video.role, 'video')
     assert.ok(video.url.startsWith('https://'))
-    assert.ok(video.fileName.endsWith('.mp4'))
+    assert.equal(video.fileName, 'B站_固定样本.mp4')
+    assert.equal(plan.coverFileName, 'B站_作者_固定样本_20231114_封面.jpg')
     assert.match(video.headers.referer, /bilibili\.com/)
     const audio = plan.assets.find((asset) => asset.role === 'audio')
     assert.ok(audio, '应提供抽轨音频')

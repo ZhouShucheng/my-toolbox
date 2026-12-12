@@ -4,7 +4,9 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../capabilities/files/app_files.dart';
+import '../../capabilities/notify/notify.dart';
 import '../../capabilities/parse/parse_engine.dart';
+import '../../capabilities/vault/vault.dart';
 import '../../core/media/failure.dart';
 import '../../core/media/plan.dart';
 import '../../core/theme/app_theme.dart';
@@ -14,13 +16,18 @@ import 'media_format.dart';
 import 'media_result_card.dart';
 import 'parse_history_page.dart';
 import 'parse_session.dart';
+import 'task_sink.dart';
 import 'task.dart';
 import 'task_runner.dart';
 import 'tasks_page.dart';
+import '../settings/media_settings.dart';
 
 /// 解析页：先解析出作品信息，再由用户选择要下载的资源。
 class MediaPage extends StatefulWidget {
-  const MediaPage({super.key});
+  const MediaPage({super.key, this.settings});
+
+  /// 由 AppShell 注入，设置页与解析页共享同一份解析设置。
+  final MediaSettingsStore? settings;
 
   @override
   State<MediaPage> createState() => _MediaPageState();
@@ -33,6 +40,8 @@ class _MediaPageState extends State<MediaPage> {
   late final ParseEngine _engine;
   late final ParseHistoryStore _parseHistory;
   late final MediaTaskStore _tasks;
+  late final MediaSettingsStore _settings;
+  late final bool _ownsSettings;
   late final ParseSession _session;
 
   final Set<int> _selected = {};
@@ -45,11 +54,24 @@ class _MediaPageState extends State<MediaPage> {
   void initState() {
     super.initState();
     _files = createAppFiles();
-    _engine = createParseEngine();
+    _ownsSettings = widget.settings == null;
+    _settings =
+        widget.settings ??
+        MediaSettingsStore(
+          sink: JsonMediaSettingsSink(_files),
+          vault: createCredentialVault(),
+        );
+    if (_ownsSettings) unawaited(_settings.init());
+    _engine = createParseEngine(
+      hostProvider: () => _settings.settings.hostConfig(),
+    );
     _parseHistory = ParseHistoryStore(JsonParseHistorySink(_files))..init();
     _tasks = MediaTaskStore(
       runner: DefaultMediaTaskRunner(files: _files),
       history: JsonMediaHistorySink(_files),
+      sink: JsonMediaTaskSink(_files),
+      files: _files,
+      notifier: createTaskNotifier(),
     )..init();
     _session = ParseSession(engine: _engine, history: _parseHistory)
       ..addListener(_onSessionChanged);
@@ -70,6 +92,7 @@ class _MediaPageState extends State<MediaPage> {
       ..removeListener(_onStoreChanged)
       ..dispose();
     _parseHistory.dispose();
+    if (_ownsSettings) _settings.dispose();
     _input.dispose();
     _inputFocus.dispose();
     super.dispose();
@@ -118,7 +141,18 @@ class _MediaPageState extends State<MediaPage> {
     _selected.clear();
     _coverSelected = false;
     _submitted = false;
-    unawaited(_session.parse(text));
+    final settings = _settings.settings;
+    unawaited(
+      _session.parse(
+        text,
+        options: ParseOptions(
+          maxHeight: settings.maxHeight,
+          fileNameTemplate: settings.hasCustomTemplates
+              ? settings.templates()
+              : null,
+        ),
+      ),
+    );
   }
 
   void _download() {

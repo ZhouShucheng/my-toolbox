@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:archive/archive_io.dart';
@@ -81,12 +82,74 @@ class IoAppFiles implements AppFiles {
   }
 
   @override
+  Future<int?> fileSize(String path) async {
+    try {
+      final file = File(path);
+      if (!await file.exists()) return null;
+      return await file.length();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Future<List<String>> listSubdirs(String path) async {
+    try {
+      final dir = Directory(path);
+      if (!await dir.exists()) return const [];
+      final names = <String>[];
+      await for (final entity in dir.list(followLinks: false)) {
+        if (entity is! Directory) continue;
+        final segments = entity.uri.pathSegments
+            .where((segment) => segment.isNotEmpty)
+            .toList(growable: false);
+        if (segments.isNotEmpty) names.add(segments.last);
+      }
+      return names;
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  @override
+  Future<void> deleteDir(String path) async {
+    try {
+      final dir = Directory(path);
+      if (await dir.exists()) await dir.delete(recursive: true);
+    } catch (_) {
+      // 清理失败不影响任务本身
+    }
+  }
+
+  @override
   Future<void> writeText(String path, String content) async {
     final file = File(path);
     await file.parent.create(recursive: true);
     final temp = File('$path.tmp');
     await temp.writeAsString(content, flush: true);
     await temp.rename(path);
+  }
+
+  @override
+  Future<void> writeBytes(String path, List<int> bytes) async {
+    final file = File(path);
+    await file.parent.create(recursive: true);
+    final temp = File('$path.tmp');
+    await temp.writeAsBytes(bytes, flush: true);
+    await temp.rename(path);
+  }
+
+  @override
+  Future<List<int>?> pickFile() async {
+    try {
+      final encoded = await _channel.invokeMethod<String>('pickFile');
+      if (encoded == null || encoded.isEmpty) return null;
+      return base64Decode(encoded);
+    } on MissingPluginException {
+      return null;
+    } catch (_) {
+      return null;
+    }
   }
 }
 

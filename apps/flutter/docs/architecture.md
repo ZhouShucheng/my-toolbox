@@ -153,12 +153,18 @@ UI 只根据 `action` 渲染动作按钮，不解析文案。
 <appSupport>/              # path_provider 给出的应用目录
   parse-history.json       # 解析历史：链接 / 标题 / 封面，最多 50 条
   media-history.json       # 下载历史：标题 / 平台 / 文件数 / 大小，不含分享链接
+  tasks.json               # 未结束任务：计划 / 选择 / 进度 / .part 检查点
+  media-settings.json      # 画质上限、文件名模板、第三方地址
+  account.json             # 服务地址、邮箱、rev、同步时间（不含 Token / Cookie）
+  bookmarks.json           # 书签树 { version: 1, sort, root }
+  bookmarks-trash.json     # 回收站快照与删除时间
+  themes.json              # 当前主题 id 与已安装的自定义色板
+  json-draft.json          # JSON 工具草稿
   downloads/<taskId>/      # 下载产物与 .part / .part.json 检查点，按任务隔离
 ```
 
-后续阶段的 `settings.json` / 书签 / 主题包 / `state/` 会话快照尚未落盘；解析状态目前是进程内快照，重启后重新获取。
-
-凭据不进这里：Android 走 Keystore 包装，iOS 走 Keychain。
+凭据不进这里：平台 Cookie、第三方密钥、账号 Token 都走 `capabilities/vault`，
+Android 用 AndroidKeyStore 包装 AES-GCM，iOS 计划 Keychain；明文不落盘。
 
 ## 7. 任务与下载
 
@@ -174,9 +180,20 @@ UI 只根据 `action` 渲染动作按钮，不解析文案。
 - 多图结果在图块上按显示尺寸解码（`cacheWidth`），图片不会占满 image cache；任务进度也不再触发解析页整页重建
 - 抽轨 / 合流通过 `nativeLibraryDir/libffmpeg.so` 执行；失败时保留独立流并记警告
 - ffmpeg 构建保留默认组件（编解码 / 滤镜 / 解析器 / 容器），只关网络与采集层
-- 通知 / 前台服务待接入；当前依赖应用进程存活
+- 通知：`toolbox/notify` → Android `DownloadService` 前台服务；进度按 2% 节流，完成 / 暂停 / 失败都有通知
+- 任务落盘：`tasks.json` 只保存进行中 / 暂停任务；启动时把进行中的任务转成暂停，清理不属于任何任务的临时目录
 
-## 8. 数据契约
+## 8. 书签 / JSON / 主题 / 账号
+
+- 书签纯函数在 `lib/core/bookmarks/`：树模型、Netscape HTML 导入导出、搜索、排序与显式顺序、合并去重
+- `BookmarkStore` 负责落盘、回收站与批量操作；页面只读 `orderedChildren`，拖拽排序写回当前排序模式
+- JSON 纯函数在 `lib/core/json/`：自己的扫描器给出行列号，格式化 / 压缩 / 深度排序；草稿由页面防抖写入本机
+- 主题：`ThemePalette`（色板 + 少量密度参数）→ `buildTokens`；页面仍只读 `ThemeTokens`
+- `.tooltheme` 是 zip，只允许 `theme.json`（即 `ThemePalette.toJson()`），安装后写入 `themes.json`
+- 账号：`AccountStore` 管理登录态与 rev；Token 进保险库；书签整份文档同步，Cookie 同步只对 App 开放
+- 同步请求走 `capabilities/sync` 的 `SyncApi`（Android / iOS 用 `HttpClient` + Bearer；Web 为不支持桩）
+
+## 9. 数据契约
 
 - `packages/contract` 的 JSON Schema 仍是唯一事实来源
 - Dart 侧手写模型 + 一个校验函数（由 schema 派生的固定样本做单测），不引入代码生成

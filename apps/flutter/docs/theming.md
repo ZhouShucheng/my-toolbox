@@ -3,129 +3,103 @@
 ## 0. 代码里的主题层
 
 ```text
-lib/core/theme/app_theme.dart     # AppTheme 接口、ThemeTokens、AppThemeScope
-lib/core/theme/themes/            # 所有主题实现（当前只有 pixel_dark.dart）
-lib/core/theme/themes/registry.dart
+lib/core/theme/app_theme.dart          # AppTheme 接口、ThemeTokens、AppThemeScope
+lib/core/theme/themes/palette_theme.dart # ThemePalette → ThemeTokens
+lib/core/theme/themes/builtins.dart    # 8 套内置色板
+lib/core/theme/themes/registry.dart    # defaultTheme / builtInThemes
+lib/features/themes/theme_controller.dart # 当前主题、安装 / 导出 / 删除、持久化
 ```
 
-**当前状态**：只有「像素（深）」一套主题；主题安装 / 覆盖 / 导出 / 卸载和 8 套内置主题是 Phase 4 的计划，尚未实现。页面已经全部走 token，新增主题不需要再改页面。
-
-- `ThemeTokens` 分四组：`colors`（色板）、`type`（字体与字号）、`metrics`（描边 / 阴影 / 间距 / 控件尺寸）、`patterns`（底纹）
 - 页面与组件**只允许**通过 `final t = context.tokens;` 取样式，不写死颜色、字号、间距、图标尺寸
-- 新增主题：实现 `AppTheme`（id / name / tokens）→ 放进 `themes/` → 在 `registry.dart` 注册
-- 主题切换只需要在根部替换 `AppThemeScope.theme`；`AppThemeScope` 会把变更传给整棵树
+- `ThemeTokens` 分四组：`colors`（色板）、`type`（字体与字号）、`metrics`（描边 / 阴影 / 间距 / 控件尺寸）、`patterns`（底纹）
+- 主题切换在根部替换 `AppThemeScope.theme`；`ThemeController` 负责当前 id 与持久化
+- 右下角快捷按钮循环切换主题；设置页可选择、安装、导出、删除
 
-## 1. 与旧版的差异
+## 1. 当前实现
 
-| 项        | 旧版（Vue）              | 新版（Flutter）                  |
-| --------- | ------------------------ | -------------------------------- |
-| token     | 38 个 CSS 变量           | 四组字段的 `ThemeTokens`         |
-| 高级样式  | CSS 文本 + 沙箱          | `style` 段 JSON + 白名单属性     |
-| 内置主题  | 8 套 CSS 包              | 8 套 Dart 常量包（当前 1 套）    |
-| 安装包    | `.tooltheme`（zip，CSS） | `.tooltheme`（zip，JSON）        |
-| 字体      | 全局字体表 + 文件        | 同一套字体表 + 文件/`FontLoader` |
-| AI 提示词 | 输出一段 CSS             | 输出 token + style 的 JSON       |
+- **8 套内置主题**：像素（深）、像素（浅）、终端、午夜、纸张、樱花、高对比、森林
+- 所有主题共享同一套排版 / 间距规则，只改色板与少量密度参数（`cell` / `border` / `shadow` / `dense`）
+- 主题不能执行任意 CSS / JS / Dart；页面不解析表达式，只读 token
+- 字体固定使用内置 FusionPixel；字体全局表与引用计数尚未实现
 
-保留：有限色板、点阵字体、零圆角、硬阴影、抖动、步进动效、安装/覆盖/导出/卸载、重名序号。
+## 2. 色板字段
 
-## 2. Token
+`ThemePalette` 是主题包与内置主题共用的唯一输入：
 
-分四组：
+| 分组 | 字段                                                                                  |
+| ---- | ------------------------------------------------------------------------------------- |
+| 页面 | `page` / `pageDot` / `panel` / `panelDot` / `sunk` / `sunkDot` / `field` / `fieldDot` |
+| 线性 | `frame` / `shade` / `focus`                                                           |
+| 强调 | `accent` / `accentDark` / `success` / `danger`                                        |
+| 文本 | `text` / `muted` / `label`                                                            |
+| 密度 | `family` / `cell` / `border` / `shadow` / `dense`                                     |
 
-当前 `ThemeTokens` 的四个分组：
+`buildTokens` 由这些字段推导 `AppType`、`AppMetrics` 与 `AppPatterns`；新增内置主题只需增加一个 `ThemePalette` 常量。
 
-| 组         | 内容                                                                                                              |
-| ---------- | ----------------------------------------------------------------------------------------------------------------- |
-| `colors`   | `page` / `panel` / `sunk` / `text` / `muted` / `label` / `frame` / `accent` / `danger` / `success` / `warning` 等 |
-| `type`     | 字体 family、display / heading / body / caption / label / button / micro 字号与行高                               |
-| `metrics`  | 描边 / 阴影 / 间距阶梯 / 页面 padding / 按钮、输入框、图标、进度条、封面缩略图、tab 栏、全选按钮尺寸              |
-| `patterns` | 面板与页面底纹的 `PatternSpec`（`checker` / `grid` / `dots` / `none` + 颜色 + 尺寸）                              |
+## 3. `.tooltheme` 格式
 
-`patterns` 不执行任意 CSS：由 `CustomPaint` 绘制，既保住像素底纹，又不引入 CSS 解析器。
-
-## 3. 主题包格式（Phase 4 计划）
-
-`.tooltheme` 是 zip，只允许：
-
-```text
-theme.json
-fonts/*.woff2 | *.woff | *.ttf
-preview.png | preview.jpg | preview.webp
-LICENSE*
-```
-
-限制与旧版一致：拒绝 `..`、绝对路径、> 30 项、单文件 8 MB、解压总量 16 MB、压缩包 32 MB；只在内存解压。
-
-`theme.json`：
+`.tooltheme` 是 zip，只允许 `theme.json`（当前不打包字体与预览图）：
 
 ```json
 {
-  "name": "像素（深）",
   "version": 1,
-  "tokens": { "bg": "#000000", "primary": "#ffd23f", "radius": 0, "...": "" },
-  "fonts": [
-    {
-      "family": "Fusion Pixel 12px Proportional SC",
-      "file": "fonts/pixel.woff2",
-      "weight": 400,
-      "style": "normal"
-    }
-  ],
-  "patterns": { "surface": { "type": "checker", "size": 8, "colors": ["#14141d", "#1a1a26"] } },
-  "style": [
-    { "component": "button", "props": { "borderColor": "#6a6a99", "shadow": "3px 3px 0 #26263c" } }
-  ],
-  "author": "...",
-  "license": "OFL-1.1"
+  "format": "toolbox-theme",
+  "id": "my-theme",
+  "name": "我的主题",
+  "family": "FusionPixel",
+  "cell": 8,
+  "border": 2,
+  "shadow": 4,
+  "dense": false,
+  "colors": {
+    "page": "#000000",
+    "pageDot": "#0F0F19",
+    "panel": "#14141D",
+    "panelDot": "#1A1A26",
+    "sunk": "#0B0B12",
+    "sunkDot": "#14141F",
+    "frame": "#6A6A99",
+    "shade": "#26263C",
+    "accent": "#FFD23F",
+    "accentDark": "#F4C437",
+    "success": "#5CFF8F",
+    "danger": "#FF5A5F",
+    "text": "#DCDCF0",
+    "muted": "#8E8EA8",
+    "label": "#B4B4CC",
+    "field": "#20202E",
+    "fieldDot": "#272738",
+    "focus": "#38E8FF"
+  }
 }
 ```
 
-## 4. style 段的白名单（Phase 4 计划）
+规则：
 
-`component` 只允许：
+- 颜色只接受 `#RRGGBB` / `#AARRGGBB`
+- `id` / `name` / `colors` 必填；缺字段整包拒绝
+- 安装时若 id 与内置主题冲突，自动改成 `<id>-custom`，避免遮蔽内置主题
+- 同 id 再次安装视为覆盖
+- 压缩包上限 32 MB；只解压 `theme.json`，不接受路径穿越
+- 也可以直接粘贴上面的 JSON 安装
 
-```text
-page surface panel card dialog listRow input select button buttonPrimary
-buttonDanger buttonGhost tabBar stickyBar codeArea toast fab empty
-```
+## 4. 安装 / 导出 / 删除
 
-`props` 只允许外观属性：
+- 安装：设置页「安装」选择 `.tooltheme`，或「新建」粘贴 JSON
+- 导出：把当前主题写回 `theme.json` 并 zip，保存到系统「下载」，同时复制 JSON 失败时保留提示
+- 删除：只允许删除自定义主题；删除当前主题会回到像素（深）
+- 状态写在 `<support>/themes.json`：`{ version, current, custom: [palette…] }`
 
-```text
-background  backgroundAlt  borderColor  borderWidth  radius
-textColor   mutedColor     shadow       shadowOffset  opacity
-fontFamily  fontSize       letterSpacing  uppercase
-```
+## 5. 旧 CSS 主题包迁移
 
-明确拒绝：`position` / `display` / `width` / `height` / `padding` / `margin` / `z-index` / `transform` / 任意 `url()` / 任意代码。
+旧 `.tooltheme` 的 `style` 是 CSS 文本，Flutter 无法等价执行。当前策略：
 
-校验失败时**整包拒绝**，并给出具体字段，不静默丢弃。
+1. 读取 `tokens` / 色板，能映射的颜色尽量映射
+2. CSS `style` 段丢弃，导入结果明确提示「样式已丢弃」
+3. 8 套内置主题由代码提供新版色板，不依赖旧包
 
-## 5. 字体（当前只有内置像素字体）
+## 6. 未做
 
-- 字体是全局资源，按 `family|weight|style` 存
-- Flutter 只认 ttf/otf：内置像素字体的 woff2 已转成 ttf（4.0 MB，打包约 +2 MB）；woff2 保留给 Web 端和主题包导出
-- 内置字体只登记资源路径，不占存储
-- 安装包内的字体在导入时抽到全局表；导出时按引用反查并回填
-- 卸载最后一个引用者时回收
-- Web 端用 `FontLoader` 或 OPFS，不可用时降级为会话内有效
-
-## 6. 旧包迁移（Phase 4 计划）
-
-旧 `.tooltheme` 里 `style` 是 CSS 文本，无法等价执行：
-
-1. 解析 `tokens`，全部映射
-2. 尝试把 CSS 里的 `background` / `border` / `radius` / `color` / `box-shadow` 映射到 `style`
-3. 映射不了的属性丢弃，导入结果显示「N 条样式已丢弃」
-4. 内置 8 套主题由代码提供新版定义，不依赖迁移
-
-## 7. AI 提示词（Phase 4 计划）
-
-和旧版一样先问 6 个问题（明暗 / 气质 / 主色 / 形状 / 字体 / 精细度），答完只输出一个 ```json 代码块，内容是上面的 `theme.json`。提示词由 token 文档自动生成，新增 token 时同步更新。
-
-## 8. 安全
-
-- 主题只影响外观，不影响布局与可点击区域
-- 不执行任意 Dart / JS / CSS
-- 图案只能用 `PatternSpec` 预置类型，不允许远程图片
-- 文件读取全部有大小上限与路径校验
+- 字体全局表与引用计数（主题包携带字体）
+- 预览图、AI 提示词、主题编辑器
+- 主题包的授权信息与来源记录

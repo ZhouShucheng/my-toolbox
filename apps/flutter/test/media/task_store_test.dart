@@ -4,6 +4,7 @@ import 'package:toolbox_app/core/media/cancel.dart';
 import 'package:toolbox_app/core/media/failure.dart';
 import 'package:toolbox_app/core/media/plan.dart';
 import 'package:toolbox_app/features/media/task.dart';
+import 'package:toolbox_app/features/media/task_sink.dart';
 
 void main() {
   test('任务完成后写历史且进度收尾到 1', () async {
@@ -123,6 +124,58 @@ void main() {
     store.dispose();
   });
 
+  test('重启后恢复未结束任务为暂停状态', () async {
+    final persisted = MediaTask.fromJson({
+      ..._taskJson('恢复样本'),
+      'phase': 'downloading',
+      'progress': 0.4,
+    });
+    final sink = _MemoryTaskSink([persisted]);
+    final store = MediaTaskStore(
+      runner: _FakeRunner((task, cancel, update) async {}),
+      history: _MemorySink(),
+      sink: sink,
+    );
+    await store.init();
+
+    expect(store.tasks, hasLength(1));
+    final restored = store.tasks.single;
+    expect(restored.displayTitle, '恢复样本');
+    expect(restored.phase, TaskPhase.paused);
+    expect(restored.progress, 0.4);
+    expect(restored.selectedIndices, {0});
+
+    store.resume(restored.id);
+    await _wait(() => restored.finished);
+    expect(restored.phase, TaskPhase.done);
+    store.dispose();
+  });
+
+  test('任务 JSON 往返保留选择、完成下标与封面标记', () {
+    final task =
+        MediaTask(
+            id: 't-1',
+            plan: _plan('固定样本'),
+            selectedIndices: {0},
+            selectedCover: true,
+            createdAt: DateTime.parse('2026-12-12T08:00:00.000'),
+          )
+          ..completedIndices.add(0)
+          ..files.add('Download/a.mp4')
+          ..bytes = 42
+          ..phase = TaskPhase.downloading
+          ..progress = 0.5;
+    final restored = MediaTask.fromJson(task.toJson());
+    expect(restored.id, 't-1');
+    expect(restored.selectedCover, isTrue);
+    expect(restored.selectedIndices, {0});
+    expect(restored.completedIndices, {0});
+    expect(restored.files.single, 'Download/a.mp4');
+    expect(restored.bytes, 42);
+    expect(restored.phase, TaskPhase.downloading);
+    expect(restored.createdAt, task.createdAt);
+  });
+
   test('历史 JSON 往返不丢字段', () async {
     final files = _MemoryFiles();
     final sink = JsonMediaHistorySink(files);
@@ -165,6 +218,26 @@ MediaPlan _plan(String title) => MediaPlan(
     ),
   ],
 );
+
+Map<String, dynamic> _taskJson(String title) => {
+  'id': 'restored-1',
+  'plan': _plan(title).toJson(),
+  'selectedIndices': [0],
+  'selectedCover': false,
+  'createdAt': '2026-12-12T08:00:00.000',
+};
+
+class _MemoryTaskSink implements MediaTaskSink {
+  _MemoryTaskSink([this.tasks = const []]);
+
+  List<MediaTask> tasks;
+
+  @override
+  Future<List<MediaTask>> load() async => tasks;
+
+  @override
+  Future<void> save(List<MediaTask> value) async => tasks = [...value];
+}
 
 Future<void> _wait(bool Function() predicate) async {
   final deadline = DateTime.now().add(const Duration(seconds: 3));
@@ -235,11 +308,26 @@ class _MemoryFiles implements AppFiles {
   }
 
   @override
+  Future<void> writeBytes(String path, List<int> bytes) async {}
+
+  @override
+  Future<List<int>?> pickFile() async => null;
+
+  @override
   Future<String> saveToDownloads(String sourcePath, String fileName) async =>
       'Download/$fileName';
 
   @override
   Future<void> deleteFile(String path) async {}
+
+  @override
+  Future<int?> fileSize(String path) async => null;
+
+  @override
+  Future<List<String>> listSubdirs(String path) async => const [];
+
+  @override
+  Future<void> deleteDir(String path) async {}
 
   @override
   Future<void> createZip(String zipPath, Map<String, String> entries) async =>

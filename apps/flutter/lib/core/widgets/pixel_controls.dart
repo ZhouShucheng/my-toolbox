@@ -199,6 +199,64 @@ class PixelSelect extends StatelessWidget {
   }
 }
 
+/// 可编辑输入框：与 [PixelField] 同一套 token，用于设置页。
+class PixelTextField extends StatelessWidget {
+  const PixelTextField({
+    super.key,
+    required this.controller,
+    this.hint,
+    this.obscure = false,
+    this.minLines = 1,
+    this.maxLines = 1,
+    this.keyboardType,
+    this.onSubmitted,
+    this.onChanged,
+    this.readOnly = false,
+  });
+
+  final TextEditingController controller;
+  final String? hint;
+  final bool obscure;
+  final int minLines;
+  final int maxLines;
+  final TextInputType? keyboardType;
+  final bool readOnly;
+  final ValueChanged<String>? onSubmitted;
+  final ValueChanged<String>? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return PixelWell(
+      padding: EdgeInsets.symmetric(
+        horizontal: t.metrics.md - 2,
+        vertical: t.metrics.xs,
+      ),
+      child: TextField(
+        controller: controller,
+        obscureText: obscure,
+        minLines: minLines,
+        maxLines: maxLines,
+        keyboardType: keyboardType,
+        readOnly: readOnly,
+        textInputAction: maxLines == 1
+            ? TextInputAction.done
+            : TextInputAction.newline,
+        onSubmitted: onSubmitted,
+        onChanged: onChanged,
+        style: t.type.body,
+        cursorColor: t.colors.accent,
+        decoration: InputDecoration(
+          isDense: true,
+          border: InputBorder.none,
+          hintText: hint,
+          hintStyle: t.type.caption,
+        ),
+      ),
+    );
+  }
+}
+
 /// 带标题的输入框占位。
 class PixelField extends StatelessWidget {
   const PixelField({

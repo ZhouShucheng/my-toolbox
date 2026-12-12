@@ -31,7 +31,10 @@ class TasksPage extends StatelessWidget {
                 return ListView(
                   padding: t.metrics.pagePadding,
                   children: [
-                    _Header(title: '下载任务'),
+                    _Header(
+                      title: '下载任务',
+                      onOpenDownloads: store.openDownloads,
+                    ),
                     SizedBox(height: t.metrics.sm),
                     Text('下载任务在本机执行；暂停会保留已下载的分块，恢复时继续。', style: t.type.caption),
                     SizedBox(height: t.metrics.lg + 2),
@@ -57,7 +60,16 @@ class TasksPage extends StatelessWidget {
                       ],
                       if (store.entries.isNotEmpty) ...[
                         SizedBox(height: t.metrics.sm),
-                        Text('已结束', style: t.type.heading),
+                        Row(
+                          children: [
+                            Text('已结束', style: t.type.heading),
+                            const Spacer(),
+                            PixelButton(
+                              label: '清空历史',
+                              onTap: store.clearHistory,
+                            ),
+                          ],
+                        ),
                         SizedBox(height: t.metrics.md),
                         PixelPanel(
                           child: Column(
@@ -88,9 +100,10 @@ class TasksPage extends StatelessWidget {
 }
 
 class _Header extends StatelessWidget {
-  const _Header({required this.title});
+  const _Header({required this.title, required this.onOpenDownloads});
 
   final String title;
+  final Future<void> Function() onOpenDownloads;
 
   @override
   Widget build(BuildContext context) {
@@ -118,7 +131,8 @@ class _Header extends StatelessWidget {
           ),
         ),
         SizedBox(width: t.metrics.md),
-        Text(title, style: t.type.heading),
+        Expanded(child: Text(title, style: t.type.heading)),
+        PixelButton(label: '打开下载', onTap: () => onOpenDownloads()),
       ],
     );
   }

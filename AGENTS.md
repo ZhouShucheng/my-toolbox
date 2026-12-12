@@ -12,10 +12,10 @@
 
 ## 当前状态
 
-- Flutter 已过 Phase 0（QuickJS / 异步桥 / 视觉 Spike）。Phase 2 进行中：解析、选择、任务（暂停 / 恢复）、解析历史、保存到系统下载、主题 token、ffmpeg 合流 / 抽轨、>2 项 ZIP、固定签名 APK 已落地；通知与前台服务、任务持久化、解析设置、更多主题待做。
+- Flutter 已完成 Phase 0 / 2 / 3，Phase 4 基本完成：解析、选择、任务（暂停 / 恢复 / 落盘）、通知与前台服务、解析历史、下载历史、保存到系统下载、ffmpeg 合流 / 抽轨、>2 项 ZIP、解析设置（画质 / 模板 / Cookie / 第三方）、书签 / 回收站 / HTML 导入导出 / 搜索 / 拖拽排序、JSON 工具、8 套主题、`.tooltheme` 安装 / 导出 / 删除、账号与书签 / Cookie 同步、固定签名 APK 已落地；真机回归、字体全局表、删除账号与级联清理待做。
 - `apps/web` 仍在线（<https://my-toolbox-dm8.pages.dev>），但已冻结；Web 只做直链，不提供完整下载。
 - `apps/services/media-resolver` 同时服务：Flutter Android / iOS 的本地 parse bundle（构建产物）、旧 Web 的同源 `/api/*` 代理；Flutter Web 的 `/api/direct` 在 Phase 7 接入。
-- 账号与同步后端已上线；Flutter 客户端侧（书签 / Cookie 同步界面）尚未接入，旧 Web 的书签同步仍可用。
+- 账号与同步后端已上线；Flutter 客户端已接入登录、书签同步与 Cookie 同步，旧 Web 的书签同步仍可用。
 
 ## 结构
 
@@ -58,7 +58,7 @@ docs/                           文档索引、长期路线图、账号同步
 - **旧 Web**：同样只做直链 + JSON / 书签工具；冻结，只修发版问题。
 - **解析**：只维护 `apps/services/media-resolver` 一份 TypeScript 适配器。Node 直接运行；Flutter Android / iOS 通过 `flutter_js` 跑同一份 parse bundle（QuickJS / JSC），客户端不复制平台适配器。**禁止 WebView。**
 - **云端解析**：只返回 `MediaPlan` / 直链，不代理媒体字节；媒体由设备直连平台 CDN。
-- **共享代码**：契约与错误映射以 `packages/media-core` 的 TypeScript 为语义参考，Dart 侧按同样字段重建；UI 不共享页面。书签 / 回收站 / JSON 纯函数在 `packages/toolbox-core`，Flutter 侧 Phase 3 再移植。
+- **共享代码**：契约与错误映射以 `packages/media-core` 的 TypeScript 为语义参考，Dart 侧按同样字段重建；UI 不共享页面。书签 / 回收站 / JSON 纯函数在 `packages/toolbox-core`；Flutter 已在 `lib/core/bookmarks`、`lib/core/json` 重建同语义实现。
 - **契约**：`POST /api/plan` 返回 `MediaPlan`；`/api/direct` 给 Web；`/api/resolve` 给旧 App / 本机完整下载。`/api/plan` 与 `/api/direct` 共用 `src/naming.ts` 的命名映射，包含 `coverFileName`。
 
 ## 维护规则（重要）
@@ -150,11 +150,11 @@ NODE_OPTIONS="--dns-result-order=ipv4first --no-network-family-autoselection" \
 
 ## 客户端入口
 
-| 入口        | 目录           | 说明                                                      |
-| ----------- | -------------- | --------------------------------------------------------- |
-| Flutter App | `apps/flutter` | 现役：Android / iOS / Web；Phase 2 进行中（Android 优先） |
-| 旧 Web      | `apps/web`     | 冻结：只做直链 + JSON / 书签，只接受发版级修复            |
-| iOS 占位    | `apps/ios`     | 归档，不开发；iOS 由 Flutter Phase 6 交付                 |
+| 入口        | 目录           | 说明                                                        |
+| ----------- | -------------- | ----------------------------------------------------------- |
+| Flutter App | `apps/flutter` | 现役：Android / iOS / Web；Phase 4 基本完成（Android 优先） |
+| 旧 Web      | `apps/web`     | 冻结：只做直链 + JSON / 书签，只接受发版级修复              |
+| iOS 占位    | `apps/ios`     | 归档，不开发；iOS 由 Flutter Phase 6 交付                   |
 
 ## 环境
 

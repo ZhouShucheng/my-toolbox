@@ -95,6 +95,29 @@ class MediaPlan {
   /// 需要合并 / 抽轨的资源：下载器据此决定是否进入 ffmpeg 阶段。
   bool get needsMerger =>
       requiresMerge || assets.any((asset) => asset.needsExtract);
+
+  /// 落盘用的 JSON（任务持久化）；字段与 [MediaPlan.fromJson] 对称。
+  Map<String, dynamic> toJson() => {
+    'planVersion': 1,
+    'platform': platform,
+    'kind': kind.name,
+    'title': title,
+    'format': format,
+    'requiresMerge': requiresMerge,
+    'authRequired': authRequired,
+    'notices': notices,
+    'assets': assets.map((asset) => asset.toJson()).toList(),
+    if (desc != null) 'desc': desc,
+    if (author != null) 'author': author,
+    if (cover != null) 'cover': cover,
+    if (coverFileName != null) 'coverFileName': coverFileName,
+    if (durationMs != null) 'durationMs': durationMs,
+    if (publishedAt != null) 'publishedAt': publishedAt,
+    if (expiresAt != null) 'expiresAt': expiresAt,
+    if (archiveBase != null) 'archiveBase': archiveBase,
+    if (qualityFallback) 'qualityFallback': true,
+    if (live != null) 'live': live,
+  };
 }
 
 class MediaAsset {
@@ -141,6 +164,25 @@ class MediaAsset {
   String? get downloadUrl => fetchUrl ?? url;
 
   bool get available => downloadUrl != null;
+
+  Map<String, dynamic> toJson() => {
+    'index': index,
+    'role': role.name,
+    'label': label,
+    'fileName': fileName,
+    if (url != null) 'url': url,
+    if (fetchUrl != null) 'fetchUrl': fetchUrl,
+    if (backupUrls.isNotEmpty) 'backupUrls': backupUrls,
+    if (segmentUrls.isNotEmpty) 'segmentUrls': segmentUrls,
+    if (size != null) 'size': size,
+    if (width != null) 'width': width,
+    if (height != null) 'height': height,
+    if (codec != null) 'codec': codec,
+    if (headers.isNotEmpty) 'headers': headers,
+    if (hasAudio) 'hasAudio': true,
+    if (extractFromIndex != null) 'extractFromIndex': extractFromIndex,
+    if (unavailableReason != null) 'unavailableReason': unavailableReason,
+  };
 
   factory MediaAsset.fromJson(Map<String, dynamic> json) {
     return MediaAsset(

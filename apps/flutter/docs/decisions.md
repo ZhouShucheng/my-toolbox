@@ -55,7 +55,7 @@
 
 ---
 
-## ADR-0004 主题包从 CSS 沙箱改为 token + 白名单样式属性
+## ADR-0004 主题包从 CSS 沙箱改为 token + 白名单样式属性（后续由 ADR-0008 收窄为色板）
 
 **背景**
 现有主题系统建立在 CSS 上：38 个变量、49 个类名、`.tooltheme` zip、AI 输出一段 CSS。Flutter 没有 CSS，`TextStyle` / `BoxDecoration` 无法直接执行样式表。
@@ -110,3 +110,44 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 - 第一个使用固定 key 的 APK 仍然与历史临时 key 不兼容，需要卸载旧包一次
 
 ---
+
+---
+
+## ADR-0007 任务用 JSON 落盘 + 原生前台服务，不引通知插件
+
+**背景**：Phase 2 需要「离开页面 / 锁屏继续下载、完成后通知、重启恢复」。
+
+**选择**：
+
+- 未结束任务写 `<support>/tasks.json`，启动时把 `downloading` 转成 `paused`，让用户继续；不静默续跑
+- 临时目录按 `<taskId>` 隔离，启动时清理不属于任何已恢复任务的目录
+- Android 用 Kotlin `DownloadService` + `Notification.Builder` 直接实现前台服务与通知，Dart 通过 `toolbox/notify` 驱动
+- 不引入 `flutter_local_notifications`：只需要一条下载通知，原生实现更可控、无额外插件体积
+
+**代价**：iOS / Web 需要各自实现通知；目前走无操作桩。
+
+## ADR-0008 主题包只接受色板 JSON，不执行样式
+
+**背景**：旧 `.tooltheme` 用 CSS 和 `style` 段；Flutter 没有 CSS，逐条属性执行会重新造一个样式引擎。
+
+**选择**：
+
+- `.tooltheme` zip 里只读 `theme.json`：`ThemePalette` 色板 + `cell` / `border` / `shadow` / `dense`
+- 字体、间距、字号由 `buildTokens` 统一推导，主题不能改布局
+- 8 套内置主题也是 `ThemePalette`，与安装包同一条路径
+- 内置 id 冲突时安装为 `<id>-custom`，避免遮蔽；同 id 自定义主题再次安装为覆盖
+
+**后果**：主题表达力比 CSS 弱，但不会破坏可读性与布局；字体全局表留到后续。
+
+## ADR-0009 账号 / 同步走条件导入的 `SyncApi`，Token 进保险库
+
+**背景**：Flutter 需要和旧 Web 共用云端账号、书签和平台 Cookie；Web 端不能用 `dart:io`。
+
+**选择**：
+
+- `lib/capabilities/sync/`：`SyncApi` 接口 + `sync_io.dart`（`HttpClient` + Bearer）+ `sync_stub.dart`（不支持）
+- `AccountStore` 管登录态、rev、冲突与 Cookie 同步；书签文档保持 `{ version: 1, sort, root }`
+- 账号 Token、平台 Cookie、第三方密钥都进 `capabilities/vault`；普通状态写 `account.json`，不写明文密钥
+- 冲突不自动合并：远端 `rev` 与本地不一致时让用户选「用本机覆盖 / 恢复云端」
+
+**后果**：Web 端账号同步在 Phase 7 接同源 Cookie；iOS 需要 Keychain 实现后才能启用同样的流程。

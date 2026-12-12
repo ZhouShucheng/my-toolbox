@@ -53,6 +53,18 @@ void main() {
     expect(plan.needsMerger, isTrue);
   });
 
+  test('toJson 与 fromJson 往返', () {
+    final plan = MediaPlan.fromJson(Map<String, dynamic>.from(_valid));
+    final restored = MediaPlan.fromJson(plan.toJson());
+    expect(restored.platform, plan.platform);
+    expect(restored.kind, plan.kind);
+    expect(restored.title, plan.title);
+    expect(restored.coverFileName, plan.coverFileName);
+    expect(restored.assets, hasLength(2));
+    expect(restored.assets.last.extractFromIndex, 0);
+    expect(restored.assets.first.headers['referer'], contains('bilibili'));
+  });
+
   test('拒绝未知版本与缺字段', () {
     expect(
       () => MediaPlan.fromJson({..._valid, 'planVersion': 2}),

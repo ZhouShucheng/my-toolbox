@@ -63,6 +63,7 @@ class MemoryParseStateStore implements ParseStateStore {
 class ParseOptions {
   const ParseOptions({
     this.maxHeight,
+    this.fileNameTemplate,
     this.plan = true,
     this.timeout = const Duration(seconds: 45),
   });
@@ -70,12 +71,17 @@ class ParseOptions {
   /// 主视频短边上限；null 表示取平台最高档。
   final int? maxHeight;
 
+  /// 自定义文件名模板（video / images / live）；空表示用服务端默认模板。
+  final Map<String, String>? fileNameTemplate;
+
   /// 计划模式：允许凭据与实况探测，返回可下载地址。
   final bool plan;
   final Duration timeout;
 
   Map<String, dynamic> toJson() => {
     if (maxHeight != null) 'maxHeight': maxHeight,
+    if (fileNameTemplate != null && fileNameTemplate!.isNotEmpty)
+      'fileNameTemplate': fileNameTemplate,
     if (plan) 'plan': true,
   };
 }

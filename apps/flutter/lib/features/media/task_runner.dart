@@ -128,6 +128,17 @@ class DefaultMediaTaskRunner implements MediaTaskRunner {
 
     Future<_TempFile> downloadToTemp(MediaAsset asset) async {
       final target = '$dir/${asset.index}-${asset.fileName}';
+      // 上次运行已完成、但还没来得及保存到系统下载的文件：直接复用。
+      final existing = await _files.fileSize(target);
+      if (existing != null && existing > 0) {
+        final expected = asset.size;
+        if (expected == null || expected == existing) {
+          final temp = _TempFile(target, asset.fileName, existing);
+          temps[asset.index] = temp;
+          advance();
+          return temp;
+        }
+      }
       final result = await _download(
         asset,
         target,
@@ -304,6 +315,10 @@ class DefaultMediaTaskRunner implements MediaTaskRunner {
         for (final temp in temps.values) {
           if (task.files.contains(temp.path)) continue;
           await _files.deleteFile(temp.path);
+        }
+        // 所有产物都已移出任务目录时清掉空目录；保存失败的副本仍保留。
+        if (!task.files.any((path) => path.startsWith('$dir/'))) {
+          await _files.deleteDir(dir);
         }
       }
     }

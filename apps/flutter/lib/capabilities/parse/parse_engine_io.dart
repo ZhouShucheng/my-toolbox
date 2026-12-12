@@ -17,6 +17,7 @@ import 'parse_types.dart';
 class QuickJsParseEngine implements ParseEngine {
   QuickJsParseEngine({
     this.host = const ParseHostConfig(),
+    this.hostProvider,
     ParseStateStore? state,
     ParseTransport? transport,
   }) : _state = state ?? MemoryParseStateStore() {
@@ -24,8 +25,11 @@ class QuickJsParseEngine implements ParseEngine {
   }
 
   final ParseHostConfig host;
+  final ParseHostConfig Function()? hostProvider;
   final ParseStateStore _state;
   ParseTransport? _transport;
+
+  ParseHostConfig get _host => hostProvider?.call() ?? host;
 
   /// 单次解析最多发起的请求数，防止死循环。
   static const _maxRequests = 600;
@@ -40,7 +44,8 @@ class QuickJsParseEngine implements ParseEngine {
     CancelToken? cancel,
   }) async {
     final transport =
-        _transport ?? IoParseTransport(defaultTimeoutMs: host.resolveTimeoutMs);
+        _transport ??
+        IoParseTransport(defaultTimeoutMs: _host.resolveTimeoutMs);
     final runtime = getJavascriptRuntime(xhr: false);
     try {
       registerParseHostChannels(runtime);
@@ -81,7 +86,7 @@ class QuickJsParseEngine implements ParseEngine {
   }
 
   Map<String, dynamic> _configJson() => {
-    ...host.toJson(),
+    ..._host.toJson(),
     'state': _state.snapshot(),
   };
 
@@ -168,7 +173,7 @@ class QuickJsParseEngine implements ParseEngine {
               ? ParseRedirect.manual
               : ParseRedirect.follow,
           timeoutMs:
-              (item['timeoutMs'] as num?)?.toInt() ?? host.resolveTimeoutMs,
+              (item['timeoutMs'] as num?)?.toInt() ?? _host.resolveTimeoutMs,
         ),
       );
       payload = response.toJson();
@@ -288,4 +293,5 @@ Future<_Assets> _readAssets() async {
   return _Assets(shims, bundle, host);
 }
 
-ParseEngine createParseEngine() => QuickJsParseEngine();
+ParseEngine createParseEngine({ParseHostConfig Function()? hostProvider}) =>
+    QuickJsParseEngine(hostProvider: hostProvider);

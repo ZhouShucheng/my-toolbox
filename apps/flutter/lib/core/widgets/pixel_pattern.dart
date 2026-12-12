@@ -13,6 +13,7 @@ class CheckerPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     canvas.drawRect(Offset.zero & size, Paint()..color = base);
+    if (cell <= 0) return;
     final paint = Paint()..color = dot;
     final columns = (size.width / cell).ceil();
     final rows = (size.height / cell).ceil();

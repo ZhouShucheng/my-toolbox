@@ -175,7 +175,10 @@ class ParseSession extends ChangeNotifier {
   CancelToken? _cancel;
   bool _disposed = false;
 
-  Future<void> parse(String value) async {
+  Future<void> parse(
+    String value, {
+    ParseOptions options = const ParseOptions(),
+  }) async {
     final text = value.trim();
     if (text.isEmpty) return;
     _cancel?.cancel();
@@ -188,7 +191,11 @@ class ParseSession extends ChangeNotifier {
     phase = ParsePhase.parsing;
     notifyListeners();
     try {
-      final result = await engine.resolve(text, cancel: token);
+      final result = await engine.resolve(
+        text,
+        options: options,
+        cancel: token,
+      );
       if (!_isCurrent(token)) return;
       plan = result;
       phase = ParsePhase.ready;

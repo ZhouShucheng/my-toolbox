@@ -1,25 +1,56 @@
 package com.mytoolbox.toolbox_app
 
+import android.Manifest
+import android.app.Activity
 import android.content.ContentValues
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
 import android.os.Environment
 import android.provider.MediaStore
+import android.util.Base64
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.Locale
 import java.util.concurrent.Executors
 
+private const val REQUEST_PICK_FILE = 401
+private const val MAX_PICK_BYTES = 32 * 1024 * 1024
+
 /**
  * 原生文件 / 多媒体能力：
- * - `toolbox/files`：把应用目录里的产物写进系统「下载」
+ * - `toolbox/files`：写入系统「下载」、系统文件选择器
  * - `toolbox/ffmpeg`：执行 nativeLibraryDir 里的 ffmpeg（合流 / 抽轨）
+ * - `toolbox/notify`：下载通知与前台服务
+ * - `toolbox/vault`：Android Keystore 加密保存平台凭据
  *
  * 所有耗时操作都在单线程池里，结果回到主线程再回给 Dart。
  */
 class MainActivity : FlutterActivity() {
     private val filesExecutor = Executors.newSingleThreadExecutor()
     private val ffmpegExecutor = Executors.newSingleThreadExecutor()
+    private val vaultExecutor = Executors.newSingleThreadExecutor()
+    private var pendingPick: MethodChannel.Result? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        requestNotificationPermission()
+    }
+
+    private fun requestNotificationPermission() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+        requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1001)
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -45,6 +76,113 @@ class MainActivity : FlutterActivity() {
                                     error.message ?: "保存到下载失败",
                                     null
                                 )
+                            }
+                        }
+                    }
+                }
+                "pickFile" -> {
+                    if (pendingPick != null) {
+                        result.error("BUSY", "已经有文件选择窗口", null)
+                        return@setMethodCallHandler
+                    }
+                    pendingPick = result
+                    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "*/*"
+                    }
+                    try {
+                        startActivityForResult(intent, REQUEST_PICK_FILE)
+                    } catch (error: Exception) {
+                        pendingPick = null
+                        result.error("PICK_FAILED", error.message ?: "无法打开文件选择器", null)
+                    }
+                }
+                else -> result.notImplemented()
+            }
+        }
+
+        MethodChannel(messenger, "toolbox/notify").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "requestPermission" -> {
+                    requestNotificationPermission()
+                    result.success(null)
+                }
+                "start" -> {
+                    val title = call.argument<String>("title") ?: "下载"
+                    val text = call.argument<String>("text") ?: "正在下载"
+                    val progress = call.argument<Double>("progress") ?: 0.0
+                    DownloadService.start(this, title, text, progress)
+                    result.success(null)
+                }
+                "update" -> {
+                    val title = call.argument<String>("title") ?: "下载"
+                    val text = call.argument<String>("text") ?: "正在下载"
+                    val progress = call.argument<Double>("progress") ?: 0.0
+                    DownloadNotifierBridge.update(this, title, text, progress)
+                    result.success(null)
+                }
+                "finish" -> {
+                    val title = call.argument<String>("title") ?: "下载"
+                    val text = call.argument<String>("text") ?: "已完成"
+                    val ok = call.argument<Boolean>("ok") ?: true
+                    DownloadNotifierBridge.finish(this, title, text, ok)
+                    result.success(null)
+                }
+                "stop" -> {
+                    DownloadService.stop(this)
+                    result.success(null)
+                }
+                "openDownloads" -> {
+                    DownloadNotifierBridge.openDownloads(this)
+                    result.success(null)
+                }
+                else -> result.notImplemented()
+            }
+        }
+
+        MethodChannel(messenger, "toolbox/vault").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "loadAll" -> vaultExecutor.execute {
+                    try {
+                        val values = VaultStore.loadAll(this)
+                        runOnUiThread { result.success(values) }
+                    } catch (error: Exception) {
+                        runOnUiThread {
+                            result.error("VAULT_FAILED", error.message ?: "读取凭据失败", null)
+                        }
+                    }
+                }
+                "save" -> {
+                    val platform = call.argument<String>("platform")
+                    val value = call.argument<String>("value")
+                    if (platform.isNullOrBlank() || value == null) {
+                        result.error("BAD_ARGS", "缺少平台或凭据内容", null)
+                        return@setMethodCallHandler
+                    }
+                    vaultExecutor.execute {
+                        try {
+                            VaultStore.save(this, platform, value)
+                            runOnUiThread { result.success(null) }
+                        } catch (error: Exception) {
+                            runOnUiThread {
+                                result.error("VAULT_FAILED", error.message ?: "保存凭据失败", null)
+                            }
+                        }
+                    }
+                }
+                "remove" -> {
+                    val platform = call.argument<String>("platform")
+                    if (platform.isNullOrBlank()) {
+                        result.error("BAD_ARGS", "缺少平台", null)
+                        return@setMethodCallHandler
+                    }
+                    vaultExecutor.execute {
+                        try {
+                            VaultStore.remove(this, platform)
+                            runOnUiThread { result.success(null) }
+                        } catch (error: Exception) {
+                            runOnUiThread {
+                                result.error("VAULT_FAILED", error.message ?: "删除凭据失败", null)
                             }
                         }
                     }
@@ -82,9 +220,55 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQUEST_PICK_FILE) return
+        val result = pendingPick
+        pendingPick = null
+        if (result == null) return
+        val uri = data?.data
+        if (resultCode != Activity.RESULT_OK || uri == null) {
+            result.success(null)
+            return
+        }
+        filesExecutor.execute {
+            try {
+                val bytes = readUri(uri)
+                runOnUiThread {
+                    result.success(Base64.encodeToString(bytes, Base64.NO_WRAP))
+                }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    result.error("PICK_FAILED", error.message ?: "读取文件失败", null)
+                }
+            }
+        }
+    }
+
+    private fun readUri(uri: Uri): ByteArray {
+        val input = contentResolver.openInputStream(uri)
+            ?: throw IllegalStateException("无法打开文件")
+        input.use { stream ->
+            val buffer = ByteArrayOutputStream()
+            val chunk = ByteArray(64 * 1024)
+            var total = 0
+            while (true) {
+                val read = stream.read(chunk)
+                if (read < 0) break
+                total += read
+                if (total > MAX_PICK_BYTES) {
+                    throw IllegalStateException("文件超过 32 MB")
+                }
+                buffer.write(chunk, 0, read)
+            }
+            return buffer.toByteArray()
+        }
+    }
+
     override fun onDestroy() {
         filesExecutor.shutdownNow()
         ffmpegExecutor.shutdownNow()
+        vaultExecutor.shutdownNow()
         super.onDestroy()
     }
 
@@ -131,7 +315,6 @@ class MainActivity : FlutterActivity() {
         val source = File(sourcePath)
         if (!source.isFile) throw IllegalStateException("源文件不存在")
 
-        // 只允许保存应用自己产生的文件
         val canonical = source.canonicalPath
         val allowed =
             canonical.startsWith(filesDir.canonicalPath) ||
@@ -189,6 +372,7 @@ class MainActivity : FlutterActivity() {
             lower.endsWith(".webp") -> "image/webp"
             lower.endsWith(".gif") -> "image/gif"
             lower.endsWith(".zip") -> "application/zip"
+            lower.endsWith(".tooltheme") -> "application/zip"
             else -> "application/octet-stream"
         }
     }

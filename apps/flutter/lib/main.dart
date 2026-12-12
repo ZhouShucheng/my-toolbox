@@ -1,24 +1,52 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'app/app_shell.dart';
+import 'capabilities/files/app_files.dart';
 import 'core/theme/app_theme.dart';
-import 'core/theme/themes/registry.dart';
+import 'features/themes/theme_controller.dart';
 
 void main() {
   runApp(const ToolboxApp());
 }
 
-class ToolboxApp extends StatelessWidget {
+class ToolboxApp extends StatefulWidget {
   const ToolboxApp({super.key});
 
   @override
+  State<ToolboxApp> createState() => _ToolboxAppState();
+}
+
+class _ToolboxAppState extends State<ToolboxApp> {
+  late final ThemeController _theme;
+
+  @override
+  void initState() {
+    super.initState();
+    _theme = ThemeController(files: createAppFiles())..init();
+  }
+
+  @override
+  void dispose() {
+    _theme.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return const AppThemeScope(theme: defaultTheme, child: _App());
+    return AnimatedBuilder(
+      animation: _theme,
+      builder: (context, _) => AppThemeScope(
+        theme: _theme.current,
+        child: _App(theme: _theme),
+      ),
+    );
   }
 }
 
 class _App extends StatelessWidget {
-  const _App();
+  const _App({required this.theme});
+
+  final ThemeController theme;
 
   @override
   Widget build(BuildContext context) {
@@ -38,7 +66,7 @@ class _App extends StatelessWidget {
         ),
         splashFactory: NoSplash.splashFactory,
       ),
-      home: const AppShell(),
+      home: AppShell(theme: theme),
     );
   }
 }

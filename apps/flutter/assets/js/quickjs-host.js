@@ -161,6 +161,9 @@
       options = options || {}
       var templates = ToolboxParse.DEFAULT_FILE_NAME_TEMPLATES
       try {
+        if (options.fileNameTemplate) {
+          templates = ToolboxParse.validateFileNameTemplates(options.fileNameTemplate)
+        }
         ToolboxParse.parseInput(input, { aborted: false }, options, host).then(
           function (resolved) {
             try {

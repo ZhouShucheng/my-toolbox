@@ -15,6 +15,12 @@ class StubAppFiles implements AppFiles {
   Future<void> writeText(String path, String content) async {}
 
   @override
+  Future<void> writeBytes(String path, List<int> bytes) async {}
+
+  @override
+  Future<List<int>?> pickFile() async => null;
+
+  @override
   Future<String> saveToDownloads(String sourcePath, String fileName) async =>
       sourcePath;
 
@@ -24,6 +30,15 @@ class StubAppFiles implements AppFiles {
   @override
   Future<void> createZip(String zipPath, Map<String, String> entries) async =>
       throw UnsupportedError('当前平台不支持 ZIP 打包');
+
+  @override
+  Future<int?> fileSize(String path) async => null;
+
+  @override
+  Future<List<String>> listSubdirs(String path) async => const [];
+
+  @override
+  Future<void> deleteDir(String path) async {}
 }
 
 AppFiles createAppFiles() => StubAppFiles();

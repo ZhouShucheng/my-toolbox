@@ -1,6 +1,6 @@
 # 账号与数据同步
 
-- 状态：后端已上线（云端 `AUTH_ENABLED=1`，Turso Singapore）。旧 Web 已接入登录与书签同步；Flutter 客户端的账号 / 书签 / Cookie 同步界面尚未接入（计划 Phase 4）。
+- 状态：后端已上线（云端 `AUTH_ENABLED=1`，Turso Singapore）。旧 Web 已接入登录与书签同步；Flutter 客户端已接入登录、书签同步与 Cookie 同步（Android）。
 - 目标：小规模多用户注册登录；旧 Web 与 Flutter 客户端共用账号；同步**书签**和**平台 Cookie**；继续跑在免费额度上。
 - 相关：[roadmap.md](roadmap.md)、[deploy.md](../apps/services/media-resolver/docs/deploy.md)、[media-core](../packages/media-core/README.md)
 

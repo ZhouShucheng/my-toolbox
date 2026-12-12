@@ -1,17 +1,30 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'dart:async';
+
+import '../capabilities/files/app_files.dart';
+import '../capabilities/sync/sync.dart';
+import '../capabilities/vault/vault.dart';
 import '../core/theme/app_theme.dart';
 import '../core/widgets/pixel_pattern.dart';
+import '../features/bookmarks/bookmark_store.dart';
+import '../features/bookmarks/bookmarks_page.dart';
 import '../features/media/media_page.dart';
+import '../features/settings/account_store.dart';
+import '../features/settings/media_settings.dart';
 import '../features/settings/settings_page.dart';
+import '../features/themes/theme_controller.dart';
 import '../features/tools/tools_page.dart';
 
 /// 四个底部标签的外壳。书签仍是占位。
 class AppShell extends StatefulWidget {
-  const AppShell({super.key, this.initialIndex = 3});
+  const AppShell({super.key, this.initialIndex = 3, this.theme});
 
   /// 截图与测试用；正常启动时由 `?tab=` 覆盖。
   final int initialIndex;
+
+  /// 主题控制器由根节点注入；单独渲染时自建一个内存实例。
+  final ThemeController? theme;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -19,6 +32,12 @@ class AppShell extends StatefulWidget {
 
 class _AppShellState extends State<AppShell> {
   late int _index;
+  late final AppFiles _files;
+  late final MediaSettingsStore _settings;
+  late final BookmarkStore _bookmarks;
+  late final AccountStore _account;
+  late final ThemeController _theme;
+  late final bool _ownsTheme;
 
   @override
   void initState() {
@@ -27,6 +46,38 @@ class _AppShellState extends State<AppShell> {
     _index = requested != null && requested >= 0 && requested <= 3
         ? requested
         : widget.initialIndex;
+    _files = createAppFiles();
+    _ownsTheme = widget.theme == null;
+    _theme = widget.theme ?? ThemeController(files: _files);
+    if (_ownsTheme) unawaited(_theme.init());
+    final vault = createCredentialVault();
+    _settings = MediaSettingsStore(
+      sink: JsonMediaSettingsSink(_files),
+      vault: vault,
+    );
+    unawaited(_settings.init());
+    _bookmarks = BookmarkStore(
+      sink: JsonBookmarkSink(_files),
+      trashSink: JsonBookmarkTrashSink(_files),
+    );
+    unawaited(_bookmarks.init());
+    _account = AccountStore(
+      files: _files,
+      vault: vault,
+      api: createSyncApi(),
+      bookmarks: _bookmarks,
+      settings: _settings,
+    );
+    unawaited(_account.init());
+  }
+
+  @override
+  void dispose() {
+    _settings.dispose();
+    _bookmarks.dispose();
+    _account.dispose();
+    if (_ownsTheme) _theme.dispose();
+    super.dispose();
   }
 
   static const _tabs = [
@@ -51,15 +102,16 @@ class _AppShellState extends State<AppShell> {
                 Expanded(
                   child: IndexedStack(
                     index: _index,
-                    children: const [
-                      MediaPage(),
-                      _PlaceholderPage(
-                        icon: Icons.bookmark_border,
-                        title: '书签',
-                        note: 'Spike C 暂未实现',
+                    children: [
+                      MediaPage(settings: _settings),
+                      BookmarksPage(store: _bookmarks, files: _files),
+                      const ToolsPage(),
+                      SettingsPage(
+                        settings: _settings,
+                        theme: _theme,
+                        account: _account,
+                        files: _files,
                       ),
-                      ToolsPage(),
-                      SettingsPage(),
                     ],
                   ),
                 ),
@@ -77,7 +129,7 @@ class _AppShellState extends State<AppShell> {
                   t.metrics.tabBarHeight +
                   MediaQuery.paddingOf(context).bottom +
                   t.metrics.lg,
-              child: const _QuickThemeButton(),
+              child: _QuickThemeButton(theme: _theme),
             ),
         ],
       ),
@@ -176,51 +228,39 @@ class _TabBar extends StatelessWidget {
 }
 
 class _QuickThemeButton extends StatelessWidget {
-  const _QuickThemeButton();
+  const _QuickThemeButton({required this.theme});
 
-  @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    return Container(
-      width: t.metrics.quickButton,
-      height: t.metrics.quickButton,
-      decoration: BoxDecoration(
-        color: t.colors.accent,
-        border: Border.all(color: t.colors.page, width: t.metrics.border),
-      ),
-      child: Icon(
-        Icons.palette_outlined,
-        size: t.metrics.icon + 2,
-        color: t.colors.page,
-      ),
-    );
+  final ThemeController theme;
+
+  void _cycle() {
+    final themes = theme.themes;
+    final index = themes.indexWhere((item) => item.id == theme.currentId);
+    final next = themes[(index + 1) % themes.length];
+    unawaited(theme.select(next.id));
   }
-}
-
-class _PlaceholderPage extends StatelessWidget {
-  const _PlaceholderPage({
-    required this.icon,
-    required this.title,
-    required this.note,
-  });
-
-  final IconData icon;
-  final String title;
-  final String note;
 
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: t.metrics.icon + 6, color: t.colors.muted),
-          SizedBox(height: t.metrics.md - 2),
-          Text(title, style: t.type.heading),
-          SizedBox(height: t.metrics.xs),
-          Text(note, style: t.type.caption),
-        ],
+    return Semantics(
+      button: true,
+      label: '切换主题，当前 ${theme.current.name}',
+      child: GestureDetector(
+        onTap: _cycle,
+        behavior: HitTestBehavior.opaque,
+        child: Container(
+          width: t.metrics.quickButton,
+          height: t.metrics.quickButton,
+          decoration: BoxDecoration(
+            color: t.colors.accent,
+            border: Border.all(color: t.colors.page, width: t.metrics.border),
+          ),
+          child: Icon(
+            Icons.palette_outlined,
+            size: t.metrics.icon + 2,
+            color: t.colors.page,
+          ),
+        ),
       ),
     );
   }

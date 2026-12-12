@@ -414,6 +414,7 @@ class _FakeFiles implements AppFiles {
   bool failSave = false;
   bool failZip = false;
   final List<String> deleted = [];
+  final List<String> deletedDirs = [];
   final Map<String, Map<String, String>> zips = {};
 
   @override
@@ -429,13 +430,28 @@ class _FakeFiles implements AppFiles {
   Future<void> writeText(String path, String content) async {}
 
   @override
+  Future<void> writeBytes(String path, List<int> bytes) async {}
+
+  @override
+  Future<List<int>?> pickFile() async => null;
+
+  @override
   Future<String> saveToDownloads(String sourcePath, String fileName) async {
     if (failSave) throw StateError('磁盘已满');
     return 'Download/$fileName';
   }
 
   @override
+  Future<int?> fileSize(String path) async => null;
+
+  @override
   Future<void> deleteFile(String path) async => deleted.add(path);
+
+  @override
+  Future<List<String>> listSubdirs(String path) async => const [];
+
+  @override
+  Future<void> deleteDir(String path) async => deletedDirs.add(path);
 
   @override
   Future<void> createZip(String zipPath, Map<String, String> entries) async {

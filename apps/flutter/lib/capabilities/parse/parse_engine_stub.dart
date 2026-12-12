@@ -25,4 +25,5 @@ class UnsupportedParseEngine implements ParseEngine {
   Future<void> close() async {}
 }
 
-ParseEngine createParseEngine() => const UnsupportedParseEngine();
+ParseEngine createParseEngine({ParseHostConfig Function()? hostProvider}) =>
+    const UnsupportedParseEngine();

@@ -1,0 +1,257 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+
+import '../../capabilities/files/app_files.dart';
+import '../../capabilities/parse/parse_types.dart';
+import '../../capabilities/vault/vault.dart';
+
+/// 解析相关设置：画质、文件名模板、平台 Cookie、第三方兜底。
+///
+/// 普通字段写 `<support>/media-settings.json`；Cookie 与第三方密钥只进
+/// `CredentialVault`（Android Keystore），不写明文文件。
+class MediaSettings {
+  const MediaSettings({
+    this.maxHeight,
+    this.videoTemplate = '',
+    this.imagesTemplate = '',
+    this.liveTemplate = '',
+    this.thirdPartyEnabled = false,
+    this.thirdPartyUrl = '',
+    this.thirdPartyKey = '',
+    this.cookies = const {},
+  });
+
+  /// 主视频短边上限；null 表示取平台最高档。
+  final int? maxHeight;
+  final String videoTemplate;
+  final String imagesTemplate;
+  final String liveTemplate;
+  final bool thirdPartyEnabled;
+  final String thirdPartyUrl;
+  final String thirdPartyKey;
+  final Map<String, String> cookies;
+
+  bool get hasCustomTemplates =>
+      videoTemplate.trim().isNotEmpty ||
+      imagesTemplate.trim().isNotEmpty ||
+      liveTemplate.trim().isNotEmpty;
+
+  MediaSettings copyWith({
+    Object? maxHeight = _unset,
+    String? videoTemplate,
+    String? imagesTemplate,
+    String? liveTemplate,
+    bool? thirdPartyEnabled,
+    String? thirdPartyUrl,
+    String? thirdPartyKey,
+    Map<String, String>? cookies,
+  }) {
+    return MediaSettings(
+      maxHeight: identical(maxHeight, _unset)
+          ? this.maxHeight
+          : maxHeight as int?,
+      videoTemplate: videoTemplate ?? this.videoTemplate,
+      imagesTemplate: imagesTemplate ?? this.imagesTemplate,
+      liveTemplate: liveTemplate ?? this.liveTemplate,
+      thirdPartyEnabled: thirdPartyEnabled ?? this.thirdPartyEnabled,
+      thirdPartyUrl: thirdPartyUrl ?? this.thirdPartyUrl,
+      thirdPartyKey: thirdPartyKey ?? this.thirdPartyKey,
+      cookies: cookies ?? this.cookies,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'version': 1,
+    if (maxHeight != null) 'maxHeight': maxHeight,
+    if (videoTemplate.trim().isNotEmpty) 'videoTemplate': videoTemplate,
+    if (imagesTemplate.trim().isNotEmpty) 'imagesTemplate': imagesTemplate,
+    if (liveTemplate.trim().isNotEmpty) 'liveTemplate': liveTemplate,
+    'thirdPartyEnabled': thirdPartyEnabled,
+    if (thirdPartyUrl.isNotEmpty) 'thirdPartyUrl': thirdPartyUrl,
+  };
+
+  factory MediaSettings.fromJson(Map<String, dynamic> json) {
+    return MediaSettings(
+      maxHeight: (json['maxHeight'] as num?)?.toInt(),
+      videoTemplate: '${json['videoTemplate'] ?? ''}',
+      imagesTemplate: '${json['imagesTemplate'] ?? ''}',
+      liveTemplate: '${json['liveTemplate'] ?? ''}',
+      thirdPartyEnabled: json['thirdPartyEnabled'] == true,
+      thirdPartyUrl: '${json['thirdPartyUrl'] ?? ''}',
+    );
+  }
+
+  /// 注入 parse bundle 的主机配置。
+  ParseHostConfig hostConfig() {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final credentials = <String, Map<String, dynamic>>{
+      for (final entry in cookies.entries)
+        if (entry.value.trim().isNotEmpty)
+          entry.key: {
+            'cookie': entry.value.trim(),
+            'updatedAt': now,
+            'source': 'file',
+          },
+    };
+    final thirdParty =
+        thirdPartyEnabled &&
+            thirdPartyUrl.trim().isNotEmpty &&
+            thirdPartyKey.trim().isNotEmpty
+        ? {
+            'enabled': true,
+            'baseUrl': thirdPartyUrl.trim(),
+            'apiKey': thirdPartyKey.trim(),
+          }
+        : null;
+    return ParseHostConfig(credentials: credentials, thirdParty: thirdParty);
+  }
+
+  /// 传给 QuickJS 的文件名模板；没自定义时不传，服务端用默认模板。
+  Map<String, String> templates() => {
+    if (videoTemplate.trim().isNotEmpty) 'video': videoTemplate.trim(),
+    if (imagesTemplate.trim().isNotEmpty) 'images': imagesTemplate.trim(),
+    if (liveTemplate.trim().isNotEmpty) 'live': liveTemplate.trim(),
+  };
+}
+
+const _unset = Object();
+
+abstract interface class MediaSettingsSink {
+  Future<MediaSettings> load();
+  Future<void> save(MediaSettings settings);
+}
+
+/// `<support>/media-settings.json`：只存非敏感设置。
+class JsonMediaSettingsSink implements MediaSettingsSink {
+  JsonMediaSettingsSink(this.files);
+
+  final AppFiles files;
+  String? _path;
+
+  Future<String> _filePath() async =>
+      _path ??= '${await files.supportDir()}/media-settings.json';
+
+  @override
+  Future<MediaSettings> load() async {
+    try {
+      final text = await files.readText(await _filePath());
+      if (text == null || text.isEmpty) return const MediaSettings();
+      final decoded = jsonDecode(text);
+      if (decoded is! Map) return const MediaSettings();
+      return MediaSettings.fromJson(decoded.cast<String, dynamic>());
+    } catch (_) {
+      return const MediaSettings();
+    }
+  }
+
+  @override
+  Future<void> save(MediaSettings settings) async {
+    try {
+      await files.writeText(await _filePath(), jsonEncode(settings.toJson()));
+    } catch (_) {
+      // 设置写失败不影响解析；内存里的值仍然生效
+    }
+  }
+}
+
+/// 解析设置的运行时状态：读取 / 保存普通字段与凭据。
+class MediaSettingsStore extends ChangeNotifier {
+  MediaSettingsStore({
+    required this.sink,
+    required this.vault,
+    MediaSettings initial = const MediaSettings(),
+  }) : _settings = initial;
+
+  final MediaSettingsSink sink;
+  final CredentialVault vault;
+
+  MediaSettings _settings;
+  bool _disposed = false;
+  static const _thirdPartyKey = 'thirdparty';
+
+  MediaSettings get settings => _settings;
+  bool get vaultSupported => vault.supported;
+
+  Future<void> init() async {
+    final loaded = await sink.load();
+    final secrets = await vault.loadAll();
+    if (_disposed) return;
+    final cookies = <String, String>{
+      for (final entry in secrets.entries)
+        if (entry.key != _thirdPartyKey && entry.value.trim().isNotEmpty)
+          entry.key: entry.value,
+    };
+    _settings = loaded.copyWith(
+      cookies: cookies,
+      thirdPartyKey: secrets[_thirdPartyKey] ?? '',
+    );
+    notifyListeners();
+  }
+
+  Future<void> setMaxHeight(int? value) async {
+    _settings = _settings.copyWith(maxHeight: value);
+    notifyListeners();
+    await sink.save(_settings);
+  }
+
+  Future<void> setTemplates({
+    required String video,
+    required String images,
+    required String live,
+  }) async {
+    _settings = _settings.copyWith(
+      videoTemplate: video,
+      imagesTemplate: images,
+      liveTemplate: live,
+    );
+    notifyListeners();
+    await sink.save(_settings);
+  }
+
+  Future<void> setThirdParty({
+    required bool enabled,
+    required String url,
+    required String key,
+  }) async {
+    _settings = _settings.copyWith(
+      thirdPartyEnabled: enabled,
+      thirdPartyUrl: url,
+      thirdPartyKey: key,
+    );
+    if (key.trim().isNotEmpty) {
+      await vault.save(_thirdPartyKey, key.trim());
+    } else {
+      await vault.remove(_thirdPartyKey);
+    }
+    notifyListeners();
+    await sink.save(_settings);
+  }
+
+  Future<void> saveCookie(String platform, String value) async {
+    final trimmed = value.trim();
+    if (trimmed.isEmpty) {
+      await removeCookie(platform);
+      return;
+    }
+    await vault.save(platform, trimmed);
+    _settings = _settings.copyWith(
+      cookies: {..._settings.cookies, platform: trimmed},
+    );
+    notifyListeners();
+  }
+
+  Future<void> removeCookie(String platform) async {
+    await vault.remove(platform);
+    final cookies = {..._settings.cookies}..remove(platform);
+    _settings = _settings.copyWith(cookies: cookies);
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+}

@@ -85,6 +85,14 @@ void main() {
     );
   });
 
+  testWidgets('书签页', (tester) async {
+    await render(tester, 1);
+    await expectLater(
+      find.byType(AppShell),
+      matchesGoldenFile('goldens/bookmarks.png'),
+    );
+  });
+
   testWidgets('工具页', (tester) async {
     await render(tester, 2);
     await expectLater(

@@ -4,7 +4,7 @@
 
 ## 现状
 
-**Phase 2 进行中（Android 优先）**：工程与视觉骨架已过 Phase 0 / Spike C；解析宿主与异步桥、错误模型、MediaPlan、分块下载器、解析信息与选择下载、任务（暂停 / 恢复）与解析历史页、保存到系统下载、主题 token 接口、ffmpeg 合流 / 抽轨、下载项选择（全选 / 图片分组 / >2 项 ZIP）、固定签名 APK 已落地；通知与前台服务、任务持久化、解析设置、更多主题待做。iOS / Web 在 Phase 6 / 7。详见 `docs/plan.md`。
+**Phase 2 / 3 已完成，Phase 4 基本完成（Android 优先）**：解析宿主与异步桥、MediaPlan、分块下载器、解析信息与选择下载、任务（暂停 / 恢复 / 重启恢复）、通知与前台服务、保存到系统下载、ffmpeg 合流 / 抽轨、>2 项 ZIP、解析设置（画质 / 文件名模板 / Cookie / 第三方）、书签树 / 回收站 / HTML 导入导出 / 搜索 / 拖拽排序、JSON 工具、8 套主题、`.tooltheme` 安装 / 导出 / 删除、账号与书签 / Cookie 同步、固定签名 APK 已落地；真机回归与字体全局表待做。iOS / Web 在 Phase 6 / 7。详见 `docs/plan.md`。
 
 旧版仍然可用：
 
@@ -23,7 +23,7 @@
 - **不用 WebView**。解析走 `flutter_js`：Android 内嵌 QuickJS（约 1 MB），iOS 用系统 JavaScriptCore（0 增量）；Web 因平台接口无 CORS，计划走同源 `/api/direct`，不跑本地 bundle。Web 解析在 Phase 7 才接入，当前是「不支持」桩。
 - **依赖按体积决策**。预估增量 ≤ 2 MB 直接用，> 2 MB 先问；见 `AGENTS.md`。
 - **平台差异只住 `lib/capabilities/`**。
-- 主题包不再执行 CSS，改为 token + 白名单样式属性（见 `docs/theming.md`）。
+- 主题包不再执行 CSS，改为色板 JSON + 少量密度参数（见 `docs/theming.md`）。
 
 ## 开始阅读
 
