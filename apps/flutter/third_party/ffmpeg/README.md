@@ -23,7 +23,7 @@ App 里所有与 ffmpeg 相关的东西都收在这个目录：**版本、裁剪
 | ffprobe                 | ❌       | 分辨率 / 时长改用 `MediaMetadataRetriever` |
 | 封面抽帧                | ✅       | 后续可用 `-frames:v 1`；当前优先平台封面   |
 
-实测产物（FFmpeg 7.1.1 + NDK 26.1）：关闭网络与设备层、保留默认组件；具体大小以 CI 报告为准。
+实测（FFmpeg 7.1.1 + NDK 26.1）：arm64-v8a `libffmpeg.so` **14 MB**（未压缩）；release APK **arm64 17.0 MB / armv7 15.6 MB**。原生库用 `useLegacyPackaging` 压缩进 APK，安装时解压到 `nativeLibraryDir`。
 
 ## 目录
 
