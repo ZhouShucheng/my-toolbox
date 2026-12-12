@@ -70,19 +70,15 @@ Set<int> defaultSelection(MediaPlan plan) {
 
 /// 当前平台 / 计划里真正可以勾选的资源，用于「全选」按钮。
 ///
-/// - 图文计划不提供音频项；
-/// - 抽轨音频只在设备支持 ffmpeg 时可勾选。
+/// 抽轨音频只在设备支持 ffmpeg 时可勾选；视频 / 图文 / 实况都可能有音频项。
 List<MediaAsset> selectableAssets(
   MediaPlan plan, {
   required bool audioExtraction,
 }) {
-  final allowAudio = plan.kind != MediaPlanKind.images;
   return [
     for (final asset in plan.assets)
-      if (asset.role != MediaAssetRole.audio || allowAudio)
-        if (asset.downloadUrl != null ||
-            (asset.needsExtract && audioExtraction))
-          asset,
+      if (asset.downloadUrl != null || (asset.needsExtract && audioExtraction))
+        asset,
   ];
 }
 

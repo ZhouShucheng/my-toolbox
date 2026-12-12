@@ -112,6 +112,7 @@ const _tokens = ThemeTokens(
     historyThumb: 56,
     tabBarHeight: 60,
     quickButton: 40,
+    selectAllButton: 68,
   ),
   patterns: AppPatterns(
     page: AppPattern(base: Color(0xFF000000), dot: Color(0xFF0F0F19)),

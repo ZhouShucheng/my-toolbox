@@ -280,7 +280,11 @@ class PixelButton extends StatelessWidget {
         ),
       ),
     );
-    return expanded ? SizedBox(width: double.infinity, child: button) : button;
+    final target = expanded
+        ? SizedBox(width: double.infinity, child: button)
+        : button;
+    // 没有回调即禁用：按钮变暗，也不响应点击。
+    return onTap == null ? Opacity(opacity: 0.45, child: target) : target;
   }
 }
 

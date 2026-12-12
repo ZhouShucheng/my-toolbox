@@ -49,11 +49,9 @@ class MediaResultCard extends StatelessWidget {
     final videos = plan.assets
         .where((asset) => asset.role == MediaAssetRole.video)
         .toList(growable: false);
-    final audios = plan.kind == MediaPlanKind.images
-        ? const <MediaAsset>[]
-        : plan.assets
-              .where((asset) => asset.role == MediaAssetRole.audio)
-              .toList(growable: false);
+    final audios = plan.assets
+        .where((asset) => asset.role == MediaAssetRole.audio)
+        .toList(growable: false);
     final cover = coverAssetFor(plan, info: coverInfo);
     final duration = formatDuration(plan.durationMs);
     final selectable = selectableAssets(plan, audioExtraction: audioExtraction);
@@ -154,11 +152,14 @@ class MediaResultCard extends StatelessWidget {
               if (submitted)
                 PixelButton(label: '查看任务', onTap: onOpenTasks)
               else ...[
-                PixelButton(
-                  label: allSelected ? '全不选' : '全选',
-                  onTap: totalSelectable == 0
-                      ? null
-                      : () => onToggleAll(!allSelected),
+                SizedBox(
+                  width: t.metrics.selectAllButton,
+                  child: PixelButton(
+                    label: allSelected ? '全不选' : '全选',
+                    onTap: totalSelectable == 0
+                        ? null
+                        : () => onToggleAll(!allSelected),
+                  ),
                 ),
                 SizedBox(width: t.metrics.sm),
                 PixelButton(
@@ -169,10 +170,6 @@ class MediaResultCard extends StatelessWidget {
               ],
             ],
           ),
-          if (!submitted && shouldZip(selectedCount)) ...[
-            SizedBox(height: t.metrics.xs),
-            Text('下载项超过 2 个，将打包为一个 ZIP。', style: t.type.caption),
-          ],
           if (videos.isNotEmpty) ...[
             SizedBox(height: t.metrics.md),
             for (final asset in videos)

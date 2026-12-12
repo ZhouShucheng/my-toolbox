@@ -129,7 +129,7 @@ void main() {
     );
   });
 
-  testWidgets('解析结果（图文无音频）', (tester) async {
+  testWidgets('解析结果（图文 + 音频）', (tester) async {
     await renderPage(
       tester,
       Scaffold(
@@ -348,6 +348,14 @@ const _imagesPlan = MediaPlan(
       size: 260 * 1024,
       width: 1080,
       height: 1440,
+    ),
+    MediaAsset(
+      index: 4,
+      role: MediaAssetRole.audio,
+      label: '音频（AAC）',
+      fileName: '示例图文作品_音频.m4a',
+      url: 'https://cdn.example.com/audio.m4a',
+      size: 900 * 1024,
     ),
   ],
 );

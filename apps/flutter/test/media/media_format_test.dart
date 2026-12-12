@@ -70,7 +70,7 @@ void main() {
     expect(assetSummary(cover), '封面 · 1696×2560 · 600 KB');
   });
 
-  test('图文计划不提供音频下载项', () {
+  test('图文计划同样提供音频下载项', () {
     const plan = MediaPlan(
       platform: 'douyin',
       kind: MediaPlanKind.images,
@@ -104,8 +104,15 @@ void main() {
       ],
     );
 
-    final assets = selectableAssets(plan, audioExtraction: true);
-    expect(assets.map((asset) => asset.index), [0]);
+    expect(selectableAssets(plan, audioExtraction: false).map((a) => a.index), [
+      0,
+      1,
+    ]);
+    expect(selectableAssets(plan, audioExtraction: true).map((a) => a.index), [
+      0,
+      1,
+      2,
+    ]);
   });
 
   test('抽轨音频只在支持 ffmpeg 时可勾选', () {

@@ -103,6 +103,7 @@ class AppMetrics {
     required this.historyThumb,
     required this.tabBarHeight,
     required this.quickButton,
+    required this.selectAllButton,
   });
 
   /// 描边宽度。
@@ -134,6 +135,9 @@ class AppMetrics {
   final double historyThumb;
   final double tabBarHeight;
   final double quickButton;
+
+  /// 「全选 / 全不选」固定宽度，切换文案时不跳动。
+  final double selectAllButton;
 
   double get radius => 0;
 }
@@ -292,6 +296,7 @@ class _DefaultTheme implements AppTheme {
       historyThumb: 56,
       tabBarHeight: 60,
       quickButton: 40,
+      selectAllButton: 68,
     ),
     patterns: AppPatterns(
       page: AppPattern(base: Color(0xFF000000), dot: Color(0xFF0F0F19)),
