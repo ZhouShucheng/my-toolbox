@@ -119,7 +119,7 @@ test/                单元测试（固定样本，不访问真实平台）
 
 ## 平台凭据
 
-- 三种 Node 侧提供方式：`apps/services/data/state/credentials.json`（600）、`DOUYIN_COOKIE` / `KUAISHOU_COOKIE` / `BILIBILI_COOKIE` 环境变量、`/api/credentials` 本机 API（需 Bearer Token）。Flutter 客户端的凭据设置与 Keystore / Keychain 存储计划 Phase 4，当前未接入。
+- 三种 Node 侧提供方式：`apps/services/data/state/credentials.json`（600）、`DOUYIN_COOKIE` / `KUAISHOU_COOKIE` / `BILIBILI_COOKIE` 环境变量、`/api/credentials` 本机 API（需 Bearer Token）。Flutter 客户端在设置页输入凭据，Android 存 AndroidKeyStore 并注入本地 parse bundle；不使用这里的 `/api/credentials`。
 - `GET /api/credentials` 只返回配置状态，不返回 Cookie 明文；`PUT` / `DELETE` 写入或删除文件。
 - 凭据只用于读取用户本人可见的公开作品；不要用于私密、付费或 DRM 内容，不写日志，不回传前端。
 - 凭据缺失、失效或被风控时保留静态图，并在 `result.live` 里给出原因。

@@ -55,7 +55,7 @@ Flutter 重写版客户端，Android 优先，随后 iOS 与 Web。**不承载�
 ```text
 lib/
   app/             # 路由、AppShell、四个 tab
-  core/            # 主题、存储、通用组件、格式化（禁止 dart:io）
+  core/            # 主题（含内置色板）、书签 / JSON 纯函数、存储、组件（禁止 dart:io）
   features/        # media / bookmarks / json / settings / themes（禁止平台判断）
   capabilities/    # download / merge / notify / vault / files / parse / probe / sync
 third_party/
@@ -63,7 +63,6 @@ third_party/
 assets/
   js/              # parse-bundle.js（构建产物，不提交）
   fonts/           # 点阵字体与授权
-  themes/          # 内置主题包定义
 docs/              # 计划、架构、能力矩阵、主题、测试、决策
 ```
 

@@ -103,7 +103,7 @@ Dart 侧泵循环：`executePendingJob()` → 读 `__toolbox.status()` → `take
 | ~~QuickJS 执行 bundle~~ | 已用 `qjs` 验证（CI 每次提交）                    | 完成         |
 | 异步桥真实网络          | 已实现并用固定样本在设备自检；真实平台回归待补    | Phase 2 真机 |
 | ffmpeg 合流 / 抽轨      | 已实现（nativeLibraryDir 执行），设置页自检可验证 | 真机回归     |
-| ~~像素主题渲染~~        | 已由 7 张 golden 覆盖                             | 完成         |
+| ~~像素主题渲染~~        | 已由 8 张 golden 覆盖                             | 完成         |
 
 ## 已知约束
 
