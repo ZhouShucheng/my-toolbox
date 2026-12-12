@@ -38,6 +38,13 @@ android {
         }
     }
 
+    packaging {
+        jniLibs {
+            // libffmpeg.so 实际是可执行文件；必须解压到 nativeLibraryDir 才能 exec
+            useLegacyPackaging = true
+        }
+    }
+
     buildTypes {
         release {
             // TODO: Add your own signing config for the release build.
