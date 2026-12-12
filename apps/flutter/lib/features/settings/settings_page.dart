@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../capabilities/parse/quickjs_self_test.dart';
 import '../../core/theme/pixel.dart';
 import '../../core/widgets/pixel_controls.dart';
 import '../../core/widgets/pixel_panel.dart';
@@ -18,6 +19,21 @@ class SettingsPage extends StatefulWidget {
 class _SettingsPageState extends State<SettingsPage> {
   int _mode = 0;
   bool _quickButton = true;
+  bool _testing = false;
+  ParseSelfTestResult? _selfTest;
+
+  Future<void> _runSelfTest() async {
+    setState(() {
+      _testing = true;
+      _selfTest = null;
+    });
+    final result = await runParseEngineSelfTest();
+    if (!mounted) return;
+    setState(() {
+      _testing = false;
+      _selfTest = result;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -133,6 +149,42 @@ class _SettingsPageState extends State<SettingsPage> {
               const PixelField(label: '邮箱', value: ''),
               const SizedBox(height: 10),
               const PixelField(label: '密码', value: '', obscure: true),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        PixelPanel(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _sectionTitle(Icons.health_and_safety_outlined, '诊断'),
+              const SizedBox(height: 10),
+              Text(
+                '在设备上跑一次解析引擎自检：QuickJS 启动、parse bundle 加载、URL shim 与命名逻辑。',
+                style: Pixel.small.copyWith(height: 1.6),
+              ),
+              const SizedBox(height: 12),
+              PixelButton(
+                label: _testing ? '自检中…' : '运行解析引擎自检',
+                primary: true,
+                onTap: _testing ? null : _runSelfTest,
+              ),
+              if (_selfTest != null) ...[
+                const SizedBox(height: 10),
+                Text(
+                  '结果：${_selfTest!.headline}',
+                  style: Pixel.body.copyWith(
+                    color: _selfTest!.ok ? Pixel.green : Pixel.danger,
+                  ),
+                ),
+                if (_selfTest!.error != null)
+                  Text(
+                    _selfTest!.error!,
+                    style: Pixel.small.copyWith(color: Pixel.danger),
+                  ),
+                for (final line in _selfTest!.lines)
+                  Text(line, style: Pixel.small),
+              ],
             ],
           ),
         ),
