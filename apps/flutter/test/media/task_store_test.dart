@@ -198,4 +198,11 @@ class _MemoryFiles implements AppFiles {
   Future<void> writeText(String path, String content) async {
     files[path] = content;
   }
+
+  @override
+  Future<String> saveToDownloads(String sourcePath, String fileName) async =>
+      'Download/$fileName';
+
+  @override
+  Future<void> deleteFile(String path) async {}
 }

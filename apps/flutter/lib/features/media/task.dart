@@ -21,6 +21,9 @@ class MediaTask {
   final CancelToken cancel = CancelToken();
   final List<String> files = [];
 
+  /// 非致命问题（例如保存到系统下载失败、资源被跳过）。
+  final List<String> warnings = [];
+
   TaskPhase phase = TaskPhase.queued;
   MediaPlan? plan;
   double progress = 0;

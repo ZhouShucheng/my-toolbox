@@ -98,7 +98,18 @@ class DefaultMediaTaskRunner implements MediaTaskRunner {
             reportProgress();
           },
         );
-        task.files.add(result.path);
+        var savedPath = result.path;
+        try {
+          savedPath = await _files.saveToDownloads(result.path, asset.fileName);
+          if (savedPath != result.path) {
+            await _files.deleteFile(result.path);
+          }
+        } catch (error) {
+          // 保存失败时保留应用目录里的副本，至少文件还在
+          task.warnings.add('保存到系统「下载」失败：$error');
+          savedPath = result.path;
+        }
+        task.files.add(savedPath);
         task.bytes += result.bytes;
       } on DownloadCanceled {
         throw const CanceledException();

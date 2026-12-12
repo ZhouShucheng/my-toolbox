@@ -12,7 +12,7 @@ import 'task_runner.dart';
 
 /// 解析页：粘贴链接 → 解析 → 按顺序下载可直连的资源。
 ///
-/// 文件暂时落在应用目录；保存到系统「下载」与合流 / 抽轨在后续版本接入。
+/// 文件写进系统「下载」；合流 / 抽轨在后续多媒体功能里接入。
 class MediaPage extends StatefulWidget {
   const MediaPage({super.key});
 
@@ -122,7 +122,7 @@ class _MediaPageState extends State<MediaPage> {
               ),
               const SizedBox(height: 8),
               Text(
-                '下载的是平台提供的干净源；文件先存到应用目录，保存到系统「下载」下一步接入。',
+                '下载的是平台提供的干净源；完成后保存到系统「下载」目录。',
                 style: Pixel.small.copyWith(height: 1.6),
               ),
             ],
@@ -237,17 +237,18 @@ class _TaskCard extends StatelessWidget {
             const SizedBox(height: 4),
             Text('$skipped 个资源需要 ffmpeg 处理，已跳过。', style: Pixel.small),
           ],
+          for (final warning in task.warnings) ...[
+            const SizedBox(height: 4),
+            Text(warning, style: Pixel.small.copyWith(color: Pixel.danger)),
+          ],
           if (task.files.isNotEmpty) ...[
             const SizedBox(height: 6),
             Text(
-              '已下载 ${task.files.length} 个文件 · ${_formatBytes(task.bytes)}',
+              '已保存 ${task.files.length} 个文件 · ${_formatBytes(task.bytes)}',
               style: Pixel.small.copyWith(color: Pixel.green),
             ),
             for (final file in task.files)
-              Text(
-                file.split('/').last,
-                style: Pixel.small.copyWith(color: Pixel.muted),
-              ),
+              Text(file, style: Pixel.small.copyWith(color: Pixel.muted)),
           ],
         ],
       ),

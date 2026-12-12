@@ -6,4 +6,10 @@ abstract interface class AppFiles {
   Future<String> downloadsDir();
   Future<String?> readText(String path);
   Future<void> writeText(String path, String content);
+
+  /// 把应用目录里的文件写入系统「下载」，返回展示用路径（如 `Download/xxx.mp4`）。
+  /// 平台没有实现时退回源路径。
+  Future<String> saveToDownloads(String sourcePath, String fileName);
+
+  Future<void> deleteFile(String path);
 }

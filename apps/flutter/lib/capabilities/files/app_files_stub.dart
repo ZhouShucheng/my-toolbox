@@ -13,6 +13,13 @@ class StubAppFiles implements AppFiles {
 
   @override
   Future<void> writeText(String path, String content) async {}
+
+  @override
+  Future<String> saveToDownloads(String sourcePath, String fileName) async =>
+      sourcePath;
+
+  @override
+  Future<void> deleteFile(String path) async {}
 }
 
 AppFiles createAppFiles() => StubAppFiles();

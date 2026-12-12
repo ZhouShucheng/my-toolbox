@@ -147,6 +147,8 @@ UI 只根据 `action` 渲染动作按钮，不解析文案。
 - 终态（成功 / 失败 / 取消）写入 `media-history.json`，最多 50 条
 - 下载沿用 `Downloader`：大于阈值用 Range 分块（4 路），否则单流；写 `.part` 检查点
 - 单文件上限 512 MB（与旧服务 `MAX_FILE_MB` 一致），超出直接报 `TOO_LARGE`
+- 下载先写应用目录；完成后经 `toolbox/files` 通道写入 `MediaStore.Downloads`（`Download/`），再删除副本
+- 保存失败时保留应用目录副本，并在任务里记一条可见的警告；不会把成功的下载判成失败
 - 抽轨音频（`url == null`）暂跳过；合流在 `MediaMerger` 接入后串行执行
 - Android 用前台服务保活，通知显示进度；iOS 用 URLSession 后台任务
 
