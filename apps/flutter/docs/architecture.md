@@ -165,7 +165,8 @@ UI 只根据 `action` 渲染动作按钮，不解析文案。
 - 单文件上限 512 MB（与旧服务 `MAX_FILE_MB` 一致），超出直接报 `TOO_LARGE`
 - 下载先写应用目录；完成后经 `toolbox/files` 通道写入 `MediaStore.Downloads`（`Download/`），再删除副本
 - 保存失败时保留应用目录副本，并在任务里记一条可见的警告；不会把成功的下载判成失败
-- 抽轨音频（`url == null`）与合流尚未接入 ffmpeg，当前跳过并提示
+- 抽轨 / 合流通过 `nativeLibraryDir/libffmpeg.so` 执行；失败时保留独立流并记警告
+- ffmpeg 构建保留默认组件（编解码 / 滤镜 / 解析器 / 容器），只关网络与采集层
 - 通知 / 前台服务待接入；当前依赖应用进程存活
 
 ## 8. 数据契约

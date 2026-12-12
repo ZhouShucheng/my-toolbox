@@ -4,7 +4,7 @@ Flutter 重写版客户端，Android 优先，随后 iOS 与 Web。**不承载�
 
 ## 当前状态
 
-- Flutter 3.50.3 工程已生成（android / ios / web）。Phase 0 已过（解析 Spike A / A2、视觉 Spike C）；Phase 2 进行中：错误模型、MediaPlan、下载器、解析宿主与异步桥、解析先出信息再由用户选择下载、任务（暂停 / 恢复）与解析历史页、保存到系统下载、主题 token 接口已落地；通知与前台服务、ffmpeg 合流 / 抽轨待做。
+- Flutter 3.50.3 工程已生成（android / ios / web）。Phase 0 已过（解析 Spike A / A2、视觉 Spike C）；Phase 2 进行中：错误模型、MediaPlan、下载器、解析宿主与异步桥、解析先出信息再由用户选择下载、任务（暂停 / 恢复）与解析历史页、保存到系统下载、主题 token 接口、ffmpeg 合流 / 抽轨已落地；通知与前台服务待做。
 - 旧 Android 客户端已移除，源码在 `backup/2026-12-11`；`apps/web` 与 `apps/services` 冻结，只做发版级修复。
 
 ## 硬约束（不可协商）

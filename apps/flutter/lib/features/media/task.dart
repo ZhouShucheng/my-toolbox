@@ -58,6 +58,9 @@ class MediaTask {
 
 /// 任务的执行者：生产实现走下载器，测试里换成假实现。
 abstract interface class MediaTaskRunner {
+  /// 是否能做抽轨 / 合流（Web 与未打包 ffmpeg 时为 false）。
+  bool get supportsAudioExtraction;
+
   Future<void> run(
     MediaTask task, {
     required CancelToken cancel,

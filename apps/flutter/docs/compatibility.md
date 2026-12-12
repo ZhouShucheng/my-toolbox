@@ -92,16 +92,16 @@ Dart 侧泵循环：`executePendingJob()` → 读 `__toolbox.status()` → `take
 | ---- | -------------------------------------------------------------- | ------------------------------------------ |
 | 协议 | Node 模拟泵循环，固定样本，断言计划字段                        | `scripts/check_host_bridge.mjs`（CI）      |
 | 网络 | 本地 `HttpServer`：头透传、Set-Cookie、跟随 / 手动重定向、超时 | `test/media/parse_transport_test.dart`     |
-| 设备 | 设置页两段自检：引擎 + 固定样本完整链路                        | `lib/capabilities/parse/self_test_io.dart` |
+| 设备 | 设置页三段自检：引擎 + 固定样本完整链路 + ffmpeg               | `lib/capabilities/parse/self_test_io.dart` |
 
 ## 仍未验证
 
-| 项                      | 为什么没验                                         | 计划                   |
-| ----------------------- | -------------------------------------------------- | ---------------------- |
-| ~~QuickJS 执行 bundle~~ | 已用 `qjs` 验证（CI 每次提交）                     | 完成                   |
-| 异步桥真实网络          | 已实现并用固定样本在设备自检；真实平台回归待补     | Phase 2 真机           |
-| ffmpeg 合流             | 本机没有 Android 设备/模拟器，且 Flutter 需 Gradle | CI 出 APK 后真机验证   |
-| 像素主题渲染            | Spike C 未做                                       | Phase 1 用 golden 对比 |
+| 项                      | 为什么没验                                        | 计划                   |
+| ----------------------- | ------------------------------------------------- | ---------------------- |
+| ~~QuickJS 执行 bundle~~ | 已用 `qjs` 验证（CI 每次提交）                    | 完成                   |
+| 异步桥真实网络          | 已实现并用固定样本在设备自检；真实平台回归待补    | Phase 2 真机           |
+| ffmpeg 合流 / 抽轨      | 已实现（nativeLibraryDir 执行），设置页自检可验证 | 真机回归               |
+| 像素主题渲染            | Spike C 未做                                      | Phase 1 用 golden 对比 |
 
 ## 已知约束
 
@@ -121,4 +121,5 @@ Dart 侧泵循环：`executePendingJob()` → 读 `__toolbox.status()` → `take
 - Phase 0 的 Gate 需要拆成两段：**Web 侧已过**；native 侧（QuickJS + 异步桥 + ffmpeg）等 CI 与真机
 - Phase 7（Web）的解析方案改为 `/api/direct`，不再实现浏览器内解析
 - Phase 2 增加一项：Dart ↔ JS 异步桥（QuickJS shim 已在 Phase 0 完成）
+- ffmpeg 不再继续裁剪；合流 / 抽轨走 `nativeLibraryDir/libffmpeg.so`，由设置页自检验证
 - 主题渲染（Spike C）提前到 Phase 1 第一周，因为它决定视觉是否达标

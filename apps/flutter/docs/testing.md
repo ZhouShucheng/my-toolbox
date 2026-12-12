@@ -30,7 +30,7 @@
 - `DefaultMediaTaskRunner` 单测覆盖选中资源、抽轨跳过、封面、保存失败降级、暂停保留分块、取消清理
 - 单测只用固定 HTML / JSON 样本
 - `scripts/check_host_bridge.mjs` 在 Node 里模拟 Dart 泵循环，验证 `quickjs-host.js` 的队列、`settle` 与 `toMediaPlan` 输出
-- 设置页「运行解析自检」在设备上跑两段：引擎 / bundle / shim / 命名 / md5 通道，以及固定样本的完整解析链路；样本由 `ParseTransport` 注入，不访问外网
+- 设置页「运行解析自检」在设备上跑三段：引擎 / bundle / shim / 命名 / md5 通道，固定样本解析链路（`ParseTransport` 注入，不访问外网），以及 ffmpeg 原生执行（`-version`）
 - 真实链接验证手工做，不进常规测试
 
 ## 4. CI
@@ -41,7 +41,7 @@
 | --------- | ------ | ------------------------------------------------------------------------------------------------------------------- |
 | `quality` | Linux  | `dart format --set-exit-if-changed`、`flutter analyze`、`flutter test`、`flutter build web --release`（共享层护栏） |
 | `quickjs` | Linux  | 装 `qjs`，跑 `check_quickjs.mjs`（与 Node 逐字段一致）与 `check_host_bridge.mjs`（桥协议）                          |
-| `ffmpeg`  | Linux  | NDK 交叉编译精简 ffmpeg，按 `version.txt + configure.args + build.sh` 哈希缓存，上传产物                            |
+| `ffmpeg`  | Linux  | NDK 交叉编译 ffmpeg（默认组件），按 `version.txt + configure.args + build.sh` 哈希缓存，上传产物                    |
 | `apk`     | Linux  | 依赖 `ffmpeg`，JDK 17 + Android SDK，`flutter build apk --release --split-per-abi`，打印并上传 APK                  |
 
 Trigger：push 到 `main` / `feat/flutter-rewrite`，以及改了 `apps/flutter`、`media-resolver`、`contract` 的 PR。
@@ -68,7 +68,7 @@ Web 超预算仍视为问题：先砍功能，不靠加包解决。
 每个 Phase 收尾在 Android 真机走一遍：
 
 - 覆盖安装，数据保留
-- 设置 → 诊断 → 「运行解析自检」两段都通过（引擎与固定样本解析链路）
+- 设置 → 诊断 → 「运行解析自检」三段都通过（引擎、固定样本解析链路、ffmpeg）
 - 三个平台各一条链接：解析 → 下载 → 合流 / 抽轨 → 保存 → 通知
 - 8 套主题逐一切换，观察抖动、字体、按钮按压
 - 切后台 / 锁屏 / 杀进程后恢复

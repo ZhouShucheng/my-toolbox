@@ -155,7 +155,7 @@ class _SettingsPageState extends State<SettingsPage> {
               _sectionTitle(context, Icons.health_and_safety_outlined, '诊断'),
               SizedBox(height: t.metrics.md),
               Text(
-                '两段自检都在设备本地完成，不访问外网：先验证 QuickJS 与 parse bundle，再用固定样本跑一遍完整解析链路。',
+                '三段自检都在设备本地完成，不访问外网：QuickJS 与 parse bundle、固定样本解析链路、ffmpeg 原生执行。',
                 style: t.type.caption,
               ),
               SizedBox(height: t.metrics.md + 2),

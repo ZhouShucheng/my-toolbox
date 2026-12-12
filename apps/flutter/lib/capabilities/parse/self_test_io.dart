@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_js/flutter_js.dart';
 
 import '../../core/media/plan.dart';
+import '../merge/merge.dart';
 import 'parse_channels_io.dart';
 import 'parse_engine_io.dart';
 import 'parse_types.dart';
@@ -13,7 +14,31 @@ import 'self_test_types.dart';
 Future<ParseSelfTestResult> runParseSelfTest() async {
   final stages = <SelfTestStage>[await _engineProbe()];
   if (stages.last.ok) stages.add(await _bridgeProbe());
+  stages.add(await _ffmpegProbe());
   return ParseSelfTestResult(stages);
+}
+
+Future<SelfTestStage> _ffmpegProbe() async {
+  final merger = createMediaMerger();
+  if (!merger.supported) {
+    return const SelfTestStage(
+      title: 'ffmpeg',
+      ok: true,
+      lines: ['当前平台不支持本地音视频处理'],
+    );
+  }
+  try {
+    final version = await merger.version();
+    final ok = version.toLowerCase().contains('ffmpeg version');
+    return SelfTestStage(
+      title: 'ffmpeg',
+      ok: ok,
+      lines: [version],
+      error: ok ? null : 'ffmpeg 版本输出不正确',
+    );
+  } catch (error) {
+    return SelfTestStage(title: 'ffmpeg', ok: false, error: _trim('$error'));
+  }
 }
 
 const _probe = r'''

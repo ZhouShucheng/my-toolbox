@@ -175,6 +175,9 @@ Future<void> _wait(bool Function() predicate) async {
 }
 
 class _FakeRunner implements MediaTaskRunner {
+  @override
+  bool get supportsAudioExtraction => true;
+
   _FakeRunner(this.body);
 
   final Future<void> Function(

@@ -1,21 +1,28 @@
 import '../../capabilities/download/download.dart';
 import '../../capabilities/download/download_types.dart';
 import '../../capabilities/files/app_files.dart';
+import '../../capabilities/merge/merge.dart';
 import '../../core/media/failure.dart';
 import '../../core/media/plan.dart';
 import 'media_format.dart';
 import 'task.dart';
 
-/// 生产实现：只下载用户选中的资源，完成后写入系统「下载」。
-///
-/// 合流 / 抽轨依赖 ffmpeg，当前版本跳过没有直链的抽轨音频，并在任务里记提示。
+/// 生产实现：下载用户选中的资源，必要时抽轨 / 合流，完成后写入系统「下载」。
 class DefaultMediaTaskRunner implements MediaTaskRunner {
-  DefaultMediaTaskRunner({Downloader? downloader, AppFiles? files})
-    : _downloader = downloader ?? createDownloader(),
-      _files = files ?? createAppFiles();
+  DefaultMediaTaskRunner({
+    Downloader? downloader,
+    AppFiles? files,
+    MediaMerger? merger,
+  }) : _downloader = downloader ?? createDownloader(),
+       _files = files ?? createAppFiles(),
+       _merger = merger ?? createMediaMerger();
 
   final Downloader _downloader;
   final AppFiles _files;
+  final MediaMerger _merger;
+
+  @override
+  bool get supportsAudioExtraction => _merger.supported;
 
   static const _connections = 4;
   static const _chunkMinBytes = 4 * 1024 * 1024;
@@ -35,23 +42,53 @@ class DefaultMediaTaskRunner implements MediaTaskRunner {
       onUpdate();
     }
 
-    if (task.plan.requiresMerge) {
-      _warnOnce(task, '音视频合流尚未接入，本次保存的是独立流。');
-    }
-
-    final pending = <MediaAsset>[];
+    final videos = <MediaAsset>[];
+    final images = <MediaAsset>[];
+    final directAudios = <MediaAsset>[];
+    final extractAudios = <MediaAsset>[];
     for (final asset in task.plan.assets) {
       if (!task.selectedIndices.contains(asset.index)) continue;
       if (task.completedIndices.contains(asset.index)) continue;
       if (asset.needsExtract) {
-        _warnOnce(task, '「${asset.label}」需要音轨处理，当前版本已跳过。');
+        if (_merger.supported) {
+          extractAudios.add(asset);
+        } else {
+          _warnOnce(task, '「${asset.label}」需要音轨处理，当前平台不支持。');
+        }
         continue;
       }
       if (asset.downloadUrl == null) {
         _warnOnce(task, '「${asset.label}」没有可用直链，已跳过。');
         continue;
       }
-      pending.add(asset);
+      switch (asset.role) {
+        case MediaAssetRole.video:
+          videos.add(asset);
+        case MediaAssetRole.image:
+          images.add(asset);
+        case MediaAssetRole.audio:
+          directAudios.add(asset);
+      }
+    }
+
+    final videoIds = videos.map((asset) => asset.index).toSet();
+    final extraSources = <MediaAsset>[];
+    for (final audio in extractAudios) {
+      final sourceIndex = audio.extractFromIndex;
+      if (sourceIndex == null) {
+        _warnOnce(task, '「${audio.label}」缺少视频来源，已跳过。');
+        continue;
+      }
+      final source = _assetAt(task.plan, sourceIndex);
+      if (source == null) {
+        _warnOnce(task, '「${audio.label}」找不到对应视频，已跳过。');
+        continue;
+      }
+      if (!videoIds.contains(sourceIndex) &&
+          !task.completedIndices.contains(sourceIndex) &&
+          !extraSources.any((asset) => asset.index == sourceIndex)) {
+        extraSources.add(source);
+      }
     }
 
     final cover = task.selectedCover && !task.coverCompleted
@@ -61,9 +98,13 @@ class DefaultMediaTaskRunner implements MediaTaskRunner {
       _warnOnce(task, '这个作品没有可用封面。');
     }
 
-    final completed =
-        task.completedIndices.length + (task.coverCompleted ? 1 : 0);
-    final total = completed + pending.length + (cover == null ? 0 : 1);
+    final total =
+        videos.length +
+        images.length +
+        directAudios.length +
+        extractAudios.length +
+        extraSources.length +
+        (cover == null ? 0 : 1);
     task.expectedFiles = total;
     if (total == 0) {
       throw MediaFailure(
@@ -74,50 +115,191 @@ class DefaultMediaTaskRunner implements MediaTaskRunner {
       );
     }
 
-    var done = completed;
     final root = await _files.downloadsDir();
     final dir = '$root/${task.id}';
+    var done = 0;
+    final temps = <int, _TempFile>{};
 
-    for (final asset in pending) {
-      cancel.throwIfCanceled();
-      final target = '$dir/${asset.fileName}';
-      final result = await _download(
-        asset,
-        target,
-        cancel: cancel,
-        onProgress: (received, size) {
-          task.progress = (done + (size > 0 ? received / size : 0)) / total;
-          report();
-        },
-      );
-      final saved = await _saveAndDelete(task, result.path, asset.fileName);
-      task.completedIndices.add(asset.index);
-      task.files.add(saved);
-      task.bytes += result.bytes;
+    void advance() {
       done += 1;
       task.progress = done / total;
       onUpdate();
     }
 
-    if (cover != null) {
-      cancel.throwIfCanceled();
-      final target = '$dir/${cover.fileName}';
+    Future<_TempFile> downloadToTemp(MediaAsset asset) async {
+      final target = '$dir/${asset.index}-${asset.fileName}';
       final result = await _download(
-        cover,
+        asset,
         target,
         cancel: cancel,
         onProgress: (received, size) {
-          task.progress = (done + (size > 0 ? received / size : 0)) / total;
+          final fraction = size > 0 ? received / size : 0.0;
+          task.progress = (done + fraction) / total;
           report();
         },
       );
-      final saved = await _saveAndDelete(task, result.path, cover.fileName);
-      task.coverCompleted = true;
-      task.files.add(saved);
-      task.bytes += result.bytes;
-      done += 1;
-      task.progress = done / total;
+      final temp = _TempFile(result.path, asset.fileName, result.bytes);
+      temps[asset.index] = temp;
+      advance();
+      return temp;
+    }
+
+    try {
+      for (final asset in videos) {
+        await downloadToTemp(asset);
+      }
+      for (final asset in images) {
+        await downloadToTemp(asset);
+      }
+      for (final asset in directAudios) {
+        await downloadToTemp(asset);
+      }
+      for (final asset in extraSources) {
+        await downloadToTemp(asset);
+      }
+
+      final outputs = <_Output>[];
+
+      for (final audio in extractAudios) {
+        cancel.throwIfCanceled();
+        final sourceIndex = audio.extractFromIndex;
+        final source = sourceIndex == null ? null : temps[sourceIndex];
+        if (source == null) {
+          _warnOnce(task, '「${audio.label}」缺少视频文件，已跳过抽轨。');
+          advance();
+          continue;
+        }
+        final output =
+            '$dir/extract-${audio.index}.${_extensionOf(audio.fileName)}';
+        try {
+          await _merger.extractAudio(video: source.path, output: output);
+          outputs.add(
+            _Output(
+              index: audio.index,
+              path: output,
+              fileName: audio.fileName,
+              bytes: 0,
+            ),
+          );
+        } on MergeFailure catch (error) {
+          _warnOnce(task, '「${audio.label}」抽轨失败：${error.message}');
+        }
+        advance();
+      }
+
+      final mergedAudio = <int>{};
+      final mergeAudio = directAudios.isEmpty ? null : directAudios.first;
+      for (final video in videos) {
+        final temp = temps[video.index];
+        if (temp == null) continue;
+        if (task.plan.requiresMerge &&
+            _merger.supported &&
+            mergeAudio != null &&
+            !mergedAudio.contains(mergeAudio.index)) {
+          final audioTemp = temps[mergeAudio.index];
+          if (audioTemp != null) {
+            cancel.throwIfCanceled();
+            final output = '$dir/merge-${video.index}.mp4';
+            try {
+              await _merger.merge(
+                video: temp.path,
+                audio: audioTemp.path,
+                output: output,
+              );
+              outputs.add(
+                _Output(
+                  index: video.index,
+                  extraIndices: {mergeAudio.index},
+                  path: output,
+                  fileName: video.fileName,
+                  bytes: temp.bytes + audioTemp.bytes,
+                ),
+              );
+              mergedAudio.add(mergeAudio.index);
+              continue;
+            } on MergeFailure catch (error) {
+              _warnOnce(task, '合流失败，已保留独立流：${error.message}');
+            }
+          }
+        }
+        outputs.add(
+          _Output(
+            index: video.index,
+            path: temp.path,
+            fileName: video.fileName,
+            bytes: temp.bytes,
+          ),
+        );
+        if (task.plan.requiresMerge && !_merger.supported) {
+          _warnOnce(task, '当前平台不支持合流，已保存独立流。');
+        } else if (task.plan.requiresMerge &&
+            mergeAudio == null &&
+            directAudios.isEmpty) {
+          _warnOnce(task, '未选择音频，保存的视频没有音轨。');
+        }
+      }
+
+      for (final audio in directAudios) {
+        if (mergedAudio.contains(audio.index)) continue;
+        final temp = temps[audio.index];
+        if (temp == null) continue;
+        outputs.add(
+          _Output(
+            index: audio.index,
+            path: temp.path,
+            fileName: audio.fileName,
+            bytes: temp.bytes,
+          ),
+        );
+      }
+
+      for (final image in images) {
+        final temp = temps[image.index];
+        if (temp == null) continue;
+        outputs.add(
+          _Output(
+            index: image.index,
+            path: temp.path,
+            fileName: image.fileName,
+            bytes: temp.bytes,
+          ),
+        );
+      }
+
+      outputs.sort((a, b) => a.index.compareTo(b.index));
+
+      for (final output in outputs) {
+        cancel.throwIfCanceled();
+        final saved = await _saveAndDelete(task, output.path, output.fileName);
+        task.files.add(saved);
+        task.bytes += output.bytes;
+        task.completedIndices.add(output.index);
+        task.completedIndices.addAll(output.extraIndices);
+        final temp = temps[output.index];
+        if (temp != null && temp.path == output.path) {
+          temps.remove(output.index);
+        }
+      }
+
+      if (cover != null) {
+        cancel.throwIfCanceled();
+        final temp = await downloadToTemp(cover);
+        final saved = await _saveAndDelete(task, temp.path, cover.fileName);
+        temps.remove(-1);
+        task.coverCompleted = true;
+        task.files.add(saved);
+        task.bytes += temp.bytes;
+      }
+
+      task.progress = 1;
       onUpdate();
+    } finally {
+      if (!cancel.isPaused) {
+        for (final temp in temps.values) {
+          if (task.files.contains(temp.path)) continue;
+          await _files.deleteFile(temp.path);
+        }
+      }
     }
   }
 
@@ -182,4 +364,41 @@ class DefaultMediaTaskRunner implements MediaTaskRunner {
   void _warnOnce(MediaTask task, String message) {
     if (!task.warnings.contains(message)) task.warnings.add(message);
   }
+
+  static MediaAsset? _assetAt(MediaPlan plan, int index) {
+    for (final asset in plan.assets) {
+      if (asset.index == index) return asset;
+    }
+    return null;
+  }
+
+  static String _extensionOf(String fileName) {
+    final dot = fileName.lastIndexOf('.');
+    if (dot < 0 || dot == fileName.length - 1) return 'm4a';
+    return fileName.substring(dot + 1);
+  }
+}
+
+class _TempFile {
+  const _TempFile(this.path, this.fileName, this.bytes);
+
+  final String path;
+  final String fileName;
+  final int bytes;
+}
+
+class _Output {
+  const _Output({
+    required this.index,
+    required this.path,
+    required this.fileName,
+    required this.bytes,
+    this.extraIndices = const {},
+  });
+
+  final int index;
+  final Set<int> extraIndices;
+  final String path;
+  final String fileName;
+  final int bytes;
 }

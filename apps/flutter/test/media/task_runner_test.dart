@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:toolbox_app/capabilities/download/download_types.dart';
 import 'package:toolbox_app/capabilities/files/app_files.dart';
+import 'package:toolbox_app/capabilities/merge/merge.dart';
 import 'package:toolbox_app/core/media/plan.dart';
 import 'package:toolbox_app/features/media/task.dart';
 import 'package:toolbox_app/features/media/task_runner.dart';
@@ -9,7 +10,11 @@ void main() {
   test('只下载选中的资源，保存到下载并清理副本', () async {
     final files = _FakeFiles();
     final downloader = _FakeDownloader();
-    final runner = DefaultMediaTaskRunner(downloader: downloader, files: files);
+    final runner = DefaultMediaTaskRunner(
+      downloader: downloader,
+      files: files,
+      merger: _FakeMerger(),
+    );
     final task = _task(selected: {0, 2});
 
     await runner.run(task, cancel: task.cancel, onUpdate: () {});
@@ -23,18 +28,99 @@ void main() {
     expect(task.warnings, isEmpty);
   });
 
-  test('抽轨音频跳过并记一条警告', () async {
+  test('平台不支持抽轨时跳过并提示', () async {
     final downloader = _FakeDownloader();
     final runner = DefaultMediaTaskRunner(
       downloader: downloader,
       files: _FakeFiles(),
+      merger: _FakeMerger(supported: false),
     );
     final task = _task(selected: {0, 3});
 
     await runner.run(task, cancel: task.cancel, onUpdate: () {});
 
     expect(downloader.requests, hasLength(1));
-    expect(task.warnings.single, contains('音轨处理'));
+    expect(task.warnings.single, contains('当前平台不支持'));
+  });
+
+  test('抽轨音频从已选视频中提取', () async {
+    final merger = _FakeMerger();
+    final runner = DefaultMediaTaskRunner(
+      downloader: _FakeDownloader(),
+      files: _FakeFiles(),
+      merger: merger,
+    );
+    final task = _task(selected: {0, 3});
+
+    await runner.run(task, cancel: task.cancel, onUpdate: () {});
+
+    expect(merger.extracts, hasLength(1));
+    expect(task.files, ['Download/video.mp4', 'Download/audio.m4a']);
+    expect(task.completedIndices, {0, 3});
+  });
+
+  test('未选视频时临时下载源视频再抽轨，不保存视频', () async {
+    final downloader = _FakeDownloader();
+    final merger = _FakeMerger();
+    final runner = DefaultMediaTaskRunner(
+      downloader: downloader,
+      files: _FakeFiles(),
+      merger: merger,
+    );
+    final task = _task(selected: {3});
+
+    await runner.run(task, cancel: task.cancel, onUpdate: () {});
+
+    expect(downloader.requests, hasLength(1));
+    expect(downloader.requests.single.url, 'https://cdn/video.mp4');
+    expect(merger.extracts, hasLength(1));
+    expect(task.files, ['Download/audio.m4a']);
+    expect(task.completedIndices, {3});
+  });
+
+  test('DASH 视频 + 音频合流为一个文件', () async {
+    final merger = _FakeMerger();
+    final downloader = _FakeDownloader();
+    final runner = DefaultMediaTaskRunner(
+      downloader: downloader,
+      files: _FakeFiles(),
+      merger: merger,
+    );
+    final task = MediaTask(
+      id: 't2',
+      plan: _mergePlan(),
+      selectedIndices: {0, 1},
+      createdAt: DateTime.now(),
+    );
+
+    await runner.run(task, cancel: task.cancel, onUpdate: () {});
+
+    expect(downloader.requests, hasLength(2));
+    expect(merger.merges, hasLength(1));
+    expect(task.files, ['Download/video.mp4']);
+    expect(task.completedIndices, {0, 1});
+  });
+
+  test('合流失败时保留两条独立流并记警告', () async {
+    final merger = _FakeMerger(failMerge: true);
+    final runner = DefaultMediaTaskRunner(
+      downloader: _FakeDownloader(),
+      files: _FakeFiles(),
+      merger: merger,
+    );
+    final task = MediaTask(
+      id: 't3',
+      plan: _mergePlan(),
+      selectedIndices: {0, 1},
+      createdAt: DateTime.now(),
+    );
+
+    await runner.run(task, cancel: task.cancel, onUpdate: () {});
+
+    expect(merger.merges, isEmpty);
+    expect(task.files, hasLength(2));
+    expect(task.warnings.single, contains('合流失败'));
+    expect(task.completedIndices, {0, 1});
   });
 
   test('封面作为独立资源下载', () async {
@@ -42,6 +128,7 @@ void main() {
     final runner = DefaultMediaTaskRunner(
       downloader: downloader,
       files: _FakeFiles(),
+      merger: _FakeMerger(),
     );
     final task = _task(selected: {0}, cover: true);
 
@@ -58,12 +145,13 @@ void main() {
     final runner = DefaultMediaTaskRunner(
       downloader: _FakeDownloader(),
       files: files,
+      merger: _FakeMerger(),
     );
     final task = _task(selected: {0});
 
     await runner.run(task, cancel: task.cancel, onUpdate: () {});
 
-    expect(task.files, ['/base/t1/video.mp4']);
+    expect(task.files, ['/base/t1/0-video.mp4']);
     expect(files.deleted, isEmpty);
     expect(task.warnings.single, contains('保存到系统「下载」失败'));
   });
@@ -73,6 +161,7 @@ void main() {
     final runner = DefaultMediaTaskRunner(
       downloader: downloader,
       files: _FakeFiles(),
+      merger: _FakeMerger(),
     );
     final task = _task(selected: {0});
 
@@ -94,6 +183,7 @@ void main() {
     final runner = DefaultMediaTaskRunner(
       downloader: downloader,
       files: _FakeFiles(),
+      merger: _FakeMerger(),
     );
     final task = _task(selected: {0});
 
@@ -112,13 +202,12 @@ void main() {
 }
 
 MediaTask _task({required Set<int> selected, bool cover = false}) {
-  final now = DateTime.now();
   return MediaTask(
     id: 't1',
     plan: _plan(),
     selectedIndices: selected,
     selectedCover: cover,
-    createdAt: now,
+    createdAt: DateTime.now(),
   );
 }
 
@@ -126,7 +215,7 @@ MediaPlan _plan() => const MediaPlan(
   platform: 'bilibili',
   kind: MediaPlanKind.video,
   title: '固定样本',
-  format: 'dash',
+  format: 'progressive',
   requiresMerge: false,
   authRequired: false,
   notices: [],
@@ -166,6 +255,34 @@ MediaPlan _plan() => const MediaPlan(
   ],
 );
 
+MediaPlan _mergePlan() => const MediaPlan(
+  platform: 'bilibili',
+  kind: MediaPlanKind.video,
+  title: '合流样本',
+  format: 'dash',
+  requiresMerge: true,
+  authRequired: false,
+  notices: [],
+  assets: [
+    MediaAsset(
+      index: 0,
+      role: MediaAssetRole.video,
+      label: '1080p',
+      fileName: 'video.mp4',
+      url: 'https://cdn/video.m4s',
+      size: 1000,
+    ),
+    MediaAsset(
+      index: 1,
+      role: MediaAssetRole.audio,
+      label: '音频（AAC）',
+      fileName: 'audio.m4a',
+      url: 'https://cdn/audio.m4s',
+      size: 200,
+    ),
+  ],
+);
+
 class _FakeDownloader implements Downloader {
   final List<DownloadRequest> requests = [];
   bool pauseOnCall = false;
@@ -194,6 +311,35 @@ class _FakeDownloader implements Downloader {
 
   @override
   Future<void> cleanup(String targetPath) async => cleanups += 1;
+}
+
+class _FakeMerger implements MediaMerger {
+  _FakeMerger({this.supported = true, this.failMerge = false});
+
+  @override
+  final bool supported;
+  final bool failMerge;
+  final List<String> extracts = [];
+  final List<String> merges = [];
+
+  @override
+  Future<void> extractAudio({
+    required String video,
+    required String output,
+  }) async => extracts.add(output);
+
+  @override
+  Future<void> merge({
+    required String video,
+    required String audio,
+    required String output,
+  }) async {
+    if (failMerge) throw const MergeFailure('FFMPEG_FAILED', 'boom');
+    merges.add(output);
+  }
+
+  @override
+  Future<String> version() async => 'ffmpeg version test';
 }
 
 class _FakeFiles implements AppFiles {

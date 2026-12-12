@@ -182,6 +182,9 @@ const _samplePlan = MediaPlan(
 
 class _NoopRunner implements MediaTaskRunner {
   @override
+  bool get supportsAudioExtraction => true;
+
+  @override
   Future<void> run(
     MediaTask task, {
     required CancelToken cancel,

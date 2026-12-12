@@ -246,6 +246,7 @@ class _MediaPageState extends State<MediaPage> {
           SizedBox(height: t.metrics.lg),
           _ResultCard(
             plan: _session.plan!,
+            audioExtraction: _tasks.runner.supportsAudioExtraction,
             selected: _selected,
             coverSelected: _coverSelected,
             submitted: _submitted,
@@ -378,6 +379,7 @@ class _FailureCard extends StatelessWidget {
 class _ResultCard extends StatelessWidget {
   const _ResultCard({
     required this.plan,
+    required this.audioExtraction,
     required this.selected,
     required this.coverSelected,
     required this.submitted,
@@ -389,6 +391,7 @@ class _ResultCard extends StatelessWidget {
   });
 
   final MediaPlan plan;
+  final bool audioExtraction;
   final Set<int> selected;
   final bool coverSelected;
   final bool submitted;
@@ -478,7 +481,7 @@ class _ResultCard extends StatelessWidget {
           if (plan.requiresMerge) ...[
             SizedBox(height: t.metrics.sm),
             Text(
-              '音视频需要合流，当前版本会先保存两条独立流。',
+              audioExtraction ? '选中的视频与音频会自动合流为完整视频。' : '当前平台不支持合流，会保存两条独立流。',
               style: t.type.caption.copyWith(color: t.colors.label),
             ),
           ],
@@ -545,8 +548,12 @@ class _ResultCard extends StatelessWidget {
               _AssetRow(
                 asset: asset,
                 selected: selected.contains(asset.index),
-                note: asset.needsExtract ? '需要音轨处理，下一步支持' : null,
-                onChanged: asset.downloadUrl == null
+                note: asset.needsExtract
+                    ? (audioExtraction ? '下载后从视频无损抽轨' : '需要音轨处理，当前平台不支持')
+                    : null,
+                onChanged:
+                    (asset.downloadUrl == null &&
+                        !(asset.needsExtract && audioExtraction))
                     ? null
                     : (value) => onToggle(asset.index, value),
               ),
