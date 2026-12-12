@@ -57,7 +57,7 @@ lib/
   app/             # 路由、AppShell、四个 tab
   core/            # 主题、存储、通用组件、格式化（禁止 dart:io）
   features/        # media / bookmarks / json / settings / themes（禁止平台判断）
-  capabilities/    # download / merge / notify / vault / files / parse
+  capabilities/    # download / merge / notify / vault / files / parse / probe
 third_party/
   ffmpeg/          # 精简 ffmpeg：版本 / 裁剪 / 构建 / 产物（README 为唯一说明）
 assets/

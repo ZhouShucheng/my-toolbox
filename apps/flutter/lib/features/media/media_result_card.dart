@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../capabilities/probe/probe_types.dart';
 import '../../core/media/plan.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/pixel_controls.dart';
@@ -23,6 +24,7 @@ class MediaResultCard extends StatelessWidget {
     required this.onToggleAll,
     required this.onDownload,
     required this.onOpenTasks,
+    this.coverInfo,
   });
 
   final MediaPlan plan;
@@ -36,6 +38,7 @@ class MediaResultCard extends StatelessWidget {
   final ValueChanged<bool> onToggleAll;
   final VoidCallback onDownload;
   final VoidCallback onOpenTasks;
+  final CoverInfo? coverInfo;
 
   @override
   Widget build(BuildContext context) {
@@ -51,7 +54,7 @@ class MediaResultCard extends StatelessWidget {
         : plan.assets
               .where((asset) => asset.role == MediaAssetRole.audio)
               .toList(growable: false);
-    final cover = coverAssetFor(plan);
+    final cover = coverAssetFor(plan, info: coverInfo);
     final duration = formatDuration(plan.durationMs);
     final selectable = selectableAssets(plan, audioExtraction: audioExtraction);
     final selectedAssets = selectable

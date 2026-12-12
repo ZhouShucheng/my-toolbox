@@ -109,11 +109,12 @@ Dart 泵循环（每次解析新建一个 QuickJS runtime）
 1. `ParseSession` 只负责 `输入 → MediaPlan`，结果展示标题、作者、封面、类型、资源列表
 2. 用户在结果卡片里选择视频 / 图片（单选、多选）/ 音频 / 封面
 3. 下载项每项一行（`视频 · 1080p · 4.8 MB`、`封面 · 1696×2560 · 600 KB`）；「已选 n 项 / 全选 / 开始下载」在第一个下载项之前
-4. 「全选」控制所有可下载项（含封面），全部选中后变为「全不选」；图片分组的勾选框单独控制全选 / 全不选
-5. 图文计划不显示音频项；抽轨音频只在 ffmpeg 可用时可勾选
-6. `MediaTaskStore.submit(plan, selectedIndices, cover:)` 创建下载任务，队列并发 1
-7. 任务支持暂停 / 继续：`CancelToken.pause()` 保留 `.part`，恢复换新的 token 并从已完成资源之后继续
-8. 下载项超过 2 个时（封面算一项）打包成一个 ZIP，ZIP 内文件直接存储、不再压缩；打包失败退回逐个保存
+4. 封面尺寸 / 大小不在 MediaPlan 里：解析完成后 `CoverProbe` 只读图片开头 64 KB，从 `Content-Range` / `Content-Length` 和文件头拿到大小与宽高
+5. 「全选」控制所有可下载项（含封面），全部选中后变为「全不选」；图片分组的勾选框单独控制全选 / 全不选
+6. 图文计划不显示音频项；抽轨音频只在 ffmpeg 可用时可勾选
+7. `MediaTaskStore.submit(plan, selectedIndices, cover:)` 创建下载任务，队列并发 1
+8. 任务支持暂停 / 继续：`CancelToken.pause()` 保留 `.part`，恢复换新的 token 并从已完成资源之后继续
+9. 下载项超过 2 个时（封面算一项）打包成一个 ZIP，ZIP 内文件直接存储、不再压缩；打包失败退回逐个保存
 
 解析历史独立落盘（`parse-history.json`），任务历史落盘（`media-history.json`），互不混用。
 

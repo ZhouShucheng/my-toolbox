@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../capabilities/files/app_files.dart';
 import '../../capabilities/parse/parse_engine.dart';
+import '../../capabilities/probe/probe.dart';
 import '../../core/media/cancel.dart';
 import '../../core/media/failure.dart';
 import '../../core/media/plan.dart';
@@ -158,14 +159,17 @@ class ParseHistoryStore extends ChangeNotifier {
 
 /// 解析会话：只负责「输入 → 计划」，不创建下载任务。
 class ParseSession extends ChangeNotifier {
-  ParseSession({required this.engine, required this.history});
+  ParseSession({required this.engine, required this.history, CoverProbe? probe})
+    : probe = probe ?? createCoverProbe();
 
   final ParseEngine engine;
   final ParseHistoryStore history;
+  final CoverProbe probe;
 
   ParsePhase phase = ParsePhase.idle;
   MediaPlan? plan;
   MediaFailure? failure;
+  CoverInfo? coverInfo;
   String input = '';
 
   CancelToken? _cancel;
@@ -180,6 +184,7 @@ class ParseSession extends ChangeNotifier {
     input = text;
     plan = null;
     failure = null;
+    coverInfo = null;
     phase = ParsePhase.parsing;
     notifyListeners();
     try {
@@ -187,6 +192,7 @@ class ParseSession extends ChangeNotifier {
       if (!_isCurrent(token)) return;
       plan = result;
       phase = ParsePhase.ready;
+      unawaited(_probeCover(result));
       history.upsert(
         ParseHistoryEntry(
           input: text,
@@ -221,6 +227,18 @@ class ParseSession extends ChangeNotifier {
   }
 
   void cancel() => _cancel?.cancel();
+
+  /// 封面尺寸 / 大小不在 MediaPlan 里：解析完成后异步探测一次，
+  /// 结果只用于下载项的一行说明，失败或平台不支持时保持「封面」。
+  Future<void> _probeCover(MediaPlan target) async {
+    final url = target.cover;
+    if (url == null || !url.startsWith('http')) return;
+    final info = await probe.probe(url, headers: imageHeadersFor(target));
+    if (info == null || info.isEmpty || _disposed) return;
+    if (!identical(plan, target) || phase != ParsePhase.ready) return;
+    coverInfo = info;
+    notifyListeners();
+  }
 
   bool _isCurrent(CancelToken token) => !_disposed && identical(_cancel, token);
 

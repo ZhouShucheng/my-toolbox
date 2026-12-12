@@ -1,3 +1,4 @@
+import '../../capabilities/probe/probe_types.dart';
 import '../../core/media/plan.dart';
 
 String platformLabel(String platform) => switch (platform) {
@@ -139,7 +140,7 @@ Map<String, String> imageHeadersFor(MediaPlan plan) {
 }
 
 /// 把封面当成一个可选下载项。
-MediaAsset? coverAssetFor(MediaPlan plan) {
+MediaAsset? coverAssetFor(MediaPlan plan, {CoverInfo? info}) {
   final url = plan.cover;
   if (url == null || !url.startsWith('http')) return null;
   final extension = _imageExtension(url);
@@ -159,9 +160,9 @@ MediaAsset? coverAssetFor(MediaPlan plan) {
     fileName: '${safeFileBase(plan.title)}_封面.$extension',
     url: url,
     headers: imageHeadersFor(plan),
-    size: matched?.size,
-    width: matched?.width,
-    height: matched?.height,
+    size: matched?.size ?? info?.bytes,
+    width: matched?.width ?? info?.width,
+    height: matched?.height ?? info?.height,
   );
 }
 

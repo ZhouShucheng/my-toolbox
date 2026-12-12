@@ -29,6 +29,7 @@
 - `MediaTaskStore` 单测用假 runner 与内存历史，覆盖成功 / 失败 / 取消 / 暂停与恢复 / 队列并发 1 / JSON 往返
 - `DefaultMediaTaskRunner` 单测覆盖选中资源、抽轨跳过、封面、保存失败降级、暂停保留分块、取消清理、>2 项 ZIP 与打包失败回退
 - `media_format` 单测覆盖一行式下载项、图文无音频项、封面复用图片尺寸 / 大小、ZIP 阈值
+- `CoverProbe` 单测用合成文件头覆盖 PNG / JPEG / GIF / WebP 宽高解析；`createZip` 单测用临时目录验证归档内容
 - 单测只用固定 HTML / JSON 样本
 - `scripts/check_host_bridge.mjs` 在 Node 里模拟 Dart 泵循环，验证 `quickjs-host.js` 的队列、`settle` 与 `toMediaPlan` 输出
 - 设置页「运行解析自检」在设备上跑三段：引擎 / bundle / shim / 命名 / md5 通道，固定样本解析链路（`ParseTransport` 注入，不访问外网），以及 ffmpeg 原生执行（`-version`）

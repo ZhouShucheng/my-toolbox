@@ -70,6 +70,10 @@ abstract interface class AppFiles {
   Future<void> createZip(String zipPath, Map<String, String> entries);
 }
 
+abstract interface class CoverProbe {
+  Future<CoverInfo?> probe(String url, {Map<String, String> headers = const {}});
+}
+
 abstract interface class ParseEngine {
   Future<MediaPlan> resolve(String input, {
     ParseOptions options = const ParseOptions(),
@@ -90,6 +94,8 @@ abstract interface class ParseStateStore {
 ```
 
 下载的暂停 / 取消都由 `CancelToken` 表达：`pause()` 保留 `.part` 分块，`cancel()` 在任务结束时清理。
+
+`CoverProbe` 在解析完成后异步读封面开头 64 KB：总大小来自 `Content-Range` / `Content-Length`，宽高从 JPEG / PNG / GIF / WebP 文件头解析；失败返回 null，界面只显示已有字段。Web 端图片没有 CORS，使用 stub 不探测。
 
 `AppFiles` 覆盖应用目录、文本原子写、`saveToDownloads`（Android 走 `MediaStore.Downloads`，`Download/` 根目录）与 `createZip`（`archive`，条目直接存储）。Web 没有应用目录，`createZip` 抛 `UnsupportedError`，任务退回逐个文件；SAF 文件选择、相册分类保存与 iOS 实现后续接入，接口不变。
 

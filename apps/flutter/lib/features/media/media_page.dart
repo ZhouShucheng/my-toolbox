@@ -279,6 +279,7 @@ class _MediaPageState extends State<MediaPage> {
           SizedBox(height: t.metrics.lg),
           MediaResultCard(
             plan: _session.plan!,
+            coverInfo: _session.coverInfo,
             audioExtraction: _tasks.runner.supportsAudioExtraction,
             selected: _selected,
             coverSelected: _coverSelected,
