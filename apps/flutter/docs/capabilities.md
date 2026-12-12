@@ -67,6 +67,7 @@ abstract interface class AppFiles {
   Future<void> writeText(String path, String content);
   Future<String> saveToDownloads(String sourcePath, String fileName);
   Future<void> deleteFile(String path);
+  Future<void> createZip(String zipPath, Map<String, String> entries);
 }
 
 abstract interface class ParseEngine {
@@ -90,7 +91,7 @@ abstract interface class ParseStateStore {
 
 下载的暂停 / 取消都由 `CancelToken` 表达：`pause()` 保留 `.part` 分块，`cancel()` 在任务结束时清理。
 
-`AppFiles` 覆盖应用目录、文本原子写与 `saveToDownloads`（Android 走 `MediaStore.Downloads`，`Download/` 根目录）。SAF 文件选择、相册分类保存与 iOS 实现后续接入，接口不变。
+`AppFiles` 覆盖应用目录、文本原子写、`saveToDownloads`（Android 走 `MediaStore.Downloads`，`Download/` 根目录）与 `createZip`（`archive`，条目直接存储）。Web 没有应用目录，`createZip` 抛 `UnsupportedError`，任务退回逐个文件；SAF 文件选择、相册分类保存与 iOS 实现后续接入，接口不变。
 
 ## 3. 降级规则
 

@@ -240,4 +240,8 @@ class _MemoryFiles implements AppFiles {
 
   @override
   Future<void> deleteFile(String path) async {}
+
+  @override
+  Future<void> createZip(String zipPath, Map<String, String> entries) async =>
+      files[zipPath] = entries.keys.join(',');
 }

@@ -15,7 +15,7 @@
 
 ## 2. Golden 基线
 
-- 当前：5 张（设置 / 工具 / 解析 / 下载任务 / 解析历史），在 `test/golden/goldens/`
+- 当前：7 张（设置 / 工具 / 解析 / 解析结果视频版 / 解析结果图文版 / 下载任务 / 解析历史），在 `test/golden/goldens/`
 - Phase 1 扩到：浅色、深色、8 套内置、1 套全量自定义 = 11 主题 × 5 页面 = 55
 - 字体必须用 `FontLoader` 显式加载，否则图标和点阵字都会退化成方框
 - 本机没有 GPU，浏览器截图不可用（WebGL 上下文会丢），一律走 golden
@@ -27,7 +27,8 @@
 
 - 下载器与 `IoParseTransport` 单测用本地 `HttpServer`（支持 Range / 重定向 / Set-Cookie），不依赖平台
 - `MediaTaskStore` 单测用假 runner 与内存历史，覆盖成功 / 失败 / 取消 / 暂停与恢复 / 队列并发 1 / JSON 往返
-- `DefaultMediaTaskRunner` 单测覆盖选中资源、抽轨跳过、封面、保存失败降级、暂停保留分块、取消清理
+- `DefaultMediaTaskRunner` 单测覆盖选中资源、抽轨跳过、封面、保存失败降级、暂停保留分块、取消清理、>2 项 ZIP 与打包失败回退
+- `media_format` 单测覆盖一行式下载项、图文无音频项、封面复用图片尺寸 / 大小、ZIP 阈值
 - 单测只用固定 HTML / JSON 样本
 - `scripts/check_host_bridge.mjs` 在 Node 里模拟 Dart 泵循环，验证 `quickjs-host.js` 的队列、`settle` 与 `toMediaPlan` 输出
 - 设置页「运行解析自检」在设备上跑三段：引擎 / bundle / shim / 命名 / md5 通道，固定样本解析链路（`ParseTransport` 注入，不访问外网），以及 ffmpeg 原生执行（`-version`）

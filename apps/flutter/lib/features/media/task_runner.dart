@@ -268,27 +268,33 @@ class DefaultMediaTaskRunner implements MediaTaskRunner {
 
       outputs.sort((a, b) => a.index.compareTo(b.index));
 
-      for (final output in outputs) {
-        cancel.throwIfCanceled();
-        final saved = await _saveAndDelete(task, output.path, output.fileName);
-        task.files.add(saved);
-        task.bytes += output.bytes;
-        task.completedIndices.add(output.index);
-        task.completedIndices.addAll(output.extraIndices);
-        final temp = temps[output.index];
-        if (temp != null && temp.path == output.path) {
-          temps.remove(output.index);
-        }
-      }
-
       if (cover != null) {
         cancel.throwIfCanceled();
         final temp = await downloadToTemp(cover);
-        final saved = await _saveAndDelete(task, temp.path, cover.fileName);
-        temps.remove(-1);
-        task.coverCompleted = true;
-        task.files.add(saved);
-        task.bytes += temp.bytes;
+        outputs.add(
+          _Output(
+            index: -1,
+            path: temp.path,
+            fileName: cover.fileName,
+            bytes: temp.bytes,
+          ),
+        );
+      }
+
+      // 下载项（不含临时源视频）超过 2 个时打包成一个 ZIP。
+      final zipped =
+          shouldZip(outputs.length) && await _saveZip(task, outputs, cancel);
+      if (zipped) {
+        for (final output in outputs) {
+          await _files.deleteFile(output.path);
+          temps.remove(output.index);
+        }
+      } else {
+        for (final output in outputs) {
+          cancel.throwIfCanceled();
+          await _saveOutput(task, output);
+          temps.remove(output.index);
+        }
       }
 
       task.progress = 1;
@@ -342,6 +348,59 @@ class DefaultMediaTaskRunner implements MediaTaskRunner {
         action: actionFor(failure.code),
         retryable: failure.retryable,
       );
+    }
+  }
+
+  Future<void> _saveOutput(MediaTask task, _Output output) async {
+    final saved = await _saveAndDelete(task, output.path, output.fileName);
+    task.files.add(saved);
+    task.bytes += output.bytes;
+    if (output.index < 0) {
+      task.coverCompleted = true;
+      return;
+    }
+    task.completedIndices.add(output.index);
+    task.completedIndices.addAll(output.extraIndices);
+  }
+
+  /// 把全部输出写进一个 ZIP 并保存；失败时返回 false，调用方逐个保存。
+  Future<bool> _saveZip(
+    MediaTask task,
+    List<_Output> outputs,
+    CancelToken cancel,
+  ) async {
+    final root = await _files.downloadsDir();
+    final zipPath = '$root/${task.id}/archive.zip';
+    final fileName = '${zipFileBase(task.plan)}.zip';
+    try {
+      cancel.throwIfCanceled();
+      await _files.createZip(zipPath, {
+        for (final output in outputs) output.path: output.fileName,
+      });
+      cancel.throwIfCanceled();
+      final saved = await _saveAndDelete(task, zipPath, fileName);
+      task.files.add(saved);
+      var bytes = 0;
+      var hasCover = false;
+      for (final output in outputs) {
+        bytes += output.bytes;
+        if (output.index < 0) {
+          hasCover = true;
+          continue;
+        }
+        task.completedIndices.add(output.index);
+        task.completedIndices.addAll(output.extraIndices);
+      }
+      task.bytes += bytes;
+      if (hasCover) task.coverCompleted = true;
+      return true;
+    } on CanceledException {
+      await _files.deleteFile(zipPath);
+      rethrow;
+    } catch (error) {
+      _warnOnce(task, '打包 ZIP 失败，已改为单独保存：$error');
+      await _files.deleteFile(zipPath);
+      return false;
     }
   }
 

@@ -188,6 +188,7 @@ class MainActivity : FlutterActivity() {
             lower.endsWith(".png") -> "image/png"
             lower.endsWith(".webp") -> "image/webp"
             lower.endsWith(".gif") -> "image/gif"
+            lower.endsWith(".zip") -> "application/zip"
             else -> "application/octet-stream"
         }
     }

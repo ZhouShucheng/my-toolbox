@@ -11,6 +11,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/widgets/pixel_controls.dart';
 import '../../core/widgets/pixel_panel.dart';
 import 'media_format.dart';
+import 'media_result_card.dart';
 import 'parse_history_page.dart';
 import 'parse_session.dart';
 import 'task.dart';
@@ -27,6 +28,7 @@ class MediaPage extends StatefulWidget {
 
 class _MediaPageState extends State<MediaPage> {
   final _input = TextEditingController();
+  final _inputFocus = FocusNode();
   late final AppFiles _files;
   late final ParseEngine _engine;
   late final ParseHistoryStore _parseHistory;
@@ -37,6 +39,7 @@ class _MediaPageState extends State<MediaPage> {
   bool _coverSelected = false;
   bool _submitted = false;
   MediaPlan? _lastPlan;
+  int _lastUnfinished = 0;
 
   @override
   void initState() {
@@ -51,6 +54,11 @@ class _MediaPageState extends State<MediaPage> {
     _session = ParseSession(engine: _engine, history: _parseHistory)
       ..addListener(_onSessionChanged);
     _tasks.addListener(_onStoreChanged);
+    _lastUnfinished = _tasks.unfinishedCount;
+    // 输入框默认不获取焦点，打开页面时不出现光标 / 键盘。
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _inputFocus.unfocus();
+    });
   }
 
   @override
@@ -63,6 +71,7 @@ class _MediaPageState extends State<MediaPage> {
       ..dispose();
     _parseHistory.dispose();
     _input.dispose();
+    _inputFocus.dispose();
     super.dispose();
   }
 
@@ -81,6 +90,11 @@ class _MediaPageState extends State<MediaPage> {
   }
 
   void _onStoreChanged() {
+    // 任务进度会高频通知；解析页只需要在未完成任务数变化时刷新角标，
+    // 避免每 1% 都重建整个结果列表（多图时会明显卡顿）。
+    final unfinished = _tasks.unfinishedCount;
+    if (unfinished == _lastUnfinished) return;
+    _lastUnfinished = unfinished;
     if (mounted) setState(() {});
   }
 
@@ -99,6 +113,7 @@ class _MediaPageState extends State<MediaPage> {
   void _parse() {
     final text = _input.text.trim();
     if (text.isEmpty) return;
+    _inputFocus.unfocus();
     _lastPlan = null;
     _selected.clear();
     _coverSelected = false;
@@ -134,6 +149,21 @@ class _MediaPageState extends State<MediaPage> {
         } else {
           _selected.remove(image.index);
         }
+      }
+      _submitted = false;
+    });
+  }
+
+  /// 顶部「全选 / 全不选」：控制所有可下载项，含封面。
+  void _toggleAll(MediaPlan plan, bool selected, bool audioExtraction) {
+    final assets = selectableAssets(plan, audioExtraction: audioExtraction);
+    setState(() {
+      _selected.clear();
+      if (selected) {
+        _selected.addAll(assets.map((asset) => asset.index));
+        _coverSelected = coverAssetFor(plan) != null;
+      } else {
+        _coverSelected = false;
       }
       _submitted = false;
     });
@@ -196,8 +226,11 @@ class _MediaPageState extends State<MediaPage> {
                 ),
                 child: TextField(
                   controller: _input,
-                  minLines: 1,
+                  focusNode: _inputFocus,
+                  autofocus: false,
+                  minLines: 3,
                   maxLines: 3,
+                  textAlignVertical: TextAlignVertical.top,
                   style: t.type.body,
                   cursorColor: t.colors.accent,
                   keyboardType: TextInputType.url,
@@ -244,7 +277,7 @@ class _MediaPageState extends State<MediaPage> {
         ],
         if (_session.plan != null) ...[
           SizedBox(height: t.metrics.lg),
-          _ResultCard(
+          MediaResultCard(
             plan: _session.plan!,
             audioExtraction: _tasks.runner.supportsAudioExtraction,
             selected: _selected,
@@ -256,6 +289,11 @@ class _MediaPageState extends State<MediaPage> {
               _submitted = false;
             }),
             onSelectAllImages: _selectAllImages,
+            onToggleAll: (value) => _toggleAll(
+              _session.plan!,
+              value,
+              _tasks.runner.supportsAudioExtraction,
+            ),
             onDownload: _download,
             onOpenTasks: _openTasks,
           ),
@@ -372,409 +410,6 @@ class _FailureCard extends StatelessWidget {
           PixelButton(label: '重新解析', onTap: onRetry),
         ],
       ),
-    );
-  }
-}
-
-class _ResultCard extends StatelessWidget {
-  const _ResultCard({
-    required this.plan,
-    required this.audioExtraction,
-    required this.selected,
-    required this.coverSelected,
-    required this.submitted,
-    required this.onToggle,
-    required this.onCoverChanged,
-    required this.onSelectAllImages,
-    required this.onDownload,
-    required this.onOpenTasks,
-  });
-
-  final MediaPlan plan;
-  final bool audioExtraction;
-  final Set<int> selected;
-  final bool coverSelected;
-  final bool submitted;
-  final void Function(int index, bool value) onToggle;
-  final ValueChanged<bool> onCoverChanged;
-  final void Function(List<MediaAsset> images, bool selected) onSelectAllImages;
-  final VoidCallback onDownload;
-  final VoidCallback onOpenTasks;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    final images = plan.assets
-        .where((asset) => asset.role == MediaAssetRole.image)
-        .toList(growable: false);
-    final videos = plan.assets
-        .where((asset) => asset.role == MediaAssetRole.video)
-        .toList(growable: false);
-    final audios = plan.assets
-        .where((asset) => asset.role == MediaAssetRole.audio)
-        .toList(growable: false);
-    final cover = coverAssetFor(plan);
-    final duration = formatDuration(plan.durationMs);
-    final selectedCount =
-        selected
-            .where((index) => plan.assets.any((a) => a.index == index))
-            .length +
-        (coverSelected && cover != null ? 1 : 0);
-
-    return PixelPanel(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _CoverThumb(
-                url: plan.cover,
-                headers: imageHeadersFor(plan),
-                size: t.metrics.coverThumb,
-              ),
-              SizedBox(width: t.metrics.md),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Wrap(
-                      spacing: t.metrics.sm,
-                      runSpacing: t.metrics.xs,
-                      children: [
-                        _Badge(
-                          label: kindLabel(plan.kind.name),
-                          icon: Icons.movie_outlined,
-                        ),
-                        _Badge(
-                          label: platformLabel(plan.platform),
-                          icon: Icons.public,
-                        ),
-                        if (duration.isNotEmpty)
-                          _Badge(label: duration, icon: Icons.schedule),
-                      ],
-                    ),
-                    SizedBox(height: t.metrics.sm),
-                    Text(
-                      plan.title,
-                      style: t.type.heading,
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    if ((plan.author ?? '').isNotEmpty) ...[
-                      SizedBox(height: t.metrics.xs),
-                      Text(plan.author!, style: t.type.caption),
-                    ],
-                  ],
-                ),
-              ),
-            ],
-          ),
-          if (plan.notices.isNotEmpty) ...[
-            SizedBox(height: t.metrics.md),
-            for (final notice in plan.notices)
-              Padding(
-                padding: EdgeInsets.only(bottom: t.metrics.xs),
-                child: Text(notice, style: t.type.caption),
-              ),
-          ],
-          if (plan.requiresMerge) ...[
-            SizedBox(height: t.metrics.sm),
-            Text(
-              audioExtraction ? '选中的视频与音频会自动合流为完整视频。' : '当前平台不支持合流，会保存两条独立流。',
-              style: t.type.caption.copyWith(color: t.colors.label),
-            ),
-          ],
-          _divider(t),
-          if (images.isNotEmpty) ...[
-            Row(
-              children: [
-                Text('图片 ${images.length} 张', style: t.type.heading),
-                const Spacer(),
-                PixelButton(
-                  label: '全选',
-                  onTap: () => onSelectAllImages(images, true),
-                ),
-                SizedBox(width: t.metrics.sm),
-                PixelButton(
-                  label: '全不选',
-                  onTap: () => onSelectAllImages(images, false),
-                ),
-              ],
-            ),
-            SizedBox(height: t.metrics.md),
-            GridView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: images.length,
-              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 3,
-                mainAxisSpacing: t.metrics.sm,
-                crossAxisSpacing: t.metrics.sm,
-              ),
-              itemBuilder: (context, index) {
-                final image = images[index];
-                return _ImageTile(
-                  asset: image,
-                  selected: selected.contains(image.index),
-                  onTap: image.downloadUrl == null
-                      ? null
-                      : () => onToggle(
-                          image.index,
-                          !selected.contains(image.index),
-                        ),
-                );
-              },
-            ),
-            SizedBox(height: t.metrics.md),
-          ],
-          if (videos.isNotEmpty) ...[
-            Text('视频 ${videos.length} 项', style: t.type.heading),
-            SizedBox(height: t.metrics.sm),
-            for (final asset in videos)
-              _AssetRow(
-                asset: asset,
-                selected: selected.contains(asset.index),
-                onChanged: asset.downloadUrl == null
-                    ? null
-                    : (value) => onToggle(asset.index, value),
-              ),
-            SizedBox(height: t.metrics.sm),
-          ],
-          if (audios.isNotEmpty) ...[
-            Text('音频 ${audios.length} 项', style: t.type.heading),
-            SizedBox(height: t.metrics.sm),
-            for (final asset in audios)
-              _AssetRow(
-                asset: asset,
-                selected: selected.contains(asset.index),
-                note: asset.needsExtract
-                    ? (audioExtraction ? '下载后从视频无损抽轨' : '需要音轨处理，当前平台不支持')
-                    : null,
-                onChanged:
-                    (asset.downloadUrl == null &&
-                        !(asset.needsExtract && audioExtraction))
-                    ? null
-                    : (value) => onToggle(asset.index, value),
-              ),
-            SizedBox(height: t.metrics.sm),
-          ],
-          if (cover != null) ...[
-            _AssetRow(
-              asset: cover,
-              selected: coverSelected,
-              onChanged: onCoverChanged,
-            ),
-            SizedBox(height: t.metrics.sm),
-          ],
-          _divider(t),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  submitted ? '已加入下载任务' : '已选 $selectedCount 项',
-                  style: t.type.caption.copyWith(
-                    color: submitted ? t.colors.success : t.colors.muted,
-                  ),
-                ),
-              ),
-              if (submitted)
-                PixelButton(label: '查看任务', onTap: onOpenTasks)
-              else
-                PixelButton(
-                  label: '开始下载',
-                  primary: true,
-                  onTap: selectedCount == 0 ? null : onDownload,
-                ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _divider(ThemeTokens t) => Padding(
-    padding: EdgeInsets.symmetric(vertical: t.metrics.md),
-    child: Container(height: t.metrics.border / 2, color: t.colors.shade),
-  );
-}
-
-class _CoverThumb extends StatelessWidget {
-  const _CoverThumb({
-    required this.url,
-    required this.headers,
-    required this.size,
-  });
-
-  final String? url;
-  final Map<String, String> headers;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    final image = url;
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        color: t.colors.sunk,
-        border: Border.all(color: t.colors.frame, width: t.metrics.border),
-      ),
-      child: image == null
-          ? Icon(Icons.image_outlined, color: t.colors.muted)
-          : Image.network(
-              image,
-              headers: headers,
-              fit: BoxFit.cover,
-              errorBuilder: (_, _, _) =>
-                  Icon(Icons.broken_image_outlined, color: t.colors.muted),
-            ),
-    );
-  }
-}
-
-class _ImageTile extends StatelessWidget {
-  const _ImageTile({required this.asset, required this.selected, this.onTap});
-
-  final MediaAsset asset;
-  final bool selected;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    final url = asset.downloadUrl;
-    return GestureDetector(
-      onTap: onTap,
-      behavior: HitTestBehavior.opaque,
-      child: Container(
-        decoration: BoxDecoration(
-          color: t.colors.sunk,
-          border: Border.all(
-            color: selected ? t.colors.accent : t.colors.frame,
-            width: selected ? t.metrics.border + 1 : t.metrics.border,
-          ),
-        ),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            if (url == null)
-              Icon(Icons.image_not_supported_outlined, color: t.colors.muted)
-            else
-              Image.network(
-                url,
-                headers: asset.headers,
-                fit: BoxFit.cover,
-                errorBuilder: (_, _, _) =>
-                    Icon(Icons.broken_image_outlined, color: t.colors.muted),
-              ),
-            if (selected)
-              Positioned(
-                right: t.metrics.xs,
-                bottom: t.metrics.xs,
-                child: Container(
-                  width: t.metrics.lg,
-                  height: t.metrics.lg,
-                  color: t.colors.accent,
-                  child: Icon(
-                    Icons.check,
-                    size: t.metrics.iconSmall,
-                    color: t.colors.page,
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _AssetRow extends StatelessWidget {
-  const _AssetRow({
-    required this.asset,
-    required this.selected,
-    required this.onChanged,
-    this.note,
-  });
-
-  final MediaAsset asset;
-  final bool selected;
-  final ValueChanged<bool>? onChanged;
-  final String? note;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    final enabled = onChanged != null;
-    final size = asset.size;
-    final meta = [
-      roleLabel(asset.role),
-      if (size != null && size > 0) formatBytes(size),
-      ?note,
-    ].join(' · ');
-    return Opacity(
-      opacity: enabled ? 1 : 0.65,
-      child: GestureDetector(
-        onTap: enabled ? () => onChanged!(!selected) : null,
-        behavior: HitTestBehavior.opaque,
-        child: Padding(
-          padding: EdgeInsets.symmetric(vertical: t.metrics.sm),
-          child: Row(
-            children: [
-              Container(
-                width: t.metrics.icon,
-                height: t.metrics.icon,
-                decoration: BoxDecoration(
-                  color: selected ? t.colors.accent : Colors.transparent,
-                  border: Border.all(
-                    color: selected ? t.colors.accent : t.colors.frame,
-                    width: t.metrics.border,
-                  ),
-                ),
-                child: selected
-                    ? Icon(
-                        Icons.check,
-                        size: t.metrics.iconSmall,
-                        color: t.colors.page,
-                      )
-                    : null,
-              ),
-              SizedBox(width: t.metrics.md - 2),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(asset.label, style: t.type.body),
-                    Text(meta, style: t.type.caption),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _Badge extends StatelessWidget {
-  const _Badge({required this.label, required this.icon});
-
-  final String label;
-  final IconData icon;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, size: t.metrics.iconSmall, color: t.colors.muted),
-        SizedBox(width: t.metrics.xs / 2),
-        Text(label, style: t.type.caption),
-      ],
     );
   }
 }

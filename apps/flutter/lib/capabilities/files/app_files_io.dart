@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import 'package:archive/archive_io.dart';
+
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -55,6 +57,26 @@ class IoAppFiles implements AppFiles {
       if (await file.exists()) await file.delete();
     } catch (_) {
       // 清理失败不影响已保存的文件
+    }
+  }
+
+  @override
+  Future<void> createZip(String zipPath, Map<String, String> entries) async {
+    final target = File(zipPath);
+    await target.parent.create(recursive: true);
+    final encoder = ZipFileEncoder();
+    try {
+      encoder.create(zipPath);
+      for (final entry in entries.entries) {
+        // 媒体本身已压缩过，直接存储，避免大文件反复 deflate。
+        await encoder.addFile(
+          File(entry.key),
+          entry.value,
+          ZipFileEncoder.STORE,
+        );
+      }
+    } finally {
+      await encoder.close();
     }
   }
 

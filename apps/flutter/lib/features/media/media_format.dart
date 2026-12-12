@@ -23,11 +23,17 @@ String roleLabel(MediaAssetRole role) => switch (role) {
 String formatBytes(int bytes) {
   if (bytes <= 0) return '0 B';
   if (bytes < 1024) return '$bytes B';
-  if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
+  if (bytes < 1024 * 1024) return '${_trimUnit(bytes / 1024)} KB';
   if (bytes < 1024 * 1024 * 1024) {
-    return '${(bytes / 1024 / 1024).toStringAsFixed(1)} MB';
+    return '${_trimUnit(bytes / 1024 / 1024)} MB';
   }
-  return '${(bytes / 1024 / 1024 / 1024).toStringAsFixed(2)} GB';
+  return '${_trimUnit(bytes / 1024 / 1024 / 1024)} GB';
+}
+
+/// `600.0` → `600`，`4.8` 保持一位小数。
+String _trimUnit(double value) {
+  final fixed = value.toStringAsFixed(1);
+  return fixed.endsWith('.0') ? fixed.substring(0, fixed.length - 2) : fixed;
 }
 
 String formatTime(DateTime time) {
@@ -61,6 +67,63 @@ Set<int> defaultSelection(MediaPlan plan) {
   return result;
 }
 
+/// 当前平台 / 计划里真正可以勾选的资源，用于「全选」按钮。
+///
+/// - 图文计划不提供音频项；
+/// - 抽轨音频只在设备支持 ffmpeg 时可勾选。
+List<MediaAsset> selectableAssets(
+  MediaPlan plan, {
+  required bool audioExtraction,
+}) {
+  final allowAudio = plan.kind != MediaPlanKind.images;
+  return [
+    for (final asset in plan.assets)
+      if (asset.role != MediaAssetRole.audio || allowAudio)
+        if (asset.downloadUrl != null ||
+            (asset.needsExtract && audioExtraction))
+          asset,
+  ];
+}
+
+/// 下载项说明：一行，例如 `视频 · 1080p · 4.8 MB`。
+String assetSummary(MediaAsset asset, {String? note}) {
+  final parts = <String>[];
+  switch (asset.role) {
+    case MediaAssetRole.video:
+      if (asset.label.startsWith('实况')) {
+        parts.add(asset.label);
+      } else {
+        parts.add('视频');
+        if (asset.label.isNotEmpty && asset.label != '视频') {
+          parts.add(asset.label);
+        }
+      }
+    case MediaAssetRole.audio:
+      parts.add(asset.label.isEmpty ? '音频' : asset.label);
+    case MediaAssetRole.image:
+      parts.add(asset.label.isEmpty ? '图片' : asset.label);
+  }
+  if (asset.role == MediaAssetRole.image &&
+      asset.width != null &&
+      asset.height != null &&
+      !_isDimensionLabel(asset.label)) {
+    parts.add('${asset.width}×${asset.height}');
+  }
+  final size = asset.size;
+  if (size != null && size > 0) parts.add(formatBytes(size));
+  if (note != null && note.isNotEmpty) parts.add(note);
+  return parts.join(' · ');
+}
+
+/// 超过 2 个下载项时打包成一个 ZIP。
+bool shouldZip(int itemCount) => itemCount > 2;
+
+/// ZIP 文件名的主体：图文用服务端给的 `archiveBase`，其余用标题。
+String zipFileBase(MediaPlan plan) =>
+    safeFileBase(plan.archiveBase ?? plan.title);
+
+bool _isDimensionLabel(String label) => RegExp(r'^\d+×\d+$').hasMatch(label);
+
 /// 图片请求头：优先复用服务端为图片资源给出的头，其次按平台补 Referer。
 Map<String, String> imageHeadersFor(MediaPlan plan) {
   for (final asset in plan.assets) {
@@ -80,6 +143,15 @@ MediaAsset? coverAssetFor(MediaPlan plan) {
   final url = plan.cover;
   if (url == null || !url.startsWith('http')) return null;
   final extension = _imageExtension(url);
+  // 封面通常就是图文的第一张图：复用它的尺寸 / 大小，下载项才能显示完整说明。
+  MediaAsset? matched;
+  for (final asset in plan.assets) {
+    if (asset.role != MediaAssetRole.image) continue;
+    if (asset.url == url || asset.fetchUrl == url) {
+      matched = asset;
+      break;
+    }
+  }
   return MediaAsset(
     index: -1,
     role: MediaAssetRole.image,
@@ -87,6 +159,9 @@ MediaAsset? coverAssetFor(MediaPlan plan) {
     fileName: '${safeFileBase(plan.title)}_封面.$extension',
     url: url,
     headers: imageHeadersFor(plan),
+    size: matched?.size,
+    width: matched?.width,
+    height: matched?.height,
   );
 }
 

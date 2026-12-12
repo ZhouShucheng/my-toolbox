@@ -1,6 +1,6 @@
 # Flutter 重写执行计划
 
-> 状态：Phase 0 已过（Spike A / A2 / C）。Phase 2 进行中：错误模型、MediaPlan、下载器、解析宿主与异步桥、解析信息与选择下载、任务队列（暂停 / 恢复）、解析历史、保存到系统下载、主题 token 接口、ffmpeg 合流 / 抽轨已完成；通知与前台服务待做。
+> 状态：Phase 0 已过（Spike A / A2 / C）。Phase 2 进行中：错误模型、MediaPlan、下载器、解析宿主与异步桥、解析信息与选择下载、任务队列（暂停 / 恢复）、解析历史、保存到系统下载、主题 token 接口、ffmpeg 合流 / 抽轨、下载项选择与 >2 项 ZIP 打包已完成；通知与前台服务待做。
 > 相关：`architecture.md`（怎么搭）、`capabilities.md`（三端差异）、`theming.md`（主题降级）、`decisions.md`（为什么这么选）。
 
 ## 1. 目标
@@ -61,6 +61,7 @@
 - 异步桥：request id 关联、并发上限、超时、取消、错误透传
 - ~~任务状态机（含暂停 / 恢复）~~、并发 1 的分块下载、`.part` 清理、内容类型校验
 - `MediaMerger` 接口 + ffmpeg 实现（合流 / 抽轨；封面与分辨率用 `MediaMetadataRetriever`）。ffmpeg 保留默认组件，不再逐个裁剪 API
+- 解析结果选择面板：一行式下载项、全选 / 全不选、图片分组选择；超过 2 个下载项打包为 ZIP
 - Android 原生层：前台服务、通知进度与完成通知、保存到 Downloads、文件选择
 - 历史记录
 

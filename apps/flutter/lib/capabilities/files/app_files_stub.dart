@@ -20,6 +20,10 @@ class StubAppFiles implements AppFiles {
 
   @override
   Future<void> deleteFile(String path) async {}
+
+  @override
+  Future<void> createZip(String zipPath, Map<String, String> entries) async =>
+      throw UnsupportedError('当前平台不支持 ZIP 打包');
 }
 
 AppFiles createAppFiles() => StubAppFiles();

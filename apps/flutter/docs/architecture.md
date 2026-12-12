@@ -108,8 +108,12 @@ Dart 泵循环（每次解析新建一个 QuickJS runtime）
 
 1. `ParseSession` 只负责 `输入 → MediaPlan`，结果展示标题、作者、封面、类型、资源列表
 2. 用户在结果卡片里选择视频 / 图片（单选、多选）/ 音频 / 封面
-3. `MediaTaskStore.submit(plan, selectedIndices, cover:)` 创建下载任务，队列并发 1
-4. 任务支持暂停 / 继续：`CancelToken.pause()` 保留 `.part`，恢复换新的 token 并从已完成资源之后继续
+3. 下载项每项一行（`视频 · 1080p · 4.8 MB`、`封面 · 1696×2560 · 600 KB`）；「已选 n 项 / 全选 / 开始下载」在第一个下载项之前
+4. 「全选」控制所有可下载项（含封面），全部选中后变为「全不选」；图片分组的勾选框单独控制全选 / 全不选
+5. 图文计划不显示音频项；抽轨音频只在 ffmpeg 可用时可勾选
+6. `MediaTaskStore.submit(plan, selectedIndices, cover:)` 创建下载任务，队列并发 1
+7. 任务支持暂停 / 继续：`CancelToken.pause()` 保留 `.part`，恢复换新的 token 并从已完成资源之后继续
+8. 下载项超过 2 个时（封面算一项）打包成一个 ZIP，ZIP 内文件直接存储、不再压缩；打包失败退回逐个保存
 
 解析历史独立落盘（`parse-history.json`），任务历史落盘（`media-history.json`），互不混用。
 
@@ -165,6 +169,7 @@ UI 只根据 `action` 渲染动作按钮，不解析文案。
 - 单文件上限 512 MB（与旧服务 `MAX_FILE_MB` 一致），超出直接报 `TOO_LARGE`
 - 下载先写应用目录；完成后经 `toolbox/files` 通道写入 `MediaStore.Downloads`（`Download/`），再删除副本
 - 保存失败时保留应用目录副本，并在任务里记一条可见的警告；不会把成功的下载判成失败
+- 多图结果在图块上按显示尺寸解码（`cacheWidth`），图片不会占满 image cache；任务进度也不再触发解析页整页重建
 - 抽轨 / 合流通过 `nativeLibraryDir/libffmpeg.so` 执行；失败时保留独立流并记警告
 - ffmpeg 构建保留默认组件（编解码 / 滤镜 / 解析器 / 容器），只关网络与采集层
 - 通知 / 前台服务待接入；当前依赖应用进程存活

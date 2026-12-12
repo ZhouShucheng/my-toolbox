@@ -8,6 +8,7 @@ import 'package:toolbox_app/core/media/cancel.dart';
 import 'package:toolbox_app/core/media/plan.dart';
 import 'package:toolbox_app/core/theme/themes/registry.dart';
 import 'package:toolbox_app/features/media/parse_history_page.dart';
+import 'package:toolbox_app/features/media/media_result_card.dart';
 import 'package:toolbox_app/features/media/parse_session.dart';
 import 'package:toolbox_app/features/media/task.dart';
 import 'package:toolbox_app/features/media/tasks_page.dart';
@@ -100,6 +101,62 @@ void main() {
     );
   });
 
+  testWidgets('解析结果（视频 + 音频 + 封面）', (tester) async {
+    await renderPage(
+      tester,
+      Scaffold(
+        body: SingleChildScrollView(
+          padding: defaultTheme.tokens.metrics.pagePadding,
+          child: MediaResultCard(
+            plan: _mixedPlan,
+            audioExtraction: true,
+            selected: const {0, 2, 3},
+            coverSelected: false,
+            submitted: false,
+            onToggle: (_, _) {},
+            onCoverChanged: (_) {},
+            onSelectAllImages: (_, _) {},
+            onToggleAll: (_) {},
+            onDownload: () {},
+            onOpenTasks: () {},
+          ),
+        ),
+      ),
+    );
+    await expectLater(
+      find.byType(MediaResultCard),
+      matchesGoldenFile('goldens/media_result_video.png'),
+    );
+  });
+
+  testWidgets('解析结果（图文无音频）', (tester) async {
+    await renderPage(
+      tester,
+      Scaffold(
+        body: SingleChildScrollView(
+          padding: defaultTheme.tokens.metrics.pagePadding,
+          child: MediaResultCard(
+            plan: _imagesPlan,
+            audioExtraction: true,
+            selected: const {0, 1, 2, 3},
+            coverSelected: true,
+            submitted: false,
+            onToggle: (_, _) {},
+            onCoverChanged: (_) {},
+            onSelectAllImages: (_, _) {},
+            onToggleAll: (_) {},
+            onDownload: () {},
+            onOpenTasks: () {},
+          ),
+        ),
+      ),
+    );
+    await expectLater(
+      find.byType(MediaResultCard),
+      matchesGoldenFile('goldens/media_result_images.png'),
+    );
+  });
+
   testWidgets('下载任务页', (tester) async {
     final store = MediaTaskStore(
       runner: _NoopRunner(),
@@ -176,6 +233,121 @@ const _samplePlan = MediaPlan(
       label: '720p',
       fileName: '示例作品.mp4',
       url: 'https://cdn.example.com/video.mp4',
+    ),
+  ],
+);
+
+const _mixedPlan = MediaPlan(
+  platform: 'douyin',
+  kind: MediaPlanKind.live,
+  title: '示例实况作品',
+  format: 'live',
+  requiresMerge: false,
+  authRequired: false,
+  notices: ['实况动图按平台提供的片段下载。'],
+  cover: 'https://p3.douyinpic.com/cover.jpg',
+  durationMs: 8300,
+  author: '示例作者',
+  assets: [
+    MediaAsset(
+      index: 0,
+      role: MediaAssetRole.video,
+      label: '实况动图 1',
+      fileName: '示例实况作品_1.mp4',
+      url: 'https://cdn.example.com/motion.mp4',
+      size: 4 * 1024 * 1024,
+    ),
+    MediaAsset(
+      index: 1,
+      role: MediaAssetRole.audio,
+      label: '音频（AAC_抽轨）',
+      fileName: '示例实况作品_音频.m4a',
+      extractFromIndex: 0,
+      size: 1200 * 1024,
+    ),
+    MediaAsset(
+      index: 2,
+      role: MediaAssetRole.image,
+      label: '1696×2560',
+      fileName: '示例实况作品_1.jpg',
+      url: 'https://p3.douyinpic.com/cover.jpg',
+      size: 600 * 1024,
+      width: 1696,
+      height: 2560,
+    ),
+    MediaAsset(
+      index: 3,
+      role: MediaAssetRole.image,
+      label: '1080×1440',
+      fileName: '示例实况作品_2.jpg',
+      url: 'https://p3.douyinpic.com/2.jpg',
+      size: 320 * 1024,
+      width: 1080,
+      height: 1440,
+    ),
+    MediaAsset(
+      index: 4,
+      role: MediaAssetRole.image,
+      label: '1080×1440',
+      fileName: '示例实况作品_3.jpg',
+      url: 'https://p3.douyinpic.com/3.jpg',
+      size: 280 * 1024,
+      width: 1080,
+      height: 1440,
+    ),
+  ],
+);
+
+const _imagesPlan = MediaPlan(
+  platform: 'douyin',
+  kind: MediaPlanKind.images,
+  title: '示例图文作品',
+  format: 'image',
+  requiresMerge: false,
+  authRequired: false,
+  notices: [],
+  cover: 'https://p3.douyinpic.com/cover.jpg',
+  author: '示例作者',
+  assets: [
+    MediaAsset(
+      index: 0,
+      role: MediaAssetRole.image,
+      label: '1696×2560',
+      fileName: '示例图文作品_1.jpg',
+      url: 'https://p3.douyinpic.com/cover.jpg',
+      size: 600 * 1024,
+      width: 1696,
+      height: 2560,
+    ),
+    MediaAsset(
+      index: 1,
+      role: MediaAssetRole.image,
+      label: '1080×1440',
+      fileName: '示例图文作品_2.jpg',
+      url: 'https://p3.douyinpic.com/2.jpg',
+      size: 320 * 1024,
+      width: 1080,
+      height: 1440,
+    ),
+    MediaAsset(
+      index: 2,
+      role: MediaAssetRole.image,
+      label: '1080×1440',
+      fileName: '示例图文作品_3.jpg',
+      url: 'https://p3.douyinpic.com/3.jpg',
+      size: 280 * 1024,
+      width: 1080,
+      height: 1440,
+    ),
+    MediaAsset(
+      index: 3,
+      role: MediaAssetRole.image,
+      label: '1080×1440',
+      fileName: '示例图文作品_4.jpg',
+      url: 'https://p3.douyinpic.com/4.jpg',
+      size: 260 * 1024,
+      width: 1080,
+      height: 1440,
     ),
   ],
 );

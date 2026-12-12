@@ -12,4 +12,8 @@ abstract interface class AppFiles {
   Future<String> saveToDownloads(String sourcePath, String fileName);
 
   Future<void> deleteFile(String path);
+
+  /// 把多个文件写进一个 ZIP（`source path -> 归档内文件名`）。
+  /// 平台不支持时抛出 `UnsupportedError`，调用方退回逐个文件保存。
+  Future<void> createZip(String zipPath, Map<String, String> entries);
 }

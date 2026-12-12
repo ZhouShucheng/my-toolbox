@@ -199,6 +199,74 @@ void main() {
     );
     expect(downloader.cleanups, 1);
   });
+
+  test('超过 2 个下载项时打包成一个 ZIP', () async {
+    final files = _FakeFiles();
+    final runner = DefaultMediaTaskRunner(
+      downloader: _FakeDownloader(),
+      files: files,
+      merger: _FakeMerger(),
+    );
+    final task = _task(selected: {0, 1, 2});
+
+    await runner.run(task, cancel: task.cancel, onUpdate: () {});
+
+    expect(files.zips, hasLength(1));
+    expect(files.zips.values.single.values, [
+      'video.mp4',
+      'audio.m4a',
+      'image.jpg',
+    ]);
+    expect(task.files, ['Download/固定样本.zip']);
+    expect(task.completedIndices, {0, 1, 2});
+  });
+
+  test('2 个下载项仍单独保存，不打包', () async {
+    final files = _FakeFiles();
+    final runner = DefaultMediaTaskRunner(
+      downloader: _FakeDownloader(),
+      files: files,
+      merger: _FakeMerger(),
+    );
+    final task = _task(selected: {0, 2});
+
+    await runner.run(task, cancel: task.cancel, onUpdate: () {});
+
+    expect(files.zips, isEmpty);
+    expect(task.files, hasLength(2));
+  });
+
+  test('封面计入下载项：视频 + 音频 + 封面会打包', () async {
+    final files = _FakeFiles();
+    final runner = DefaultMediaTaskRunner(
+      downloader: _FakeDownloader(),
+      files: files,
+      merger: _FakeMerger(),
+    );
+    final task = _task(selected: {0, 3}, cover: true);
+
+    await runner.run(task, cancel: task.cancel, onUpdate: () {});
+
+    expect(files.zips, hasLength(1));
+    expect(task.files, ['Download/固定样本.zip']);
+    expect(task.coverCompleted, isTrue);
+    expect(task.completedIndices, {0, 3});
+  });
+
+  test('ZIP 打包失败时退回逐个文件保存', () async {
+    final files = _FakeFiles()..failZip = true;
+    final runner = DefaultMediaTaskRunner(
+      downloader: _FakeDownloader(),
+      files: files,
+      merger: _FakeMerger(),
+    );
+    final task = _task(selected: {0, 1, 2});
+
+    await runner.run(task, cancel: task.cancel, onUpdate: () {});
+
+    expect(task.files, hasLength(3));
+    expect(task.warnings.single, contains('打包 ZIP 失败'));
+  });
 }
 
 MediaTask _task({required Set<int> selected, bool cover = false}) {
@@ -344,7 +412,9 @@ class _FakeMerger implements MediaMerger {
 
 class _FakeFiles implements AppFiles {
   bool failSave = false;
+  bool failZip = false;
   final List<String> deleted = [];
+  final Map<String, Map<String, String>> zips = {};
 
   @override
   Future<String> supportDir() async => '/base';
@@ -366,4 +436,10 @@ class _FakeFiles implements AppFiles {
 
   @override
   Future<void> deleteFile(String path) async => deleted.add(path);
+
+  @override
+  Future<void> createZip(String zipPath, Map<String, String> entries) async {
+    if (failZip) throw StateError('打包失败');
+    zips[zipPath] = Map.of(entries);
+  }
 }
