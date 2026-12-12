@@ -112,6 +112,7 @@ class DownloadService : Service() {
 
     companion object {
         private const val ACTION_START = "com.mytoolbox.toolbox_app.DOWNLOAD_START"
+        private const val ACTION_STOP = "com.mytoolbox.toolbox_app.DOWNLOAD_STOP"
         private const val EXTRA_TITLE = "title"
         private const val EXTRA_TEXT = "text"
         private const val EXTRA_PROGRESS = "progress"
