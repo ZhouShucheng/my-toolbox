@@ -97,6 +97,9 @@ jobs:
       - name: Check bundle under QuickJS
         run: node apps/flutter/scripts/check_quickjs.mjs
 
+      - name: Check host bridge
+        run: node apps/flutter/scripts/check_host_bridge.mjs
+
   # 精简 ffmpeg：CI 交叉编译，按配置哈希缓存
   ffmpeg:
     runs-on: ubuntu-latest

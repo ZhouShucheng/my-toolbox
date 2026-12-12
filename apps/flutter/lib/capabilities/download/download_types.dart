@@ -1,3 +1,7 @@
+import '../../core/media/cancel.dart';
+
+export '../../core/media/cancel.dart' show CancelToken, CanceledException;
+
 /// 下载能力的三端通用类型。
 class DownloadRequest {
   const DownloadRequest({
@@ -47,18 +51,6 @@ class DownloadFailure implements Exception {
 
   @override
   String toString() => 'DownloadFailure($code): $message';
-}
-
-class CancelToken {
-  bool _canceled = false;
-
-  bool get isCanceled => _canceled;
-
-  void cancel() => _canceled = true;
-
-  void throwIfCanceled() {
-    if (_canceled) throw const DownloadCanceled();
-  }
 }
 
 typedef DownloadProgress = void Function(int received, int total);

@@ -112,6 +112,18 @@ const fromSource = await source.parseInput(input, AbortSignal.timeout(5_000), {}
 const fromBundle = await bundle.parseInput(input, AbortSignal.timeout(5_000), {}, fakeHost())
 assert.deepEqual(fromBundle, fromSource)
 
+const planFromSource = source.toMediaPlan(
+  fromSource,
+  source.DEFAULT_FILE_NAME_TEMPLATES,
+  fakeHost()
+)
+const planFromBundle = bundle.toMediaPlan(
+  fromBundle,
+  bundle.DEFAULT_FILE_NAME_TEMPLATES,
+  fakeHost()
+)
+assert.deepEqual(planFromBundle, planFromSource)
+
 // WebView / JSC 没有 Node 的 Buffer；在无 Buffer 的上下文里跑命名路径，
 // 防止 bundle 再次把 Node 全局带进文件名生成。
 const iifeText = await readFile(iifeFile, 'utf8')

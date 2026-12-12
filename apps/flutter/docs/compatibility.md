@@ -10,7 +10,7 @@
 | Flutter      | 3.50.3（git tag 方式安装，官方无 arm64 压缩包） |
 | Dart         | 3.14.3                                          |
 | flutter_js   | 0.8.7                                           |
-| parse bundle | 99.8 KB（IIFE，esbuild `es2022`）               |
+| parse bundle | 96.9 KB ESM / 103.6 KB IIFE（esbuild `es2022`） |
 
 ## 已验证
 
@@ -62,7 +62,7 @@ AbortSignal                              2
 
 因此：
 
-- Web 的 `ParseRuntime` 实现是 **HTTP 客户端**，调同源 `/api/direct`
+- Web 的 `ParseEngine` 实现是 **HTTP 客户端**，调同源 `/api/direct`
 - Android / iOS 才是本地引擎（QuickJS / JSC）
 - 不再需要 `dart:js_interop` 加载 bundle，Web 产物也不会多出 100 KB 脚本
 
@@ -80,22 +80,36 @@ headless Chromium 在本机跑 Flutter Web 会反复丢 WebGL 上下文（`CONTE
 
 另外，Flutter 不认 woff2，像素字体需转成 ttf（589 KB → 4.0 MB，打进包约 +2 MB）。
 
+## 解析桥（Phase 2）
+
+`quickjs-host.js` 实现 `MediaHost`：`state` / 凭据 / 第三方配置在每次解析前注入，`now` 用 `Date.now()`，`hash` 同步回调 Dart，`request` 排队。
+
+Dart 侧泵循环：`executePendingJob()` → 读 `__toolbox.status()` → `take()` 取队列 → `HttpClient` 发请求 → `settle(id, payload)` 回填 Promise，直到 `done`。取消时关闭 client，在途请求立刻失败。
+
+验证分三层：
+
+| 层   | 内容                                                           | 位置                                       |
+| ---- | -------------------------------------------------------------- | ------------------------------------------ |
+| 协议 | Node 模拟泵循环，固定样本，断言计划字段                        | `scripts/check_host_bridge.mjs`（CI）      |
+| 网络 | 本地 `HttpServer`：头透传、Set-Cookie、跟随 / 手动重定向、超时 | `test/media/parse_transport_test.dart`     |
+| 设备 | 设置页两段自检：引擎 + 固定样本完整链路                        | `lib/capabilities/parse/self_test_io.dart` |
+
 ## 仍未验证
 
-| 项                      | 为什么没验                                             | 计划                   |
-| ----------------------- | ------------------------------------------------------ | ---------------------- |
-| ~~QuickJS 执行 bundle~~ | 已用 `qjs` 验证（CI 每次提交）                         | 完成                   |
-| 异步桥真实网络          | 需要 Dart 侧 HTTP 与 JS Promise 互通，Web 走不到这条路 | CI x64 + Phase 2 真机  |
-| ffmpeg 合流             | 本机没有 Android 设备/模拟器，且 Flutter 需 Gradle     | CI 出 APK 后真机验证   |
-| 像素主题渲染            | Spike C 未做                                           | Phase 1 用 golden 对比 |
+| 项                      | 为什么没验                                         | 计划                   |
+| ----------------------- | -------------------------------------------------- | ---------------------- |
+| ~~QuickJS 执行 bundle~~ | 已用 `qjs` 验证（CI 每次提交）                     | 完成                   |
+| 异步桥真实网络          | 已实现并用固定样本在设备自检；真实平台回归待补     | Phase 2 真机           |
+| ffmpeg 合流             | 本机没有 Android 设备/模拟器，且 Flutter 需 Gradle | CI 出 APK 后真机验证   |
+| 像素主题渲染            | Spike C 未做                                       | Phase 1 用 golden 对比 |
 
 ## 已知约束
 
 1. **flutter_js 的 Android 原生库来自 JitPack AAR**（`com.github.fast-development.android-js-runtimes:fastdev-jsruntimes-quickjs:0.3.6`），不需要 NDK / CMake；代价是构建依赖 JitPack 可达。
 2. QuickJS 没有 Web API，需要约 2 KB 手写 shim：`URL` / `URLSearchParams` / `AbortController` / `AbortSignal`。iOS 的 JSC 自带这些，无需 shim。
-3. `host.state` / `host.hash` 是同步接口，flutter_js 只有异步通道：
+3. `host.state` / `host.hash` 是同步接口：
    - `state` 改为启动注入快照 + 结束回写
-   - `hash` 用纯 JS 的 md5（约 3 KB）
+   - `hash` 走 flutter_js 的同步 JS→Dart 通道，复用 Dart `crypto`
    - **bundle 源码不改**
 4. 官方 Flutter 没有 linux-arm64 安装包；本机是用 git tag + 局部 fetch 装的，升级时重复同一流程。
 5. `flutter_js` 会带入 `http` / `sync_http` / `http_parser`（纯 Dart，体积可忽略），已在依赖白名单里说明。

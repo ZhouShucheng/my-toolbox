@@ -6,6 +6,7 @@ import type { ResolvedMedia, ResolveOptions } from './platform.ts'
 import { ratiosForMaxHeight, ratioUrl } from '../douyin/format.ts'
 
 export { nameCoverFileName, nameMediaAssets }
+export { toMediaPlan } from './plan.ts'
 export { DEFAULT_FILE_NAME_TEMPLATES, validateFileNameTemplates } from './filename.ts'
 
 /** 抖音播放地址是 URI；下载前按 maxHeight 从高到低生成可选 CDN 地址。 */

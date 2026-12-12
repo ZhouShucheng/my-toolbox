@@ -4,7 +4,7 @@ Flutter 重写版客户端，Android 优先，随后 iOS 与 Web。**不承载�
 
 ## 当前状态
 
-- Flutter 3.50.3 工程已生成（android / ios / web）。Phase 0 已过（解析 Spike A / A2、视觉 Spike C）；Phase 2 进行中：错误模型、MediaPlan、下载器已落地并有单测，解析桥与 ffmpeg 调用待做。
+- Flutter 3.50.3 工程已生成（android / ios / web）。Phase 0 已过（解析 Spike A / A2、视觉 Spike C）；Phase 2 进行中：错误模型、MediaPlan、下载器、解析宿主与异步桥已落地（设置页可跑固定样本自检），ffmpeg 调用、任务队列与通知待做。
 - 旧 Android 客户端已移除，源码在 `backup/2026-12-11`；`apps/web` 与 `apps/services` 冻结，只做发版级修复。
 
 ## 硬约束（不可协商）
@@ -14,7 +14,7 @@ Flutter 重写版客户端，Android 优先，随后 iOS 与 Web。**不承载�
 不引入 `webview_flutter` / `flutter_inappwebview`；不用隐藏 WebView 执行 JS；不嵌 HTML 渲染任何界面。
 
 - Android / iOS：解析走 `flutter_js`（Android 内嵌 QuickJS，约 1 MB；iOS 用系统 JavaScriptCore，体积增量 0）
-- Web：平台接口没有 CORS，**不跑本地 bundle**；解析走同源 `/api/direct`，由 `ParseRuntime` 的能力实现吸收（详见 `docs/compatibility.md`）
+- Web：平台接口没有 CORS，**不跑本地 bundle**；解析走同源 `/api/direct`，由 `ParseEngine` 的能力实现吸收（详见 `docs/compatibility.md`）
 - 某个平台 flutter_js 跑不通时先停下来问用户，不要临时换方案
 
 ### 2. 依赖要报批

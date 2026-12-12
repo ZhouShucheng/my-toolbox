@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../capabilities/parse/quickjs_self_test.dart';
+import '../../capabilities/parse/self_test.dart';
 import '../../core/theme/pixel.dart';
 import '../../core/widgets/pixel_controls.dart';
 import '../../core/widgets/pixel_panel.dart';
@@ -27,7 +27,7 @@ class _SettingsPageState extends State<SettingsPage> {
       _testing = true;
       _selfTest = null;
     });
-    final result = await runParseEngineSelfTest();
+    final result = await runParseSelfTest();
     if (!mounted) return;
     setState(() {
       _testing = false;
@@ -160,12 +160,12 @@ class _SettingsPageState extends State<SettingsPage> {
               _sectionTitle(Icons.health_and_safety_outlined, '诊断'),
               const SizedBox(height: 10),
               Text(
-                '在设备上跑一次解析引擎自检：QuickJS 启动、parse bundle 加载、URL shim 与命名逻辑。',
+                '两段自检都在设备本地完成，不访问外网：先验证 QuickJS 与 parse bundle，再用固定样本跑一遍完整解析链路。',
                 style: Pixel.small.copyWith(height: 1.6),
               ),
               const SizedBox(height: 12),
               PixelButton(
-                label: _testing ? '自检中…' : '运行解析引擎自检',
+                label: _testing ? '自检中…' : '运行解析自检',
                 primary: true,
                 onTap: _testing ? null : _runSelfTest,
               ),
@@ -177,13 +177,22 @@ class _SettingsPageState extends State<SettingsPage> {
                     color: _selfTest!.ok ? Pixel.green : Pixel.danger,
                   ),
                 ),
-                if (_selfTest!.error != null)
+                for (final stage in _selfTest!.stages) ...[
+                  const SizedBox(height: 8),
                   Text(
-                    _selfTest!.error!,
-                    style: Pixel.small.copyWith(color: Pixel.danger),
+                    '${stage.ok ? '✓' : '✗'} ${stage.title}',
+                    style: Pixel.small.copyWith(
+                      color: stage.ok ? Pixel.green : Pixel.danger,
+                    ),
                   ),
-                for (final line in _selfTest!.lines)
-                  Text(line, style: Pixel.small),
+                  for (final line in stage.lines)
+                    Text('  $line', style: Pixel.small),
+                  if (stage.error != null)
+                    Text(
+                      '  ${stage.error}',
+                      style: Pixel.small.copyWith(color: Pixel.danger),
+                    ),
+                ],
               ],
             ],
           ),

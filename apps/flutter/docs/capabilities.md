@@ -6,19 +6,19 @@
 
 ## 1. 矩阵
 
-| 能力            | Android              | iOS                 | Web                           | 降级行为                       |
-| --------------- | -------------------- | ------------------- | ----------------------------- | ------------------------------ |
-| 解析            | 本地 QuickJS         | 本地 JavaScriptCore | 云端 `/api/direct`（无 CORS） | Web 解析依赖网络               |
-| HTTP            | `dart:io HttpClient` | 同                  | 同（编译为 fetch）            | 无                             |
-| 后台下载        | 前台服务 + 分块      | URLSession 后台     | 不支持                        | 只做前台单流；离开页面即停     |
-| 断点续传        | 支持                 | 支持（系统接管）    | 不支持                        | 隐藏续传入口                   |
-| 合流 / 抽轨     | 精简 ffmpeg（copy）  | AVFoundation        | 不支持                        | 隐藏「下载并合并」，引导新标签 |
-| 保存到相册/下载 | MediaStore           | 分享菜单 / 照片库   | 浏览器下载                    | 平台原生行为                   |
-| 通知            | NotificationCompat   | UNUserNotification  | 需授权，常被拒                | 无通知，界面内提示             |
-| 凭据            | Keystore             | Keychain            | 内存 + 加密文件（受限）       | 提示「凭据仅本机保存」         |
-| 文件选择        | SAF                  | UIDocumentPicker    | `<input type=file>`           | 平台原生行为                   |
-| 主题包字体      | 文件系统             | 文件系统            | 内存 / OPFS                   | 会话内有效                     |
-| 剪贴板          | 原生                 | 原生                | Clipboard API                 | 无                             |
+| 能力            | Android               | iOS                 | Web                           | 降级行为                       |
+| --------------- | --------------------- | ------------------- | ----------------------------- | ------------------------------ |
+| 解析            | 本地 QuickJS + 异步桥 | 本地 JavaScriptCore | 云端 `/api/direct`（无 CORS） | Web 解析依赖网络               |
+| HTTP            | `dart:io HttpClient`  | 同                  | 同（编译为 fetch）            | 无                             |
+| 后台下载        | 前台服务 + 分块       | URLSession 后台     | 不支持                        | 只做前台单流；离开页面即停     |
+| 断点续传        | 支持                  | 支持（系统接管）    | 不支持                        | 隐藏续传入口                   |
+| 合流 / 抽轨     | 精简 ffmpeg（copy）   | AVFoundation        | 不支持                        | 隐藏「下载并合并」，引导新标签 |
+| 保存到相册/下载 | MediaStore            | 分享菜单 / 照片库   | 浏览器下载                    | 平台原生行为                   |
+| 通知            | NotificationCompat    | UNUserNotification  | 需授权，常被拒                | 无通知，界面内提示             |
+| 凭据            | Keystore              | Keychain            | 内存 + 加密文件（受限）       | 提示「凭据仅本机保存」         |
+| 文件选择        | SAF                   | UIDocumentPicker    | `<input type=file>`           | 平台原生行为                   |
+| 主题包字体      | 文件系统              | 文件系统            | 内存 / OPFS                   | 会话内有效                     |
+| 剪贴板          | 原生                  | 原生                | Clipboard API                 | 无                             |
 
 ## 2. 接口
 
@@ -56,12 +56,22 @@ abstract interface class Files {
   Future<String?> pickImportFile();
 }
 
-abstract interface class ParseRuntime {
-  Future<ParseResult> run(String input, ResolveOptions options);
-  Future<void> hydrate({required Map<String, dynamic> state,
-                        required Map<String, String> credentials,
-                        required Map<String, dynamic>? thirdParty});
-  Future<Map<String, dynamic>> dumpState();
+abstract interface class ParseEngine {
+  Future<MediaPlan> resolve(String input, {
+    ParseOptions options = const ParseOptions(),
+    CancelToken? cancel,
+  });
+  Future<void> close();
+}
+
+abstract interface class ParseTransport {
+  Future<ParseHttpResponse> send(ParseHttpRequest request);
+  Future<void> close();
+}
+
+abstract interface class ParseStateStore {
+  Map<String, dynamic> snapshot();   // 解析前注入
+  void update(Map<String, dynamic> state);  // 解析后回写
 }
 ```
 

@@ -33,6 +33,7 @@ class MediaPlan {
     this.expiresAt,
     this.archiveBase,
     this.qualityFallback = false,
+    this.live,
   });
 
   final String platform;
@@ -51,6 +52,7 @@ class MediaPlan {
   final int? expiresAt;
   final String? archiveBase;
   final bool qualityFallback;
+  final Map<String, dynamic>? live;
 
   factory MediaPlan.fromJson(Map<String, dynamic> json) {
     final version = json['planVersion'];
@@ -81,6 +83,9 @@ class MediaPlan {
       expiresAt: _int(json['expiresAt']),
       archiveBase: json['archiveBase'] as String?,
       qualityFallback: json['qualityFallback'] == true,
+      live: json['live'] is Map
+          ? (json['live'] as Map).cast<String, dynamic>()
+          : null,
     );
   }
 

@@ -42,7 +42,7 @@ export 'merge_stub.dart'
 | iOS     | JavaScriptCore        | 系统提供，0 增量                                           |
 | Web     | 云端 `/api/direct`    | 平台接口无 CORS，浏览器不能直连；走同源代理，不加载 bundle |
 
-> 平台接口（B 站 / 抖音 / 快手）不返回 `Access-Control-Allow-Origin`，浏览器直连必然失败。Web 端的 `ParseRuntime` 实现是 HTTP 客户端，调用同源 `/api/direct`；Android / iOS 才是本地引擎。
+> 平台接口（B 站 / 抖音 / 快手）不返回 `Access-Control-Allow-Origin`，浏览器直连必然失败。Web 端的 `ParseEngine` 实现是 HTTP 客户端，调用同源 `/api/direct`；Android / iOS 才是本地引擎。
 
 三端跑的是**同一份 `parse-bundle.js`**，语义一致。
 
@@ -59,45 +59,48 @@ globalThis.__host = {
   hash: (alg, v) => md5OrSha256(v),          // 纯 JS 实现
   getCredential: (p) => __credentials[p] ?? null,
   getThirdParty: () => __thirdParty,
-  request: (url, init) => __bridge.request(url, init)  // 唯一跨端调用
+  request: hostRequest                                  // 唯一跨端调用
 };
 ```
 
 **只有 `request` 跨端。** 其余同步方法在 JS 内部解决：
 
-| 方法                              | 方案                                             | 原因                     |
-| --------------------------------- | ------------------------------------------------ | ------------------------ |
-| `state.get/set`                   | 启动时 Dart 注入快照；解析结束后 Dart 取回并落盘 | flutter_js 无同步回调    |
-| `hash`                            | 纯 JS 的 md5 / sha256（约 6 KB）                 | 同上；只在实况签名用一次 |
-| `getCredential` / `getThirdParty` | 启动时注入；用户改设置时重新注入                 | 数据量小                 |
-| `now`                             | `Date.now()`                                     | 无需桥                   |
+| 方法                              | 方案                                             | 原因                                     |
+| --------------------------------- | ------------------------------------------------ | ---------------------------------------- |
+| `state.get/set`                   | 启动时 Dart 注入快照；解析结束后 Dart 取回并落盘 | flutter_js 无同步回调                    |
+| `hash`                            | Dart 侧 `crypto`，经同步通道返回值               | 只在实况签名用一次；不维护第二份哈希实现 |
+| `getCredential` / `getThirdParty` | 启动时注入；用户改设置时重新注入                 | 数据量小                                 |
+| `now`                             | `Date.now()`                                     | 无需桥                                   |
 
 这样 **bundle 源码一行不改**。
 
 ### 3.3 异步桥协议
 
 ```text
-JS  __bridge.request(url, init)
-      ├─ seq = n++
-      ├─ pending.set(n, {resolve, reject})
-      └─ __toolboxSend(JSON.stringify({ id: n, url, init }))
-                         ↓  flutter_js message channel
-Dart 收到 → HttpClient 发请求（超时 / 取消 / 并发上限）
-      → engine.evaluate("__bridge.resolve(n, <payload>)")
-                         ↓
-JS  取出 pending[n] → resolve({ status, ok, url, headers, text() })
+JS  host.request(url, init)
+      ├─ id = ++seq
+      ├─ pending[id] = { resolve, reject }
+      └─ queue.push({ id, url, method, headers, body, redirect, timeoutMs })
+
+Dart 泵循环（每次解析新建一个 QuickJS runtime）
+      ├─ executePendingJob()             # 跑掉已完成的 Promise 续体
+      ├─ __toolbox.status()              # done / error
+      ├─ __toolbox.take()                # 取走队列（一次一批）
+      ├─ HttpClient 发请求（单请求超时 / 重定向策略）
+      └─ __toolbox.settle(id, payload)   # 回填 Promise，下一轮继续
 ```
 
 要点：
 
-- 请求在 Dart 侧执行，JS 不碰 TLS、不碰 Cookie
-- 并发上限 4，超时沿用解析侧配置
-- 取消：Dart 侧 AbortController 等价物，回写 `__bridge.reject(id, 'ABORTED')`
-- 响应体一次性传入（解析响应都是 JSON / HTML，体积可控）；下载字节**不走这条桥**
+- **JS 只排队，不阻塞**；`flutter_js` 的 QuickJS 是同步 FFI，Dart 不能在 JS 执行期间 await HTTP
+- 一批请求并发发出，完成一个回填一个；`Promise.all` 语义不受影响
+- 取消：`CancelToken` 触发后关闭 `HttpClient`，在途请求立刻失败，泵循环以 `CANCELED` 结束
+- 兜底上限：空转 2.4 秒、总时限 45 秒、单次解析 600 个请求
+- 响应正文一次性传入（JSON / HTML，单条上限 8 MB）；媒体字节**不走这条桥**
 
 ### 3.4 线程
 
-`flutter_js` 与 UI 同线程。Phase 0 用真实网络 + 大 HTML 压测；若卡顿明显，把引擎放进后台 isolate，桥协议不变（只换执行位置）。
+`flutter_js` 与 UI 同线程。当前每次解析新建 runtime（加载 bundle 约 20 ms，真机自检实测）；若后续大 HTML 造成卡顿，把引擎放进后台 isolate，桥协议不变（只换执行位置）。
 
 ## 4. 状态管理
 

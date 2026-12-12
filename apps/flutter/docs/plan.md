@@ -1,6 +1,6 @@
 # Flutter 重写执行计划
 
-> 状态：Phase 0 已过（Spike A / A2 / C）。Phase 2 进行中：错误模型、MediaPlan、下载器（分块 / 断点 / 取消）已完成；解析异步桥、ffmpeg 调用、通知与保存待做。
+> 状态：Phase 0 已过（Spike A / A2 / C）。Phase 2 进行中：错误模型、MediaPlan、下载器（分块 / 断点 / 取消）、解析宿主与异步桥已完成；ffmpeg 调用、任务队列、通知与保存待做。
 > 相关：`architecture.md`（怎么搭）、`capabilities.md`（三端差异）、`theming.md`（主题降级）、`decisions.md`（为什么这么选）。
 
 ## 1. 目标
@@ -57,7 +57,7 @@
 ### Phase 2 · 解析与下载（2–3 周）· 价值核心
 
 - Dart 版解析客户端：`MediaPlan` 反序列化、错误码映射、超时与取消
-- parse 宿主：JS 侧 `host` 适配器、`URL`/`AbortSignal` shim、`state` 快照注入与回写、纯 JS 的 `md5`
+- parse 宿主：JS 侧 `host` 适配器、`URL`/`AbortSignal` shim、`state` 快照注入与回写、Dart 侧哈希（同步通道）
 - 异步桥：request id 关联、并发上限、超时、取消、错误透传
 - 任务状态机、并发 1 的分块下载、`.part` 清理、内容类型校验
 - `MediaMerger` 接口 + Android 精简 ffmpeg 实现（只做 copy：合流 / 抽轨 / 拼接）；封面与分辨率改用 `MediaMetadataRetriever`，不带 ffprobe
