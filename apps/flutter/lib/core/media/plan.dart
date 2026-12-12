@@ -1,0 +1,194 @@
+/// `POST /api/plan` 的 Dart 模型，字段与 `packages/contract/schema/media-plan.schema.json`
+/// 一一对应；不引入代码生成，保持手写、可读。
+library;
+
+enum MediaPlanKind { video, images, live }
+
+enum MediaAssetRole { video, audio, image }
+
+class MediaPlanFormat {
+  const MediaPlanFormat._();
+
+  static const progressive = 'progressive';
+  static const dash = 'dash';
+  static const image = 'image';
+  static const live = 'live';
+}
+
+class MediaPlan {
+  const MediaPlan({
+    required this.platform,
+    required this.kind,
+    required this.title,
+    required this.format,
+    required this.requiresMerge,
+    required this.authRequired,
+    required this.notices,
+    required this.assets,
+    this.desc,
+    this.author,
+    this.cover,
+    this.durationMs,
+    this.publishedAt,
+    this.expiresAt,
+    this.archiveBase,
+    this.qualityFallback = false,
+  });
+
+  final String platform;
+  final MediaPlanKind kind;
+  final String title;
+  final String format;
+  final bool requiresMerge;
+  final bool authRequired;
+  final List<String> notices;
+  final List<MediaAsset> assets;
+  final String? desc;
+  final String? author;
+  final String? cover;
+  final int? durationMs;
+  final int? publishedAt;
+  final int? expiresAt;
+  final String? archiveBase;
+  final bool qualityFallback;
+
+  factory MediaPlan.fromJson(Map<String, dynamic> json) {
+    final version = json['planVersion'];
+    if (version != 1) {
+      throw const FormatException('不支持的 MediaPlan 版本');
+    }
+    return MediaPlan(
+      platform: _string(json, 'platform'),
+      kind: switch (_string(json, 'kind')) {
+        'video' => MediaPlanKind.video,
+        'images' => MediaPlanKind.images,
+        'live' => MediaPlanKind.live,
+        final other => throw FormatException('未知的 kind: $other'),
+      },
+      title: _string(json, 'title'),
+      format: _string(json, 'format'),
+      requiresMerge: json['requiresMerge'] == true,
+      authRequired: json['authRequired'] == true,
+      notices: _stringList(json['notices']),
+      assets: _list(json['assets'])
+          .map((item) => MediaAsset.fromJson(_map(item)))
+          .toList(growable: false),
+      desc: json['desc'] as String?,
+      author: json['author'] as String?,
+      cover: json['cover'] as String?,
+      durationMs: _int(json['durationMs']),
+      publishedAt: _int(json['publishedAt']),
+      expiresAt: _int(json['expiresAt']),
+      archiveBase: json['archiveBase'] as String?,
+      qualityFallback: json['qualityFallback'] == true,
+    );
+  }
+
+  /// 需要合并 / 抽轨的资源：下载器据此决定是否进入 ffmpeg 阶段。
+  bool get needsMerger =>
+      requiresMerge || assets.any((asset) => asset.needsExtract);
+}
+
+class MediaAsset {
+  const MediaAsset({
+    required this.index,
+    required this.role,
+    required this.label,
+    required this.fileName,
+    this.url,
+    this.fetchUrl,
+    this.backupUrls = const [],
+    this.segmentUrls = const [],
+    this.size,
+    this.width,
+    this.height,
+    this.codec,
+    this.headers = const {},
+    this.hasAudio = false,
+    this.extractFromIndex,
+    this.unavailableReason,
+  });
+
+  final int index;
+  final MediaAssetRole role;
+  final String label;
+  final String fileName;
+  final String? url;
+  final String? fetchUrl;
+  final List<String> backupUrls;
+  final List<String> segmentUrls;
+  final int? size;
+  final int? width;
+  final int? height;
+  final String? codec;
+  final Map<String, String> headers;
+  final bool hasAudio;
+  final int? extractFromIndex;
+  final String? unavailableReason;
+
+  /// 抽轨音频：没有直链，需要从同一任务里的视频无损抽取。
+  bool get needsExtract => extractFromIndex != null && url == null;
+
+  /// 下载时优先用 `fetchUrl`（有 CORS / 直连），其次 `url`。
+  String? get downloadUrl => fetchUrl ?? url;
+
+  bool get available => downloadUrl != null;
+
+  factory MediaAsset.fromJson(Map<String, dynamic> json) {
+    return MediaAsset(
+      index: _int(json['index']) ?? 0,
+      role: switch (_string(json, 'role')) {
+        'video' => MediaAssetRole.video,
+        'audio' => MediaAssetRole.audio,
+        'image' => MediaAssetRole.image,
+        final other => throw FormatException('未知的 role: $other'),
+      },
+      label: _string(json, 'label'),
+      fileName: _string(json, 'fileName'),
+      url: json['url'] as String?,
+      fetchUrl: json['fetchUrl'] as String?,
+      backupUrls: _stringList(json['backupUrls']),
+      segmentUrls: _stringList(json['segmentUrls']),
+      size: _int(json['size']),
+      width: _int(json['width']),
+      height: _int(json['height']),
+      codec: json['codec'] as String?,
+      headers: _stringMap(json['headers']),
+      hasAudio: json['hasAudio'] == true,
+      extractFromIndex: _int(json['extractFromIndex']),
+      unavailableReason: json['unavailableReason'] as String?,
+    );
+  }
+}
+
+String _string(Map<String, dynamic> json, String key) {
+  final value = json[key];
+  if (value is! String || value.isEmpty) {
+    throw FormatException('缺少字段 $key');
+  }
+  return value;
+}
+
+int? _int(Object? value) => value is num ? value.toInt() : null;
+
+List<Object?> _list(Object? value) => value is List ? value : const [];
+
+Map<String, dynamic> _map(Object? value) {
+  if (value is Map<String, dynamic>) return value;
+  if (value is Map) return value.cast<String, dynamic>();
+  throw const FormatException('期望对象');
+}
+
+List<String> _stringList(Object? value) {
+  if (value is! List) return const [];
+  return value.whereType<String>().toList(growable: false);
+}
+
+Map<String, String> _stringMap(Object? value) {
+  if (value is! Map) return const {};
+  return {
+    for (final entry in value.entries)
+      if (entry.key is String && entry.value is String)
+        entry.key as String: entry.value as String,
+  };
+}

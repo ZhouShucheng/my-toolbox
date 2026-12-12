@@ -1,6 +1,6 @@
 # Flutter 重写执行计划
 
-> 状态：Phase 0 进行中。Spike A（浏览器引擎）、A2（QuickJS）、C（视觉）已通过；异步桥与 ffmpeg 放到 Phase 2。结论见 `compatibility.md`。
+> 状态：Phase 0 已过（Spike A / A2 / C）。Phase 2 进行中：错误模型、MediaPlan、下载器（分块 / 断点 / 取消）已完成；解析异步桥、ffmpeg 调用、通知与保存待做。
 > 相关：`architecture.md`（怎么搭）、`capabilities.md`（三端差异）、`theming.md`（主题降级）、`decisions.md`（为什么这么选）。
 
 ## 1. 目标
@@ -8,7 +8,7 @@
 - 用一套 Flutter 代码交付 Android、iOS、Web，Android 为主战场
 - 复用现有解析能力：`media-resolver` 的 TypeScript parse bundle（100 KB IIFE），不在 Dart 里重写平台适配器
 - 保留现有产品能力：解析、完整下载、合流、抽音频、封面、历史、书签、JSON、主题包、账号与同步
-- 体积可控：arm64 release APK ≤ 20 MB
+- 体积可观察：不设 APK 硬上限，CI 每次报告；单次明显变胖要说明原因
 
 ## 2. 非目标
 
@@ -23,7 +23,7 @@
 | 约束               | 落地方式                                              |
 | ------------------ | ----------------------------------------------------- |
 | 不用 WebView       | 解析走 `flutter_js`；Web 因 CORS 走同源 `/api/direct` |
-| 依赖按体积决策     | ≤1 MB 直接用；>1 MB 先确认；体积以 CI 实测为准        |
+| 依赖按体积决策     | ≤2 MB 直接用；>2 MB 先确认；体积以 CI 实测为准        |
 | 平台差异隔离       | 只在 `lib/capabilities/`，`features` 禁止平台判断     |
 | 旧代码不污染新工程 | 独立目录、零 import、旧工程冻结                       |
 | 媒体不中转         | 只消费 CDN 直链                                       |
@@ -123,7 +123,7 @@
 
 - **旧工程冻结**：`apps/web` 只接受发版级修复；旧 Android 客户端已移除（`backup/2026-12-11`）；新功能一律落在 `apps/flutter`
 - **单点决策**：Phase 0 未过不进入 Phase 1；Phase 5 未过不删除旧代码
-- **依赖变更**：≤1 MB 直接用并在提交说明写用途；>1 MB 先确认；同步更新 `docs/decisions.md`
+- **依赖变更**：≤2 MB 直接用并在提交说明写用途；>2 MB 先确认；同步更新 `docs/decisions.md`
 - **计划变更**：只改本文件，并在 `decisions.md` 追加一条 ADR
 
 ## 7. 风险

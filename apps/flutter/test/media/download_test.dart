@@ -1,0 +1,144 @@
+import 'dart:io';
+import 'dart:math';
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:toolbox_app/capabilities/download/download_io.dart';
+import 'package:toolbox_app/capabilities/download/download_types.dart';
+
+void main() {
+  late HttpServer server;
+  late Uint8List payload;
+  late List<String> ranges;
+  late Directory temp;
+
+  setUp(() async {
+    final random = Random(7);
+    payload = Uint8List.fromList(
+      List<int>.generate(512 * 1024, (_) => random.nextInt(256)),
+    );
+    ranges = [];
+    temp = await Directory.systemTemp.createTemp('download-test-');
+    server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    server.listen((request) async {
+      final header = request.headers.value(HttpHeaders.rangeHeader);
+      final response = request.response;
+      if (header == null) {
+        response.statusCode = HttpStatus.ok;
+        response.headers.contentLength = payload.length;
+        for (var offset = 0; offset < payload.length; offset += 8192) {
+          response.add(
+            payload.sublist(offset, min(offset + 8192, payload.length)),
+          );
+          await response.flush();
+          await Future<void>.delayed(const Duration(milliseconds: 1));
+        }
+      } else {
+        ranges.add(header);
+        final match = RegExp(r'bytes=(\d+)-(\d+)').firstMatch(header);
+        final start = int.parse(match!.group(1)!);
+        final end = int.parse(match.group(2)!);
+        final slice = payload.sublist(start, min(end + 1, payload.length));
+        response.statusCode = HttpStatus.partialContent;
+        response.headers.set(
+          HttpHeaders.contentRangeHeader,
+          'bytes $start-${start + slice.length - 1}/${payload.length}',
+        );
+        response.headers.contentLength = slice.length;
+        for (var offset = 0; offset < slice.length; offset += 8192) {
+          response.add(slice.sublist(offset, min(offset + 8192, slice.length)));
+          await response.flush();
+          await Future<void>.delayed(const Duration(milliseconds: 1));
+        }
+      }
+      await response.close();
+    });
+  });
+
+  tearDown(() async {
+    await server.close(force: true);
+    await temp.delete(recursive: true);
+  });
+
+  test('分块下载字节一致', () async {
+    final target = '${temp.path}/video.mp4';
+    final progress = <int>[];
+    final result = await const IoDownloader().download(
+      DownloadRequest(
+        url: 'http://127.0.0.1:${server.port}/video',
+        targetPath: target,
+        expectedSize: payload.length,
+        connections: 4,
+        chunkMinBytes: 64 * 1024,
+      ),
+      onProgress: (received, total) {
+        expect(total, payload.length);
+        progress.add(received);
+      },
+    );
+
+    expect(result.bytes, payload.length);
+    expect(await File(target).readAsBytes(), payload);
+    expect(ranges.length, greaterThanOrEqualTo(4), reason: '应至少发起 4 个分块请求');
+    expect(progress.last, payload.length);
+    expect(
+      Directory('$target.parts').existsSync(),
+      isFalse,
+      reason: '完成后应清理临时目录',
+    );
+  });
+
+  test('已完成的块不会重复下载', () async {
+    final target = '${temp.path}/resume.mp4';
+    const parts = 4;
+    final partSize = (payload.length / parts).ceil();
+    final dir = Directory('$target.parts')..createSync(recursive: true);
+    File('${dir.path}/meta.json')
+        .writeAsStringSync('{"total":${payload.length},"parts":$parts}');
+    File('${dir.path}/part-0.bin')
+        .writeAsBytesSync(payload.sublist(0, partSize));
+
+    await const IoDownloader().download(
+      DownloadRequest(
+        url: 'http://127.0.0.1:${server.port}/video',
+        targetPath: target,
+        expectedSize: payload.length,
+        connections: 4,
+        chunkMinBytes: 64 * 1024,
+      ),
+    );
+
+    expect(await File(target).readAsBytes(), payload);
+    final partRequests = ranges.where((value) => value != 'bytes=0-0');
+    final firstChunk = partRequests.where(
+      (value) => value.startsWith('bytes=0-'),
+    );
+    expect(firstChunk, isEmpty, reason: 'part 0 已完成，不应再请求');
+  });
+
+  test('取消后保留断点', () async {
+    final target = '${temp.path}/cancel.mp4';
+    final cancel = CancelToken();
+    var calls = 0;
+
+    await expectLater(
+      const IoDownloader().download(
+        DownloadRequest(
+          url: 'http://127.0.0.1:${server.port}/video',
+          targetPath: target,
+          connections: 1,
+          chunkMinBytes: 64 * 1024,
+        ),
+        cancel: cancel,
+        onProgress: (received, total) {
+          calls += 1;
+          if (calls == 2) cancel.cancel();
+        },
+      ),
+      throwsA(isA<DownloadCanceled>()),
+    );
+
+    expect(File('$target.part').existsSync(), isTrue);
+    expect(File(target).existsSync(), isFalse);
+  });
+}

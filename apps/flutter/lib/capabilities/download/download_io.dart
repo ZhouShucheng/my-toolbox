@@ -1,0 +1,327 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math' as math;
+
+import 'download_types.dart';
+
+/// 原生平台下载：分块 + 断点续传，只做字节复制。
+class IoDownloader implements Downloader {
+  const IoDownloader();
+
+  @override
+  Future<DownloadResult> download(
+    DownloadRequest request, {
+    DownloadProgress? onProgress,
+    CancelToken? cancel,
+  }) async {
+    final urls = [request.url, ...request.backupUrls];
+    Object? lastError;
+    for (var i = 0; i < urls.length; i += 1) {
+      try {
+        return await _downloadFrom(
+          urls[i],
+          request,
+          onProgress: onProgress,
+          cancel: cancel,
+        );
+      } on DownloadCanceled {
+        rethrow;
+      } on DownloadFailure catch (error) {
+        lastError = error;
+        if (i < urls.length - 1) {
+          await cleanup(request.targetPath);
+        }
+      }
+    }
+    throw lastError is DownloadFailure
+        ? lastError
+        : const DownloadFailure('DOWNLOAD_FAILED', '下载失败');
+  }
+
+  Future<DownloadResult> _downloadFrom(
+    String url,
+    DownloadRequest request, {
+    DownloadProgress? onProgress,
+    CancelToken? cancel,
+  }) async {
+    final target = File(request.targetPath);
+    await target.parent.create(recursive: true);
+
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 20);
+    try {
+      final probe = await _probe(client, url, request.headers);
+      cancel?.throwIfCanceled();
+
+      if (probe.total == null || probe.total! <= 0) {
+        throw const DownloadFailure('DOWNLOAD_FAILED', '服务器没有返回文件大小');
+      }
+      final total = probe.total!;
+
+      final parts = probe.supportsRanges && request.connections > 1
+          ? math.min(
+              request.connections,
+              math.max(1, (total / request.chunkMinBytes).ceil()),
+            )
+          : 1;
+
+      if (parts > 1) {
+        await _downloadChunks(
+          client,
+          url,
+          request,
+          total,
+          parts,
+          onProgress: onProgress,
+          cancel: cancel,
+        );
+      } else {
+        await _downloadSingle(
+          client,
+          url,
+          request,
+          total,
+          supportsRanges: probe.supportsRanges,
+          onProgress: onProgress,
+          cancel: cancel,
+        );
+      }
+
+      final actual = await target.length();
+      if (request.expectedSize != null && actual != request.expectedSize) {
+        throw DownloadFailure(
+          'DOWNLOAD_FAILED',
+          '文件大小不符：期望 ${request.expectedSize} 字节，实际 $actual 字节',
+        );
+      }
+      return DownloadResult(path: target.path, bytes: actual);
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  Future<_Probe> _probe(
+    HttpClient client,
+    String url,
+    Map<String, String> headers,
+  ) async {
+    final request = await client.getUrl(Uri.parse(url));
+    headers.forEach(request.headers.set);
+    request.headers.set(HttpHeaders.rangeHeader, 'bytes=0-0');
+    final response = await request.close().timeout(const Duration(seconds: 20));
+
+    final range = response.headers.value(HttpHeaders.contentRangeHeader);
+    final total = _totalFromContentRange(range) ?? response.contentLength;
+    final supportsRanges =
+        response.statusCode == HttpStatus.partialContent ||
+        (response.headers.value(HttpHeaders.acceptRangesHeader) ?? '')
+            .toLowerCase()
+            .contains('bytes');
+
+    // 丢弃探测响应体（最多 1 字节；有些 CDN 会忽略 Range）
+    await response.listen(null).cancel();
+    return _Probe(total: total, supportsRanges: supportsRanges);
+  }
+
+  Future<void> _downloadChunks(
+    HttpClient client,
+    String url,
+    DownloadRequest request,
+    int total,
+    int parts, {
+    DownloadProgress? onProgress,
+    CancelToken? cancel,
+  }) async {
+    final dir = Directory('${request.targetPath}.parts');
+    final meta = File('${dir.path}/meta.json');
+    final partSize = (total / parts).ceil();
+
+    if (await dir.exists()) {
+      final previous = await _readMeta(meta);
+      if (previous == null ||
+          previous['total'] != total ||
+          previous['parts'] != parts) {
+        await dir.delete(recursive: true);
+      }
+    }
+    if (!await dir.exists()) {
+      await dir.create(recursive: true);
+    }
+    await meta.writeAsString(jsonEncode({'total': total, 'parts': parts}));
+
+    final received = List<int>.filled(parts, 0);
+    for (var i = 0; i < parts; i += 1) {
+      final file = File('${dir.path}/part-$i.bin');
+      final start = i * partSize;
+      final end = math.min(total - 1, start + partSize - 1);
+      if (await file.exists() && await file.length() == end - start + 1) {
+        received[i] = end - start + 1;
+      }
+    }
+    _report(onProgress, received, total);
+
+    Future<void> run(int index) async {
+      cancel?.throwIfCanceled();
+      final start = index * partSize;
+      final end = math.min(total - 1, start + partSize - 1);
+      final expected = end - start + 1;
+      final file = File('${dir.path}/part-$index.bin');
+      if (received[index] == expected) return;
+
+      final tmp = File('${file.path}.tmp');
+      Object? lastError;
+      for (var attempt = 0; attempt <= 2; attempt += 1) {
+        try {
+          final request2 = await client.getUrl(Uri.parse(url));
+          request.headers.forEach(request2.headers.set);
+          request2.headers.set(HttpHeaders.rangeHeader, 'bytes=$start-$end');
+          final response = await request2.close().timeout(
+            const Duration(seconds: 30),
+          );
+          if (response.statusCode != HttpStatus.partialContent) {
+            await response.drain();
+            throw const DownloadFailure('DOWNLOAD_FAILED', '分块请求失败：服务器未返回 206');
+          }
+          final sink = tmp.openWrite();
+          var written = 0;
+          try {
+            await for (final chunk in response) {
+              cancel?.throwIfCanceled();
+              sink.add(chunk);
+              written += chunk.length;
+              received[index] = written;
+              _report(onProgress, received, total);
+            }
+          } finally {
+            await sink.close();
+          }
+          if (written != expected) {
+            throw DownloadFailure(
+              'DOWNLOAD_FAILED',
+              '分块不完整：期望 $expected 字节，实际 $written 字节',
+            );
+          }
+          await tmp.rename(file.path);
+          return;
+        } catch (error) {
+          lastError = error;
+          if (error is DownloadCanceled) rethrow;
+          if (attempt < 2) {
+            await Future<void>.delayed(
+              Duration(milliseconds: 300 * (attempt + 1)),
+            );
+          }
+        }
+      }
+      throw lastError is DownloadFailure
+          ? lastError
+          : DownloadFailure('DOWNLOAD_FAILED', '分块下载失败：$lastError');
+    }
+
+    await Future.wait(List<Future<void>>.generate(parts, run));
+
+    final output = File('${request.targetPath}.tmp');
+    final sink = output.openWrite();
+    for (var i = 0; i < parts; i += 1) {
+      await sink.addStream(File('${dir.path}/part-$i.bin').openRead());
+    }
+    await sink.close();
+    await output.rename(request.targetPath);
+    await dir.delete(recursive: true);
+  }
+
+  Future<void> _downloadSingle(
+    HttpClient client,
+    String url,
+    DownloadRequest request,
+    int total, {
+    required bool supportsRanges,
+    DownloadProgress? onProgress,
+    CancelToken? cancel,
+  }) async {
+    final part = File('${request.targetPath}.part');
+    var start = await part.exists() ? await part.length() : 0;
+    if (start >= total) start = 0;
+    if (start > 0 && !supportsRanges) start = 0;
+
+    final httpRequest = await client.getUrl(Uri.parse(url));
+    request.headers.forEach(httpRequest.headers.set);
+    if (start > 0) {
+      httpRequest.headers.set(HttpHeaders.rangeHeader, 'bytes=$start-');
+    }
+    final response = await httpRequest.close().timeout(
+      const Duration(seconds: 30),
+    );
+
+    final append =
+        start > 0 && response.statusCode == HttpStatus.partialContent;
+    if (!append) start = 0;
+
+    final sink = part.openWrite(
+      mode: append ? FileMode.append : FileMode.write,
+    );
+    var written = start;
+    try {
+      await for (final chunk in response) {
+        cancel?.throwIfCanceled();
+        sink.add(chunk);
+        written += chunk.length;
+        onProgress?.call(written, total);
+      }
+    } finally {
+      await sink.close();
+    }
+
+    if (written != total) {
+      throw DownloadFailure(
+        'DOWNLOAD_FAILED',
+        '下载不完整：期望 $total 字节，实际 $written 字节',
+      );
+    }
+    await part.rename(request.targetPath);
+  }
+
+  @override
+  Future<void> cleanup(String targetPath) async {
+    final part = File('$targetPath.part');
+    if (await part.exists()) await part.delete();
+    final dir = Directory('$targetPath.parts');
+    if (await dir.exists()) await dir.delete(recursive: true);
+    final tmp = File('$targetPath.tmp');
+    if (await tmp.exists()) await tmp.delete();
+  }
+}
+
+class _Probe {
+  const _Probe({required this.total, required this.supportsRanges});
+
+  final int? total;
+  final bool supportsRanges;
+}
+
+int? _totalFromContentRange(String? value) {
+  if (value == null) return null;
+  final slash = value.lastIndexOf('/');
+  if (slash < 0) return null;
+  return int.tryParse(value.substring(slash + 1).trim());
+}
+
+Future<Map<String, dynamic>?> _readMeta(File file) async {
+  try {
+    if (!await file.exists()) return null;
+    final decoded = jsonDecode(await file.readAsString());
+    return decoded is Map<String, dynamic> ? decoded : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+void _report(DownloadProgress? callback, List<int> received, int total) {
+  if (callback == null) return;
+  var sum = 0;
+  for (final value in received) {
+    sum += value;
+  }
+  callback(sum, total);
+}

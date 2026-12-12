@@ -25,6 +25,7 @@
 
 ## 3. 测试与真实平台解耦
 
+- 下载器单测用本地 `HttpServer`（支持 Range），不依赖平台与网络
 - 单测只用固定 HTML / JSON 样本
 - 解析桥测试用一个本地 mock HTTP（Dart 起 `HttpServer`），不访问平台
 - 真实链接验证手工做，不进常规测试
