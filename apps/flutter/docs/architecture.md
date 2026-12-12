@@ -146,6 +146,7 @@ UI 只根据 `action` 渲染动作按钮，不解析文案。
 - 进度按资源数等分，单资源内按字节；通知按 1% 节流
 - 终态（成功 / 失败 / 取消）写入 `media-history.json`，最多 50 条
 - 下载沿用 `Downloader`：大于阈值用 Range 分块（4 路），否则单流；写 `.part` 检查点
+- 单文件上限 512 MB（与旧服务 `MAX_FILE_MB` 一致），超出直接报 `TOO_LARGE`
 - 抽轨音频（`url == null`）暂跳过；合流在 `MediaMerger` 接入后串行执行
 - Android 用前台服务保活，通知显示进度；iOS 用 URLSession 后台任务
 

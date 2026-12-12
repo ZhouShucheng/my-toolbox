@@ -24,6 +24,9 @@ class DefaultMediaTaskRunner implements MediaTaskRunner {
   static const _connections = 4;
   static const _chunkMinBytes = 4 * 1024 * 1024;
 
+  /// 与旧服务 `MAX_FILE_MB=512` 对齐，避免一个超大文件把手机存满。
+  static const _maxFileBytes = 512 * 1024 * 1024;
+
   @override
   Future<void> run(
     MediaTask task, {
@@ -67,6 +70,15 @@ class DefaultMediaTaskRunner implements MediaTaskRunner {
     for (var index = 0; index < assets.length; index += 1) {
       cancel.throwIfCanceled();
       final asset = assets[index];
+      final size = asset.size;
+      if (size != null && size > _maxFileBytes) {
+        throw MediaFailure(
+          code: 'TOO_LARGE',
+          message: hintFor('TOO_LARGE'),
+          action: FailureAction.none,
+          retryable: false,
+        );
+      }
       final target = '$dir/${asset.fileName}';
       try {
         final result = await _downloader.download(

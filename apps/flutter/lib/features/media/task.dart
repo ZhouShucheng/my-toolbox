@@ -38,8 +38,15 @@ class MediaTask {
 
   bool get finished => !active;
 
-  String get displayTitle =>
-      plan?.title.isNotEmpty == true ? plan!.title : '解析中…';
+  String get displayTitle {
+    final title = plan?.title;
+    if (title != null && title.isNotEmpty) return title;
+    return switch (phase) {
+      TaskPhase.failed => '解析失败',
+      TaskPhase.canceled => '已取消',
+      _ => '解析中…',
+    };
+  }
 }
 
 /// 任务的执行者：生产实现走解析引擎 + 下载器，测试里换成假实现。
