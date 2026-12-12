@@ -25,6 +25,7 @@
     "desc": { "type": "string" },
     "author": { "type": "string" },
     "cover": { "type": "string" },
+    "coverFileName": { "type": "string" },
     "durationMs": { "type": "number", "minimum": 0 },
     "publishedAt": { "type": "number", "minimum": 0 },
     "format": { "enum": ["progressive", "dash", "image", "live"] },

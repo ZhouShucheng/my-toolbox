@@ -12,3 +12,5 @@ GeneratedPluginRegistrant.java
 key.properties
 **/*.keystore
 **/*.jks
+# 固定签名的调试 keystore：CI 每次都用它，保证安装包可覆盖升级。
+!app/debug.keystore

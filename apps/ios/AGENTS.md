@@ -1,26 +1,11 @@
-# AGENTS.md
+# AGENTS.md（归档）
 
-iOS 客户端占位目录，**尚未创建 Xcode 工程**。不要在这里放 Web 构建产物，也不要把 Node / ffmpeg 二进制打进 App。
+`apps/ios` 是**归档占位目录**，没有 Xcode 工程，也不在这里开发。iOS 客户端由 `apps/flutter` 统一交付（Phase 6）：Flutter + 系统 JavaScriptCore 跑同一份 parse bundle，AVFoundation 做合流 / 抽轨。
 
-> 计划变更：iOS 客户端改由 `apps/flutter` 统一交付（见 `apps/flutter/docs/plan.md` Phase 6）。本目录的 SwiftUI 方案暂缓，待 Flutter Phase 5 验收通过后再决定是否保留。
+不要：
 
-## 目标方案
+- 在这里创建 SwiftUI 工程或放 Web 构建产物
+- 把 Node / ffmpeg 二进制打进 iOS 包
+- 按旧的 SwiftUI + JSC 方案继续开发
 
-- SwiftUI + URLSession + AVFoundation。
-- 解析在设备本地：JavaScriptCore 跑共享 parse bundle，网络 / 哈希 / 状态由 Swift 宿主注入；只消费 `MediaPlan`，不复制平台适配器。
-- 云端 `/api/plan` 只作为可选兜底，需要用户明确同意链接离开设备。
-- 合流、抽音频、封面用 AVFoundation，不执行外部二进制。
-- Cookie 存 Keychain；不写日志、不回传解析服务。
-- 媒体直连平台 CDN，服务器不代理媒体字节。
-
-## 开始开发前先做
-
-1. 共享 parse bundle 能在 JSC 上跑通固定样本。
-2. 云端解析服务可用，`/api/plan` 契约稳定（兜底路径）。
-3. 真机验证 AVFoundation 合流。
-
-## 文档
-
-- 阶段计划：`docs/roadmap.md`
-- 契约：`packages/contract`
-- 平台实现要点：`apps/services/media-resolver/docs/probe-*.md`
+iOS 计划见 [`apps/flutter/docs/plan.md`](../flutter/docs/plan.md) Phase 6；能力矩阵见 [`apps/flutter/docs/capabilities.md`](../flutter/docs/capabilities.md)。

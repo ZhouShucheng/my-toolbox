@@ -39,6 +39,31 @@ void main() {
     expect(assetSummary(cover), '封面 · 1696×2560 · 600 KB');
   });
 
+  test('封面优先使用服务端生成的文件名', () {
+    const plan = MediaPlan(
+      platform: 'bilibili',
+      kind: MediaPlanKind.video,
+      title: '示例',
+      format: 'progressive',
+      requiresMerge: false,
+      authRequired: false,
+      notices: [],
+      cover: 'https://cdn/cover.jpg',
+      coverFileName: 'B站_作者_示例_20261212_封面.jpg',
+      assets: [
+        MediaAsset(
+          index: 0,
+          role: MediaAssetRole.video,
+          label: '1080p',
+          fileName: 'B站_作者_示例_20261212_1080p.mp4',
+          url: 'https://cdn/video.mp4',
+        ),
+      ],
+    );
+
+    expect(coverAssetFor(plan)!.fileName, 'B站_作者_示例_20261212_封面.jpg');
+  });
+
   test('封面复用同 URL 图片的尺寸与大小', () {
     const plan = MediaPlan(
       platform: 'douyin',

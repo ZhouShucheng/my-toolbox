@@ -28,6 +28,7 @@ class MediaPlan {
     this.desc,
     this.author,
     this.cover,
+    this.coverFileName,
     this.durationMs,
     this.publishedAt,
     this.expiresAt,
@@ -47,6 +48,7 @@ class MediaPlan {
   final String? desc;
   final String? author;
   final String? cover;
+  final String? coverFileName;
   final int? durationMs;
   final int? publishedAt;
   final int? expiresAt;
@@ -78,6 +80,7 @@ class MediaPlan {
       desc: json['desc'] as String?,
       author: json['author'] as String?,
       cover: json['cover'] as String?,
+      coverFileName: json['coverFileName'] as String?,
       durationMs: _int(json['durationMs']),
       publishedAt: _int(json['publishedAt']),
       expiresAt: _int(json['expiresAt']),

@@ -4,15 +4,15 @@
 
 ## 现状
 
-**Phase 2 进行中**：工程与视觉骨架已过 Phase 0 / Spike C；解析宿主与异步桥、错误模型、MediaPlan、分块下载器、解析信息与选择下载、任务（暂停 / 恢复）与解析历史页、保存到系统下载、主题 token 接口、ffmpeg 合流 / 抽轨、下载项选择（全选 / 图片分组 / >2 项 ZIP）已落地；通知与前台服务待做。详见 `docs/plan.md`。
+**Phase 2 进行中（Android 优先）**：工程与视觉骨架已过 Phase 0 / Spike C；解析宿主与异步桥、错误模型、MediaPlan、分块下载器、解析信息与选择下载、任务（暂停 / 恢复）与解析历史页、保存到系统下载、主题 token 接口、ffmpeg 合流 / 抽轨、下载项选择（全选 / 图片分组 / >2 项 ZIP）、固定签名 APK 已落地；通知与前台服务、任务持久化、解析设置、更多主题待做。iOS / Web 在 Phase 6 / 7。详见 `docs/plan.md`。
 
 旧版仍然可用：
 
-| 端       | 位置                           | 说明                      |
-| -------- | ------------------------------ | ------------------------- |
-| Web      | `apps/web`                     | 直链解析 PWA（在跑）      |
-| 解析服务 | `apps/services/media-resolver` | Node + TypeScript（在跑） |
-| 旧 App   | `backup/2026-12-11` 分支       | 已移除的 Vue + Java 实现  |
+| 端       | 位置                           | 说明                       |
+| -------- | ------------------------------ | -------------------------- |
+| Web      | `apps/web`                     | 冻结的直链 PWA（只修发版） |
+| 解析服务 | `apps/services/media-resolver` | Node + TypeScript（在跑）  |
+| 旧 App   | `backup/2026-12-11` 分支       | 已移除的 Vue + Java 实现   |
 
 ## 为什么不原地改
 
@@ -20,7 +20,7 @@
 
 ## 关键约束
 
-- **不用 WebView**。解析走 `flutter_js`：Android 内嵌 QuickJS（约 1 MB），iOS 用系统 JavaScriptCore（0 增量）；Web 因平台接口无 CORS，解析走同源 `/api/direct`，不跑本地 bundle。
+- **不用 WebView**。解析走 `flutter_js`：Android 内嵌 QuickJS（约 1 MB），iOS 用系统 JavaScriptCore（0 增量）；Web 因平台接口无 CORS，计划走同源 `/api/direct`，不跑本地 bundle。Web 解析在 Phase 7 才接入，当前是「不支持」桩。
 - **依赖按体积决策**。预估增量 ≤ 2 MB 直接用，> 2 MB 先问；见 `AGENTS.md`。
 - **平台差异只住 `lib/capabilities/`**。
 - 主题包不再执行 CSS，改为 token + 白名单样式属性（见 `docs/theming.md`）。

@@ -1,109 +1,139 @@
 # AGENTS.md
 
-面向接手本仓库的 AI agent。这是一个单仓（monorepo）：Web 直链工具箱、App 完整功能前端、Android / iOS 壳、共享包和本机 / 云端解析服务。
+面向接手本仓库的 AI agent。这是一个单仓（monorepo）：
 
-长期目标与阶段任务见 [`docs/roadmap.md`](docs/roadmap.md)。
+- **现役客户端**：`apps/flutter`（Flutter 3.50.3，Android 优先，随后 iOS / Web）
+- **解析后端**：`apps/services/media-resolver`（Node / TypeScript，本机 8787 与云端共用）
+- **共享契约**：`packages/contract`、`packages/media-core`、`packages/toolbox-core`
+- **冻结的旧 Web**：`apps/web`（Vue 3 PWA，只做发版级修复，不再加功能）
+- **iOS 占位**：`apps/ios`（不在这里开发；iOS 由 Flutter Phase 6 交付）
+
+长期阶段与验收见 [`apps/flutter/docs/plan.md`](apps/flutter/docs/plan.md)；旧 Web 的实现细节见 `apps/web/docs/`（只作历史参考）。旧 Android 客户端源码已移除，备份在 `backup/2026-12-11` 分支和用户备份目录。
+
+## 当前状态
+
+- Flutter 已过 Phase 0（QuickJS / 异步桥 / 视觉 Spike）。Phase 2 进行中：解析、选择、任务（暂停 / 恢复）、解析历史、保存到系统下载、主题 token、ffmpeg 合流 / 抽轨、>2 项 ZIP、固定签名 APK 已落地；通知与前台服务、任务持久化、解析设置、更多主题待做。
+- `apps/web` 仍在线（<https://my-toolbox-dm8.pages.dev>），但已冻结；Web 只做直链，不提供完整下载。
+- `apps/services/media-resolver` 同时服务：Flutter Android / iOS 的本地 parse bundle（构建产物）、旧 Web 的同源 `/api/*` 代理；Flutter Web 的 `/api/direct` 在 Phase 7 接入。
+- 账号与同步后端已上线；Flutter 客户端侧（书签 / Cookie 同步界面）尚未接入，旧 Web 的书签同步仍可用。
 
 ## 结构
 
 ```text
-apps/web/                        Web 入口：直链下载 + App 下载入口（Vue 3 + Vite，端口 5173）
-apps/ios/                        iOS 客户端占位（计划并入 apps/flutter，SwiftUI 方案暂缓）
-apps/flutter/                    Flutter 重写版（文档阶段，未生成工程）
-apps/services/media-resolver/    抖音 / 快手 / B 站视频与图文解析、直链、下载服务（127.0.0.1:8787）
-apps/services/data/              Token、临时文件、会话状态、平台凭据（不进 git）
-apps/services/.tools/            yt-dlp 等二进制（不进 git）
-apps/services/docs/              端口分配、服务侧文档
-packages/contract/               MediaPlan JSON Schema 与契约测试
-packages/media-core/             跨 Web / App 的共享类型、错误映射、格式化和解析客户端
-packages/toolbox-core/           跨 Web / App 的书签树、回收站、JSON 校验/格式化纯函数
-docs/                            文档索引与长期路线图
+apps/flutter/                   现役客户端：Android / iOS / Web（Dart）
+  lib/app/                      路由、AppShell、四个 tab
+  lib/features/                 media / bookmarks / json / settings / themes
+  lib/core/                     主题、存储、组件、格式化（禁止平台判断）
+  lib/capabilities/             download / merge / notify / vault / files / parse / probe
+  third_party/ffmpeg/           ffmpeg 版本、构建、产物（说明见其 README）
+  docs/                         计划、架构、能力、主题、测试、决策、参考数据
+
+apps/services/media-resolver/   抖音 / 快手 / B 站解析、直链、计划、下载（127.0.0.1:8787）
+apps/services/data/             Token、临时文件、会话状态、平台凭据（不进 git）
+apps/services/.tools/           yt-dlp 等二进制（不进 git）
+apps/services/docs/             端口分配、服务索引
+
+apps/web/                       冻结的旧 Web PWA（Vue 3 + Vite，端口 5173）
+apps/ios/                       归档占位，不开发
+
+packages/contract/              MediaPlan JSON Schema 与契约测试
+packages/media-core/            TypeScript 契约类型、错误映射、HTTP 客户端（Dart 参考）
+packages/toolbox-core/          书签树 / 回收站 / JSON 纯函数（当前由旧 Web 使用）
+docs/                           文档索引、长期路线图、账号同步
 ```
 
-子项目细节见各自的 `AGENTS.md`：
+子项目规则：
 
-- `apps/web/AGENTS.md`：页面、路由、PWA、书签与 JSON 工具、测试与冒烟
-- `apps/ios/AGENTS.md`：SwiftUI、AVFoundation、无 Node / ffmpeg
-- `apps/flutter/AGENTS.md`：Flutter 重写版的硬约束（禁用 WebView、依赖白名单、能力层隔离）、阶段计划与文档地图
-- `packages/AGENTS.md`：共享包边界；`contract`、`media-core` 与 `toolbox-core` 子目录各有说明
-- `apps/services/AGENTS.md`：服务集合约定、凭据、第三方兜底
-- `apps/services/media-resolver/AGENTS.md`：抖音 / 快手 / B 站适配器实现要点
+- [`apps/flutter/AGENTS.md`](apps/flutter/AGENTS.md)：**做 Flutter 改动前必读**（禁用 WebView、依赖体积、能力层隔离、阶段与文档地图）
+- [`apps/services/AGENTS.md`](apps/services/AGENTS.md)：服务集合、平台适配器、凭据与隐私
+- [`apps/services/media-resolver/AGENTS.md`](apps/services/media-resolver/AGENTS.md)：三个平台的解析实现要点
+- [`packages/AGENTS.md`](packages/AGENTS.md)：共享包边界
+- `apps/web/AGENTS.md`：冻结旧 Web 的发版级修复说明（不要据此做新功能）
+- `apps/ios/AGENTS.md`：归档说明
 
 ## 产品边界
 
-- **Web**：只做直链解析和浏览器下载；不提供完整下载、Cookie、任务队列、历史等完整功能。
-- **Android / iOS**：软件内提供完整功能（下载、合流、抽音频、实况、历史、设置）。
-- **解析**：只维护 `apps/services/media-resolver` 一份 TypeScript 适配器；客户端不复制解析逻辑。云端 / 本机用 Node 运行，Android 在 WebView 里跑同一份 parse bundle（Java 提供网络、文件和 ffmpeg 原语）；iOS 计划用 JSC，仍跑同一份 bundle。
+- **Flutter Android / iOS**：完整功能——解析、选择下载项、任务队列 / 暂停恢复、合流、抽音频、实况、解析历史、下载历史、设置、主题。
+- **Flutter Web（Phase 7，未开始）**：计划只做直链解析和浏览器下载；平台接口没有 CORS，解析走同源 `/api/direct`，不加载本地 parse bundle。当前 Web runner 可构建，但 `ParseEngine` 是「不支持」桩，预览只能看 UI。
+- **旧 Web**：同样只做直链 + JSON / 书签工具；冻结，只修发版问题。
+- **解析**：只维护 `apps/services/media-resolver` 一份 TypeScript 适配器。Node 直接运行；Flutter Android / iOS 通过 `flutter_js` 跑同一份 parse bundle（QuickJS / JSC），客户端不复制平台适配器。**禁止 WebView。**
 - **云端解析**：只返回 `MediaPlan` / 直链，不代理媒体字节；媒体由设备直连平台 CDN。
-- **共享代码**：类型、错误映射、格式化、解析客户端放 `packages/media-core`；书签 / 回收站 / JSON 纯函数放 `packages/toolbox-core`；UI 不共享页面。
-- **契约**：`POST /api/plan` 返回 `MediaPlan`，是三个客户端的统一下载计划；`/api/direct` 给 Web，`/api/resolve` 给 App / 本机完整下载。
-- **当前状态**：Web 已收窄为直链；Android / iOS 由 `apps/flutter` 重写中（Phase 0），旧 Vue 客户端已移除，源码在 `backup/2026-12-11` 分支；`/api/direct` 与 `/api/plan` 共用 `src/naming.ts` 的命名映射，各自解析。
-- **Flutter 重写**：`apps/flutter/` 处于 Phase 0（脚手架与解析 Spike 已过），用一套 Dart 代码覆盖 Android / iOS / Web；`apps/web` 冻结，只做发版级修复。约束与阶段见 `apps/flutter/AGENTS.md` 与 `apps/flutter/docs/plan.md`。
+- **共享代码**：契约与错误映射以 `packages/media-core` 的 TypeScript 为语义参考，Dart 侧按同样字段重建；UI 不共享页面。书签 / 回收站 / JSON 纯函数在 `packages/toolbox-core`，Flutter 侧 Phase 3 再移植。
+- **契约**：`POST /api/plan` 返回 `MediaPlan`；`/api/direct` 给 Web；`/api/resolve` 给旧 App / 本机完整下载。`/api/plan` 与 `/api/direct` 共用 `src/naming.ts` 的命名映射，包含 `coverFileName`。
 
 ## 维护规则（重要）
 
-- **文档只在任务收尾更新一次**：代码、测试、构建通过后（改 UI 再加 smoke），统一更新相关文档并随最后一次提交；纯讨论、调研不改文档。
+- **文档只在任务收尾更新一次**：代码、测试、构建通过后统一更新相关文档并随最后一次提交；纯讨论、调研不改文档。
 - 文档记录**当前状态**，不写变更日志；只改受影响章节，不按日期追加“今天改了什么”。之前不能用、后来能用的能力要删掉旧限制。
-- 提交前在仓库根跑：`pnpm format:check`、`pnpm lint`、`pnpm typecheck`、`pnpm test`；改 UI 再加 `pnpm build && pnpm smoke`（`pnpm build` 构建 Web 和 App 两个入口）。
-- 同样这些检查由 `.github/workflows/ci.yml` 在 push / PR 上自动跑；`.github/workflows/deploy-web.yml` 的质量门通过后才发布 Web。
-- 只做本地提交；远程仓库已配置为 GitHub，但只有用户明确要求时才 `git push`，不要新建仓库。
-- 接口改动两边一起改：服务端契约 `apps/services/media-resolver/docs/api.md`，前端摘要 `apps/web/docs/media.md`。
+- **动 Flutter 前先读 `apps/flutter/AGENTS.md`**；旧 Web 文档只用于维护冻结的 Web，不要拿它的 Vue / WebView / localStorage 规则套 Flutter。
+- 只做本地提交；远程仓库为 GitHub `ZhouShucheng/my-toolbox`，只有用户明确要求时才 `git push`，不要新建仓库。
+- 接口改动必须一起改：`packages/contract` schema、`packages/media-core/src/types.ts`、服务端 `src/plan.ts`、`apps/services/media-resolver/docs/api.md`、Dart `lib/core/media/plan.dart`。旧 Web 的 `apps/web/docs/media.md` 只在影响 `/api/direct` 时同步。
 - 每个服务一个目录：`apps/services/<name>/`；端口从 `apps/services/docs/ports.md` 领取，不重复占用。
-- 平台相关的解析代码放在服务目录下、以平台命名的子目录里，例如 `apps/services/media-resolver/douyin/`；加平台不改其他平台目录。
+- 平台解析代码放在服务目录下、以平台命名的子目录里（`douyin/`、`kuaishou/`、`bilibili/`）；加平台不改其他平台目录。
 
 ## 关键规则
 
-### 服务端
+### Flutter 客户端
 
-- 服务只绑定 `127.0.0.1`；除非用户明确要求并同意加鉴权，不监听局域网。
-- `apps/services/data/` 存 Token、临时文件、会话状态和用户主动提供的平台凭据，`.tools/` 存二进制；两者都不进 git。
+完整规则见 `apps/flutter/AGENTS.md`，这里只列最高频的红线：
+
+- **禁止 WebView**（`webview_flutter` / `flutter_inappwebview` / 隐藏 WebView 执行 JS）；解析走 `flutter_js`。
+- 平台差异只允许出现在 `lib/capabilities/`；`features` / `core` 不出现 `Platform.isAndroid`、`dart:io`、`dart:html`。
+- 新增依赖预估增量 ≤ 2 MB 可直接用；> 2 MB 先说明用途 / 体积 / 替代方案并等用户确认。
+- 数据只存本机文件；日志不打印完整分享链接、Cookie、Token；凭据最终进 Keystore / Keychain。
+- 媒体字节不经过服务器；只消费平台 CDN 直链。
+- 所有 UI 样式走 `ThemeTokens`（`context.tokens`），主题实现集中在 `lib/core/theme/themes/`。
+- Android `minSdk = 29`；存储只走 MediaStore。
+- release 侧载包固定用仓库内 `android/app/debug.keystore` 签名；APK 由 CI 构建，不在手机上跑 Gradle。
+
+### 解析服务
+
+- 服务只绑定 `127.0.0.1`；除非用户明确要求并同意加鉴权 / TLS，不监听局域网或公网。云端部署见 `apps/services/media-resolver/docs/deploy.md`。
+- `apps/services/data/` 存 Token、临时文件、会话状态和用户主动提供的平台凭据；`.tools/` 存二进制；两者都不进 git。
 - 日志不打印完整分享链接、Cookie 值、Token。
 - 下载只做字节流复制：不转码、不二次有损压缩；平台源本身可能是压缩/转码版本。
 - 任何外部请求都必须走域名白名单；短链跳转逐跳校验，不允许任意 URL 代理。
-- 平台接口只做「拿平台公开给匿名访问的数据」，不绕过登录、付费或 DRM；去水印只使用平台提供的干净源，不做像素处理。
-- 实况动图需要用户主动提供本人平台 Cookie 时才调用需签名的官方详情接口；凭据只用于读取该用户可见的公开作品，不进日志、不回传前端。
-- 第三方解析 API 只能由用户显式配置并确认隐私风险后作为最后兜底；默认关闭，原始分享链接会离开本机，不能静默启用。
-- 测试与真实平台解耦：单元测试用固定 HTML / JSON 样本；真实链接验证单独手工做，不写进常规测试。
+- 平台接口只拿公开匿名数据，不绕过登录、付费或 DRM；去水印只使用平台干净源。
+- 第三方解析 API 只能由用户显式配置并确认隐私风险后作为最后兜底；默认关闭。
+- 测试与真实平台解耦：单元测试用固定 HTML / JSON 样本；真实链接手工验证，不写进常规测试。
 
-### 前端
+### 冻结的旧 Web
 
-- 数据只存本机 localStorage；所有读写都包 `try/catch`，隐私模式 / 容量满时不能崩。
-- 用户输入只通过 `{{ }}` 渲染，**禁止 `v-html`**。
-- 加工具必须懒加载（`() => import(...)`），不要把所有工具打进首页主包。
-- 改 `apps/web/public/sw.js` 的应用壳 URL 或缓存策略时，**必须递增 `CACHE_NAME`**（当前 `toolbox-v7`）。Flutter 客户端不做 Service Worker。
-- `apps/web/index.html` 内联主题脚本与 `src/stores/settings.ts` 的键名和判断逻辑**必须一致**，否则首屏会闪。
-- 不引入 UI 组件库；图标优先 lucide，其次内联 SVG。
-- `lucide-vue-next` 在 `package.json` 里用 tarball URL 锁版本；不要随手改回 `^0.468.0` 后不验证安装。
-- 不手改 `pnpm-lock.yaml`；新增依赖前先确认必要性。
-- 改 UI 或使用现代 Web API 前，可按需加载 `modern-web-guidance` skill 查相关指南；指南只是参考，不覆盖本项目约束，落地后仍要跑测试和 UI 冒烟。
-- 新特性以 Baseline Widely available 为底线；不够 Baseline 时必须特性检测或给轻量回退，不引入 polyfill 依赖。
-- 视频解析只调用本机服务或已配置的云端解析服务，不要把链接发给第三方解析 API；去水印只使用平台返回的干净源，不做像素处理。
-- App 专用界面只在 `apps/flutter`；`packages/media-core` 仍是契约与错误映射的 TypeScript 参考实现，Dart 侧按同样语义重建。
-- Web / App 都通过 `packages/media-core` 的 `HttpResolverApi` 调用解析服务，不在 view 里拼 `/api/*`；直链仍走 `/api/direct`。
+- 只接受发版级修复；新功能一律做在 `apps/flutter`。
+- 若必须改：数据只存本机 localStorage 且包 `try/catch`；用户输入只走 `{{ }}`，禁止 `v-html`；工具懒加载；改 Service Worker 应用壳必须递增 `CACHE_NAME`。
+- 不要把旧的 Vue / `v-html` / SW / Playwright 规则带进 Flutter。
 
 ## 常用命令
 
+### 仓库根（TypeScript / 旧 Web / 服务）
+
 ```bash
-pnpm install        # 安装依赖（根目录一次装完所有 workspace）
-pnpm dev:web        # Web 开发服务器（5173）
-pnpm dev:android-ui        # App 前端开发服务器（5174）
-pnpm dev:api        # 服务开发模式（自动重启）
+pnpm install        # 安装 workspace 依赖
+pnpm dev:api        # media-resolver 开发模式（自动重启）
 pnpm start:api      # 前台运行 media-resolver
-pnpm build          # 构建 Web + App 两个入口
-pnpm build:web      # 只构建 Web
-pnpm build:android-ui      # 只构建 App 前端
-pnpm preview        # 预览 Web dist
-pnpm test           # Web + App + 服务端 + 共享包测试
-pnpm typecheck      # 前端 / App / 服务端 / 共享包类型检查
-pnpm lint           # 前端 / App / 服务端 ESLint
+pnpm test           # 旧 Web + 服务端 + 共享包测试
+pnpm typecheck      # 旧 Web + 服务端 + 共享包类型检查
+pnpm lint           # 旧 Web + 服务端 ESLint
 pnpm format         # Prettier 写入
 pnpm format:check   # Prettier 只检查
-pnpm smoke          # Web + App 的 Playwright UI 冒烟（需先 build）
-pnpm smoke:web      # 只跑 Web
-pnpm smoke:android-ui      # 只跑 App
-pnpm shot           # 截页面图 / 动效帧
-pnpm icons          # 重新生成 PWA 图标
+pnpm dev:web        # 旧 Web 开发服务器（5173）
+pnpm build:web      # 只构建旧 Web
+pnpm smoke:web      # 旧 Web 的 Playwright 冒烟（需先 build）
 ```
+
+### Flutter（在 `apps/flutter` 下）
+
+```bash
+flutter pub get
+dart format --output=none --set-exit-if-changed .
+flutter analyze
+flutter test
+flutter build web
+flutter test --update-goldens      # 重出视觉基线，需人工看图
+flutter run -d web-server --web-port 5199
+```
+
+APK 由 `.github/workflows/flutter.yml` 的 `apk` job 构建；本机没有 Gradle / Android SDK，不在手机上构建。
 
 本机网络有 IPv6 黑洞，安装依赖或访问平台卡住时用：
 
@@ -114,48 +144,49 @@ NODE_OPTIONS="--dns-result-order=ipv4first --no-network-family-autoselection" \
 
 ## 服务清单
 
-| 服务           | 目录                           | 端口 | 说明                                                            |
-| -------------- | ------------------------------ | ---- | --------------------------------------------------------------- |
-| media-resolver | `apps/services/media-resolver` | 8787 | 抖音 / 快手 / B 站视频与图文解析、直链、下载，供 Web / App 调用 |
+| 服务           | 目录                           | 端口 | 说明                                                                         |
+| -------------- | ------------------------------ | ---- | ---------------------------------------------------------------------------- |
+| media-resolver | `apps/services/media-resolver` | 8787 | 抖音 / 快手 / B 站视频与图文解析、直链、计划、下载，供 Flutter / 旧 Web 调用 |
 
 ## 客户端入口
 
-| 入口       | 目录           | 说明                                           |
-| ---------- | -------------- | ---------------------------------------------- |
-| Web        | `apps/web`     | 只做直链解析和浏览器下载，另提供 App 下载入口  |
-| App 客户端 | `apps/flutter` | Flutter 重写版：Android / iOS / Web（Phase 0） |
-| iOS 壳     | `apps/ios`     | 占位，后续 SwiftUI + AVFoundation              |
+| 入口        | 目录           | 说明                                                      |
+| ----------- | -------------- | --------------------------------------------------------- |
+| Flutter App | `apps/flutter` | 现役：Android / iOS / Web；Phase 2 进行中（Android 优先） |
+| 旧 Web      | `apps/web`     | 冻结：只做直链 + JSON / 书签，只接受发版级修复            |
+| iOS 占位    | `apps/ios`     | 归档，不开发；iOS 由 Flutter Phase 6 交付                 |
 
 ## 环境
 
-- 运行在 Android 手机上的 Ubuntu（aarch64），无显示器；Node 24，pnpm 10。
+- 运行在 Android 手机上的 Ubuntu（aarch64），无显示器；Node 24，pnpm 10，Flutter 3.50.3。
 - `ffmpeg` 已通过 apt 安装；`yt-dlp` 在 `apps/services/.tools/venv`（三个平台都走官方 HTTP 接口，当前未使用）。
 - 内存 / CPU 有限：任务并发固定为 1，不要并行跑多个下载、ffmpeg 或 Chromium；用完关掉临时服务。
 - 服务按需启动：OpenCode Mobile 的 Ubuntu 被系统回收后进程会停止，不做开机自启。
+- APK 产物复制到 `/storage/emulated/0/Download/OpenCode/`，主包固定命名 `my-toolbox-flutter-arm64.apk`。
 
 ## 完成标准
 
-改前端或接口时，按顺序执行：
+按改动范围选择：
 
 ```bash
+# Flutter（apps/flutter 下）
+dart format --output=none --set-exit-if-changed .
+flutter analyze
+flutter test
+flutter build web
+# 改 UI：人工看 golden；安装 CI APK 做真机验证
+
+# 服务端 / 共享包 / 旧 Web（仓库根）
 pnpm format:check
 pnpm lint
 pnpm typecheck
 pnpm test
-pnpm build
+pnpm build:web      # 改旧 Web 时
+pnpm smoke:web      # 改旧 Web UI 时
 ```
 
-改 UI 再加：
+CI：
 
-```bash
-pnpm build && pnpm smoke
-```
-
-只改服务端时可只跑服务端检查：
-
-```bash
-pnpm -C apps/services/media-resolver test
-pnpm -C apps/services/media-resolver typecheck
-```
-
-Playwright MCP 只用于开发中的探索式检查，不能替代 `pnpm smoke`。
+- `.github/workflows/flutter.yml`：`quality`（Flutter 检查 + Web 构建）、`quickjs`、`ffmpeg`、`apk`
+- `.github/workflows/ci.yml`：TypeScript / 旧 Web 的质量门
+- `.github/workflows/deploy-web.yml`：旧 Web 发布（质量门通过后）

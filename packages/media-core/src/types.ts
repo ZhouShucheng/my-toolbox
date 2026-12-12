@@ -50,6 +50,8 @@ export interface MediaPlan {
   desc?: string
   author?: string
   cover?: string
+  /** 封面文件名；服务端按与视频 / 音频相同的模板生成 */
+  coverFileName?: string
   durationMs?: number
   publishedAt?: number
   format: MediaPlanFormat

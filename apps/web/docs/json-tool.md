@@ -1,5 +1,7 @@
 # JSON 工具
 
+> **冻结的旧 Web**：`apps/web` 只接受发版级修复，新功能在 `apps/flutter`。本文描述的是旧 Vue 实现，只作维护参考。
+
 JSON 校验、格式化 / 压缩、草稿和状态提示。通用约定见 `architecture.md`。
 
 ## 处理流程

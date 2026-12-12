@@ -1,213 +1,65 @@
-# 长期架构与执行计划
+# 当前架构与长期方向
 
-- 状态：P0–P4、云端解析、公网 Web、CI 质量门已完成；只剩 iOS、APK 自动构建与账号删除等收尾。
-- 目标：Web 免费直链；Android / iOS 在设备本地完成完整功能；解析只维护一份 TypeScript 适配器。
+> 阶段任务与验收在 [`apps/flutter/docs/plan.md`](../apps/flutter/docs/plan.md)。本文只记整体架构、已上线能力和剩余方向，不重复 Flutter 的内部计划。
 
-## 0. 当前架构
+## 1. 当前架构
 
-| 入口     | 解析在哪         | 运行时                             | 下载 / 合流            |
-| -------- | ---------------- | ---------------------------------- | ---------------------- |
-| Web      | 云端 Render      | Node                               | 浏览器直连 CDN         |
-| Android  | 设备本地         | WebView + parse bundle + Java 原语 | Java HTTP / ffmpeg     |
-| iOS      | 设备本地（以后） | JavaScriptCore + URLSession        | AVFoundation           |
-| 本机服务 | `127.0.0.1:8787` | Node                               | Node 分块下载 / ffmpeg |
+| 入口            | 解析在哪                       | 下载 / 合流            | 状态               |
+| --------------- | ------------------------------ | ---------------------- | ------------------ |
+| Flutter Android | 设备本地 QuickJS               | Dart 分块下载 + ffmpeg | 现役，Phase 2      |
+| Flutter iOS     | 设备本地 JavaScriptCore        | 计划 AVFoundation      | Phase 6，未开始    |
+| Flutter Web     | 计划：同源 `/api/direct`       | 浏览器下载             | Phase 7，未开始    |
+| 旧 Web          | 云端 / 本机 Node               | 浏览器下载             | 冻结，只修发版问题 |
+| 本机 / 云端服务 | `apps/services/media-resolver` | Node 分块下载 + ffmpeg | 在线               |
 
-- 同一份适配器编译成一个 parse bundle，三端共用；适配器不直接 import `node:*`，网络、哈希、状态和凭据通过 `MediaHost` 注入。
-- Android 不再嵌入 Node：页面与解析 bundle 同源加载到 WebView，`/api/*` 由本地接口层拦截；平台 CDN 字节直接写入应用私有目录。
-- 云端解析器保留：Web 必需，App 只作为需要用户同意的兜底。
-- 不做 lite APK：只维护一个完整功能产物，本地解析不降级。
+- 只维护一份 TypeScript 解析适配器；Flutter Android / iOS 通过 `flutter_js` 跑同一份 parse bundle，**不用 WebView**。
+- Android 不再有 WebView、本地 HTTP 静态服务或 Node 运行时；旧实现已移除。
+- 服务器只返回 JSON / 直链，不代理媒体字节。
+- 解析服务同时支撑：旧 Web 的 `/api/direct`、Flutter 的 `/api/plan`（可选）、旧 App 的 `/api/resolve`（历史接口）；Flutter Web 的 `/api/direct` 在 Phase 7 接入。
+- 契约 `MediaPlan` 是统一下载计划；新增字段（如 `coverFileName`）必须同步 schema、TypeScript 类型、服务端、Dart 模型。
 
-## 1. P4 已完成
+## 2. 已完成
 
-### M1 `MediaHost`
+### 解析服务
 
-- `src/host.ts` 定义 `request` / `hash` / `state` / `now` / 凭据 / 第三方配置。
-- `src/host-node.ts` 用 `fetch`、`node:crypto` 与 `data/state/*.json` 实现；超时收进宿主。
-- 平台适配器全部改走宿主；解析目录只剩 `download.ts` 引用 `node:fs` / `node:child_process`。
-- 音频下载函数拆到 `src/audio-download.ts`，解析侧只保留标签与实况拼接。
+- 抖音 / 快手 / B 站视频、图文、实况解析；直链、计划、完整下载、DASH 合流、抽轨、封面。
+- 分块下载、Range / 断点、429 / 5xx 退避、域名白名单、解析缓存、任务事件流。
+- 账号与同步后端：邀请码注册、scrypt 密码、会话 Cookie / Bearer、书签同步、平台 Cookie 加密同步。
+- 云端部署：Render + Turso；`ALLOW_SERVER_DOWNLOAD=0` 时只保留直链与计划。
 
-### M2 解析与下载解耦
+### 旧 Web
 
-- `src/parsers.ts` 是纯解析器注册表，`src/adapters.ts` 才是带下载的 Node 适配器。
-- 解析入口只返回标题、作者、封面、轨道候选，不下载、不落盘。
-- `/api/direct`、`/api/plan`、`/api/resolve` 共用同一份解析结果；下载交给各自宿主。
+- 直链解析、JSON 工具、书签管理、PWA、账号与书签同步；线上 `https://my-toolbox-dm8.pages.dev`。
+- 已冻结：新功能不做，只修发版级问题。
 
-### M3 可移植 bundle
+### Flutter
 
-- `src/parse-entry.ts` 是唯一入口，导出 `parseInput`、命名和封面命名。
-- `pnpm build:parse` 同时产出 ESM 与 IIFE（`ToolboxParse`），检查产物不含 `node:` / `require(` / `process.` / `Buffer.`，并在无 `Buffer` 的上下文里验证文件名生成。
-- 固定 B 站样本在 bundle 与源码上输出一致；bundle 约 100 KB。
+- Phase 0 / Spike C 已过；Phase 2 已落地解析、选择、任务（暂停 / 恢复）、解析历史、保存到系统下载、主题 token、ffmpeg 合流 / 抽轨、>2 项 ZIP、固定签名 APK；通知与前台服务等仍在收尾。
+- 详见 `apps/flutter/docs/plan.md`。
 
-### M4 / M5 Android
+## 3. 剩余方向
 
-- 解析 bundle 跑在 App 的 WebView 里，WebView 原生提供 `URL`、`fetch` 原语、`AbortSignal` 和 `ReadableStream`；没有引入 QuickJS 或其他 JS 运行时。
-- `NativeHost.java` 提供 HTTP、流式下载、哈希、SharedPreferences 状态、凭据、第三方配置与 ffmpeg 调用。
-- `local-api.js` 实现 `/api/*`、任务队列、事件流、文件名、下载、DASH 合流、抽轨、封面和本地媒体 URL。
-- `StaticServer` 在 `127.0.0.1:18787` 提供注入脚本的 `index.html`、前端资源与本地媒体；`MainActivity` 直接用 HTTP 源加载页面。
-- APK 里不再有 NodeService、NodeRunner、JNI bridge、`server.mjs`、`libnode.so` 或 `libnode_bridge.so`；APK 约 3.1 MB。
-- 保留 ffmpeg / ffprobe（约 5.9 MB），只用于合流、抽轨和封面抽帧。
+1. **Flutter Phase 2 收尾**：下载通知 + 前台服务、进行中 / 暂停任务持久化、解析设置（画质 / 文件名模板 / Cookie / 第三方兜底）、B 站 DASH 真实场景。
+2. **Flutter Phase 3**：书签树 / 回收站 / JSON 工具移植、导入导出、书签同步客户端。
+3. **Flutter Phase 4**：设置全量、`.tooltheme` 安装 / 导出、账号与 Cookie 同步、8 套主题。
+4. **Flutter Phase 5**：旧数据迁移、parity、覆盖安装验收、发布。
+5. **Flutter Phase 6 / 7**：iOS（JSC + AVFoundation）、Web（同源 `/api/direct`、PWA）。
+6. **账号后端**：删除账号与级联清理。
 
-## 2. 已确认的决策
+## 4. 长期原则
 
-1. 云端解析只返回地址，不代理媒体字节。
-2. Web 只做直链；完整功能只在软件里。
-3. 一个共享核心 + 两个前端入口，不维护两套完整前端。
-4. 解析只维护一份 TypeScript 适配器；Android / iOS 用 JS 引擎在设备本地跑同一份 bundle，不复制解析器。
-5. 保留云端解析器：Web 必需，App 只作为需要用户同意的兜底。
-6. iOS 用 JSC + URLSession + AVFoundation，不嵌入 Node / ffmpeg 可执行文件。
-7. 契约优先：`MediaPlan` 是三个客户端的统一输入。
-8. 不发布 lite APK；不做端到端加密和 CRDT；继续用 Render / Turso 免费额度。
-9. Android 不引入额外 JS 运行时，直接用系统 WebView；下载与文件原语用 Java 实现。
+- 一份解析适配器，三个客户端复用；不在 Dart / Swift / Kotlin 里复制平台解析。
+- 不用 WebView；平台 JS 运行时只跑注入宿主的 parse bundle。
+- 媒体不中转；只消费平台 CDN 直链。
+- 本机优先：解析、下载、历史、凭据默认留在设备。
+- 云端只作为可选兜底；原始分享链接离开设备前必须让用户明确同意。
+- 契约优先：字段变更三端一起改，新增可选字段不破坏旧客户端。
+- 旧 Web 冻结；Flutter 是唯一在演进的前端。
 
-## 3. 目标架构
+## 5. 相关文档
 
-```text
-                 共享解析适配器（TypeScript，一份）
-                 douyin / kuaishou / bilibili
-                              │ parse bundle
-        ┌─────────────────────┼─────────────────────┬──────────────┐
-        ▼                     ▼                     ▼              ▼
-     Node 宿主            WebView 宿主          JSC 宿主       （云端兜底）
-   Render / 本机          Android（本地）       iOS（本地）    App 可选
-   下载 / 合流            Java 下载 / ffmpeg    原生下载 / 合流
-                              │
-                              ▼
-                        平台 CDN（媒体字节不过服务器）
-```
-
-职责边界：
-
-- **解析**：只有服务端一份 TypeScript 适配器，通过 `MediaHost` 访问网络与状态。
-- **媒体**：Node / Java / AVFoundation 各自实现，不共享下载代码。
-- **界面**：Web、Android、iOS 各自实现，不共用页面。
-- **契约**：`MediaPlan`、错误码、文件名由共享命名函数统一输出。
-
-## 4. 目录结构
-
-```text
-apps/
-  web/                         Web 入口：直链 + JSON / 书签 + App 下载入口
-  android/ui/                  Android 完整功能前端（Vue 3 + Vite，端口 5174）
-  android/                     Android 壳（WebView + 本地解析 bundle + ffmpeg）
-  android/web/local-api.js     本地 /api/*、任务与下载编排
-  ios/                         iOS 方案占位，无 Xcode 工程
-  services/media-resolver/     解析服务与可移植 parse entry
-  services/data/               Token、临时文件、会话状态、平台凭据（不进 git）
-  services/.tools/             yt-dlp 等二进制（不进 git）
-packages/
-  contract/                    MediaPlan JSON Schema + 契约校验
-  media-core/                  共享类型、错误、格式化、HttpResolverApi
-  toolbox-core/                书签 / 回收站 / JSON 纯函数
-docs/
-  roadmap.md                   本计划
-  accounts-sync.md             账号与数据同步
-```
-
-当前缺口：
-
-- iOS 只有方案占位。
-- APK 仍手动构建；ffmpeg 二进制不在 git，CI 需要先解决来源。
-- 账号删除与级联清理未实现。
-
-## 5. MediaPlan 契约
-
-```json
-{
-  "planVersion": 1,
-  "platform": "bilibili",
-  "kind": "video",
-  "title": "示例视频",
-  "author": "示例作者",
-  "cover": "https://example.com/cover.jpg",
-  "publishedAt": 1796242781624,
-  "durationMs": 120000,
-  "fileName": "B站_作者_标题_20261206_1080p.mp4",
-  "archiveBase": null,
-  "format": "dash",
-  "requiresMerge": true,
-  "authRequired": false,
-  "expiresAt": 1796499999,
-  "notices": [],
-  "assets": [
-    {
-      "role": "video",
-      "url": "https://example.com/video.m4s",
-      "codec": "avc1",
-      "width": 1920,
-      "height": 1080,
-      "headers": { "referer": "https://www.bilibili.com/" }
-    },
-    {
-      "role": "audio",
-      "url": "https://example.com/audio.m4s",
-      "codec": "mp4a"
-    }
-  ]
-}
-```
-
-约定：
-
-- `format`：`progressive` / `dash` / `image` / `live`。
-- `assets[].role`：`video` / `audio` / `image`。
-- `fetchUrl` 只对浏览器有意义；原生客户端只读 `url` 和 `headers`。
-- 文件名、`archiveBase` 由共享命名函数生成，客户端不重复实现模板。
-- `/api/direct` 与 `/api/plan` 共用 `src/naming.ts` 的命名映射，但各自解析：直链强制匿名并保留 `openUrl`，计划可带凭据。
-
-## 6. 已完成的上线项
-
-P0 结构占位、P1 契约与 `/api/plan`、P2 前端拆分、P3 共享客户端与本机 / 云端验证、P3.6 账号与数据同步、P4 本地解析瘦身、P7 CI 质量门均已完成。当前状态记在各子项目文档：
-
-- 云端解析：`https://my-toolbox-resolver.onrender.com`，`ALLOW_SERVER_DOWNLOAD=0`，三个平台可用；B 站签名地址已跨 IP 验证，不绑解析服务器 IP。
-- 公网 Web：`https://my-toolbox-dm8.pages.dev`，Pages Worker 同源转发 `/api/*`。
-- 账号：`AUTH_ENABLED=1`，Turso（Singapore），邀请码注册；书签与平台 Cookie 同步可用。
-- Android：旧 APK 仍在手机上（约 3.7 MB）；源码已移除，功能由 `apps/flutter` 重写。
-
-## 7. 后续
-
-### Flutter 重写
-
-- 计划与约束：`apps/flutter/docs/plan.md`、`apps/flutter/AGENTS.md`；Phase 0 进行中（脚手架与解析 Spike 已过）。
-- 目标：一套 Dart 代码覆盖 Android / iOS / Web；解析复用现成 parse bundle（`flutter_js`，不用 WebView）。
-- 旧 Android 客户端已移除；`apps/web` 冻结（只做发版级修复），直到 Phase 5 / 7 验收通过。
-- Android 最低版本：API 29（Android 10），与旧版一致；存储只走 MediaStore。
-- 回退点：GitHub 分支 `backup/2026-12-11`。
-
-### 发布与 CI
-
-- [ ] Flutter APK 自动构建 / GitHub Releases：`.github/workflows/flutter.yml` 已按 ABI 拆分构建并上传产物；待接 Release。
-- [ ] iOS TestFlight（等 iOS 工程创建后）。
-
-### Android UI（已迁移）
-
-旧 Vue 客户端已移除，其界面与主题设计事实记录在 `apps/flutter/docs/reference/`；功能由 `apps/flutter` 按 `docs/plan.md` 的 Phase 重建。
-
-### 账号
-
-- [ ] 删除账号与级联清理（`sessions` / `user_data`）。
-- 不做找回密码、邮箱验证、端到端加密。
-
-### iOS（随 Flutter 重写交付，SwiftUI 方案暂缓）
-
-- 计划改用 `apps/flutter` 统一交付（Phase 6），复用同一份 parse bundle；native 侧只保留 AVFoundation 合流 / 抽轨。
-- 原 SwiftUI + JSC 方案保留在 `apps/ios/AGENTS.md` 作为备选，待 Flutter Phase 5 验收后再决定取舍。
-
-## 8. 关键风险
-
-1. **WebView 版本差异**：ES modules、`ReadableStream`、`AbortSignal.any` 依赖较新的 Chromium WebView；Android 10 以上一般随 Play 商店更新。老设备上要真机兜底验证。
-2. **App Store 2.5.2**：parse bundle 必须随包内置，不能运行时下载可执行代码；Android 目前满足。
-3. **JNI 原语边界**：HTTP / 下载通过 JS 轮询，参数或类型漂移会表现为「某个平台偶发失败」；固定样本与 `test-local-api.mjs` 是回归门槛。
-4. **本地静态服务**：静态资源和媒体由 `StaticServer` 提供，路径或 MIME 错误只影响对应资源；改动后需同时看 `StaticServer`、`NativeHost` 与 `local-api.js`。服务只绑定 `127.0.0.1`。
-5. **Cookie 隐私**：平台 Cookie 默认留设备；上云必须显式同意且加密存储。
-6. **云端滥用**：解析接口要 Token / 限流；媒体仍然直连。
-7. **两套 UI 漂移**：共享核心、不共享页面；用契约测试和 smoke 防回归。
-8. **iOS 合流**：AVFoundation 对平台 fMP4 的支持要真机验证；不行再用 LGPL 动态库，不执行二进制。
-
-## 9. 验收标准（整体）
-
-- Web 只直链；`ALLOW_SERVER_DOWNLOAD=0` 时无法调用 `/api/resolve`。
-- App 不要求用户填服务地址 / Token，解析与下载在设备本地完成，不启动 Node。
-- Android、iOS 只依赖同一份解析 bundle + 平台宿主，不复制适配器。
-- 服务端不转发媒体字节。
-- `pnpm format:check` / `lint` / `typecheck` / `test` / `build` / `smoke` 通过。
-- 文档与目录一致。
+- Flutter 计划：[`apps/flutter/docs/plan.md`](../apps/flutter/docs/plan.md)
+- Flutter 架构：[`apps/flutter/docs/architecture.md`](../apps/flutter/docs/architecture.md)
+- 服务接口：[`apps/services/media-resolver/docs/api.md`](../apps/services/media-resolver/docs/api.md)
+- 账号与同步：[`accounts-sync.md`](accounts-sync.md)
+- 文档索引：[`README.md`](README.md)

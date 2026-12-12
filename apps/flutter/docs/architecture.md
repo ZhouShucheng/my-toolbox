@@ -28,7 +28,7 @@ export 'merge_stub.dart'
   if (dart.library.io) 'merge_io.dart';
 ```
 
-`merge_io.dart` 内部再按 `Platform.isIOS` 选择 ffmpeg 或 AVFoundation。**平台判断只允许出现在这里。**
+当前 `merge_io.dart` 通过 `toolbox/ffmpeg` 通道执行 Android 原生 ffmpeg；iOS 的 AVFoundation 实现到 Phase 6 再加，`merge_stub.dart` 返回不支持。**平台判断只允许出现在能力层。**
 
 能力清单与差异矩阵见 `capabilities.md`。
 
@@ -36,15 +36,15 @@ export 'merge_stub.dart'
 
 ### 3.1 谁在哪里跑
 
-| 平台    | 引擎                  | 方式                                                       |
-| ------- | --------------------- | ---------------------------------------------------------- |
-| Android | QuickJS（flutter_js） | 内嵌，约 1 MB                                              |
-| iOS     | JavaScriptCore        | 系统提供，0 增量                                           |
-| Web     | 云端 `/api/direct`    | 平台接口无 CORS，浏览器不能直连；走同源代理，不加载 bundle |
+| 平台    | 引擎                  | 方式                                                     |
+| ------- | --------------------- | -------------------------------------------------------- |
+| Android | QuickJS（flutter_js） | 内嵌，约 1 MB                                            |
+| iOS     | JavaScriptCore        | 系统提供，0 增量                                         |
+| Web     | 计划：`/api/direct`   | 平台接口无 CORS，走同源代理，不加载 bundle；Phase 7 接入 |
 
-> 平台接口（B 站 / 抖音 / 快手）不返回 `Access-Control-Allow-Origin`，浏览器直连必然失败。Web 端的 `ParseEngine` 实现是 HTTP 客户端，调用同源 `/api/direct`；Android / iOS 才是本地引擎。
+> 平台接口（B 站 / 抖音 / 快手）不返回 `Access-Control-Allow-Origin`，浏览器直连必然失败。Android / iOS 是本地引擎；Web 端计划用 HTTP 客户端调用同源 `/api/direct`（Phase 7），当前 `ParseEngine` 是「不支持」桩。
 
-三端跑的是**同一份 `parse-bundle.js`**，语义一致。
+Android / iOS 跑的是**同一份 `parse-bundle.js`**，语义一致；Web 不加载 bundle。
 
 ### 3.2 JS 侧宿主适配器
 
@@ -124,7 +124,7 @@ Dart 泵循环（每次解析新建一个 QuickJS runtime）
 
 - 每个 feature 一个 `Store extends ChangeNotifier`
 - 页面用 `ListenableBuilder`，跨页共享用 `InheritedNotifier`
-- 异步结果一律 `AsyncValue<T>`（`idle / loading / data / error`）
+- 异步结果规划统一为 `AsyncValue<T>`（`idle / loading / data / error`）；当前 media 页用 `ParsePhase` / store 字段表达
 - 写入磁盘走 `core/storage`，统一原子写（临时文件 + rename）
 
 ### 4.1 主题与样式
@@ -136,10 +136,10 @@ Dart 泵循环（每次解析新建一个 QuickJS runtime）
 对齐现有服务端错误约定，Dart 侧统一结构：
 
 ```dart
-class AppFailure {
+class MediaFailure {
   final String code;        // UNSUPPORTED_PLATFORM / DOWNLOAD_FAILED / ...
   final String message;
-  final String? action;     // 去设置 / 配置 Cookie / 改画质 / 重新解析
+  final FailureAction action; // 去设置 / 配置 Cookie / 改画质 / 重新解析
   final bool retryable;
   final String? hint;
 }
@@ -151,8 +151,9 @@ UI 只根据 `action` 渲染动作按钮，不解析文案。
 
 ```text
 <appSupport>/              # path_provider 给出的应用目录
-  media-history.json       # 标题 / 平台 / 文件数 / 大小，不含分享链接
-  downloads/<taskId>/      # 下载产物，按任务隔离
+  parse-history.json       # 解析历史：链接 / 标题 / 封面，最多 50 条
+  media-history.json       # 下载历史：标题 / 平台 / 文件数 / 大小，不含分享链接
+  downloads/<taskId>/      # 下载产物与 .part / .part.json 检查点，按任务隔离
 ```
 
 后续阶段的 `settings.json` / 书签 / 主题包 / `state/` 会话快照尚未落盘；解析状态目前是进程内快照，重启后重新获取。
@@ -179,4 +180,5 @@ UI 只根据 `action` 渲染动作按钮，不解析文案。
 
 - `packages/contract` 的 JSON Schema 仍是唯一事实来源
 - Dart 侧手写模型 + 一个校验函数（由 schema 派生的固定样本做单测），不引入代码生成
-- `MediaPlan` 字段变化时，服务端、schema、Dart 模型三处一起改
+- `MediaPlan` 字段变化时，服务端、schema、TypeScript 类型、Dart 模型与接口文档一起改
+- 文件名（`assets[].fileName` / `coverFileName` / `archiveBase`）由服务端生成，Dart 侧只兜底旧服务缺失 `coverFileName` 的情况

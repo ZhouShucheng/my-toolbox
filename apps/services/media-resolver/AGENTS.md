@@ -1,13 +1,13 @@
 # media-resolver
 
-抖音、快手、B 站视频 / 图文解析与下载服务。Web 用 `POST /api/direct` 取浏览器可用直链，Android App 用 `POST /api/plan` 取 `MediaPlan`、用 `POST /api/resolve` 建任务完成下载、合流和抽音频。
+抖音、快手、B 站视频 / 图文解析与下载服务。旧 Web 用 `POST /api/direct` 取浏览器可用直链（Flutter Web 计划 Phase 7 接入）；Flutter Android / iOS 用 `POST /api/plan` 取 `MediaPlan`（也可选云端兜底），本地完成解析与下载；`POST /api/resolve` 用于本机 / 旧 App 的完整下载、合流和抽音频。
 
 ## 结构
 
 ```text
 server.ts            启动入口：建目录、读 Token、起队列、监听 8787
 src/                 与平台无关的核心：配置、凭据、错误、任务队列、HTTP 路由、分块下载、解析缓存、直链探测（direct.ts）、命名映射（naming.ts）、宿主接口（host.ts / host-node.ts）
-src/parse-entry.ts   可移植解析入口；esbuild 打成 IIFE 后在 Android WebView 里运行
+src/parse-entry.ts   可移植解析入口；esbuild 打成 IIFE 后由 Flutter 的 QuickJS / JSC 运行
 src/parsers.ts       纯解析器注册表（不含下载）
 src/db.ts            账号数据库（libsql / Turso），只在 AUTH_ENABLED 时加载
 src/auth/            注册、登录、scrypt 密码、会话 Cookie / Bearer
@@ -40,7 +40,7 @@ test/                单元测试（固定样本，不访问真实平台）
 
 ## 计划模式（`/api/plan`）
 
-`POST /api/plan` 返回 Web / Android / iOS 共用的 `MediaPlan`，请求体与 `/api/direct` 相同。`ResolveOptions.plan` 为 true 时：
+`POST /api/plan` 返回 Flutter / 旧 Web 共用的 `MediaPlan`，请求体与 `/api/direct` 相同。`ResolveOptions.plan` 为 true 时：
 
 - 不建任务、不落盘、不由服务端转发媒体字节；`ALLOW_SERVER_DOWNLOAD=0` 时仍可用。
 - 允许读取平台凭据：B 站有 `SESSDATA` 时返回 DASH 视频 + 音频；抖音 / 快手可以做实况探测。
@@ -56,7 +56,7 @@ test/                单元测试（固定样本，不访问真实平台）
 
 `src/resolve-cache.ts` 提供内存短时缓存（默认 5 分钟、最多 50 条），键包含平台、规范化链接、`maxHeight`、平台凭据版本和第三方配置版本。命中返回深拷贝；下载失败（`DOWNLOAD_FAILED` / `URL_EXPIRED` / `RATE_LIMITED` / `FFMPEG_FAILED`）时主动删除对应缓存。缓存不落盘，不记录完整链接。
 
-解析代码通过 `MediaHost` 访问网络、哈希、状态与凭据；Node 宿主在 `src/host-node.ts`，Android 宿主在 App 的 `NativeHost.java` + `local-api.js`。`pnpm build:parse` 产出 ESM 与 IIFE 两份 bundle，并检查产物不含 `node:` / `require(` / `process.` / `Buffer.`；文件名生成也会在无 `Buffer` 的 VM 上下文里跑固定样本。
+解析代码通过 `MediaHost` 访问网络、哈希、状态与凭据；Node 宿主在 `src/host-node.ts`，Flutter 宿主在 `apps/flutter/lib/capabilities/parse/`（QuickJS 异步桥 + Dart HTTP）。`pnpm build:parse` 产出 ESM 与 IIFE 两份 bundle，并检查产物不含 `node:` / `require(` / `process.` / `Buffer.`；文件名生成也会在无 `Buffer` 的 VM 上下文里跑固定样本。
 
 任务事件：`GET /api/jobs/:id/events` 返回 NDJSON，连接后立即推当前 `job`，进度变化时继续推，终态推最后一条并关闭；每 15 秒心跳。`GET /api/jobs/:id` 保留，作为前端事件流断开后的低频轮询兜底。
 
@@ -119,7 +119,7 @@ test/                单元测试（固定样本，不访问真实平台）
 
 ## 平台凭据
 
-- 三种 Node 侧提供方式：`apps/services/data/state/credentials.json`（600）、`DOUYIN_COOKIE` / `KUAISHOU_COOKIE` / `BILIBILI_COOKIE` 环境变量、`/api/credentials` 本机 API（需 Bearer Token）。Android 本地模式存 `toolbox-native` SharedPreferences，由 `local-api.js` 提供同一组 `/api/credentials`。
+- 三种 Node 侧提供方式：`apps/services/data/state/credentials.json`（600）、`DOUYIN_COOKIE` / `KUAISHOU_COOKIE` / `BILIBILI_COOKIE` 环境变量、`/api/credentials` 本机 API（需 Bearer Token）。Flutter 客户端的凭据设置与 Keystore / Keychain 存储计划 Phase 4，当前未接入。
 - `GET /api/credentials` 只返回配置状态，不返回 Cookie 明文；`PUT` / `DELETE` 写入或删除文件。
 - 凭据只用于读取用户本人可见的公开作品；不要用于私密、付费或 DRM 内容，不写日志，不回传前端。
 - 凭据缺失、失效或被风控时保留静态图，并在 `result.live` 里给出原因。
@@ -134,46 +134,46 @@ test/                单元测试（固定样本，不访问真实平台）
 
 ## 环境变量
 
-| 变量                          | 默认                                 | 说明                                                |
-| ----------------------------- | ------------------------------------ | --------------------------------------------------- |
-| `HOST`                        | `127.0.0.1`                          | 本机默认；云端容器按 `docs/deploy.md` 配 `0.0.0.0`  |
-| `PORT`                        | `8787`                               |                                                     |
-| `RESOLVER_TOKEN`              | 空                                   | 固定 Bearer Token，优先于 `token.txt`；云端机器调用 |
-| `AUTH_ENABLED`                | 关                                   | `1` 开启账号；本机 / App 本地模式保持关闭           |
-| `TURSO_DATABASE_URL`          | 空                                   | `libsql://...` 或测试用 `file:`                     |
-| `TURSO_AUTH_TOKEN`            | 空                                   | Turso 访问令牌                                      |
-| `INVITE_CODES`                | 空                                   | 逗号分隔的注册邀请码                                |
-| `SESSION_TTL_DAYS`            | `30`                                 | 会话有效期                                          |
-| `SESSION_COOKIE`              | `toolbox_sid`                        | 会话 Cookie 名                                      |
-| `COOKIE_SECURE`               | 开                                   | `0` 时允许 http 调试                                |
-| `SYNC_ENCRYPTION_KEY`         | 空                                   | 32 字节 base64，Cookie 同步用的 AES-256-GCM 密钥    |
-| `TRUST_PROXY`                 | 关                                   | `1` 时信任 `CF-Connecting-IP` / `X-Forwarded-For`   |
-| `LOGIN_RATE_LIMIT_PER_MINUTE` | `10`                                 | 登录 / 注册每 IP 每分钟尝试次数                     |
-| `DATA_DIR`                    | `apps/services/data/`                | 临时文件、Token、会话状态                           |
-| `MAX_FILE_MB`                 | `512`                                | 单个文件上限                                        |
-| `JOB_TTL_MINUTES`             | `60`                                 | 完成后保留时长                                      |
-| `MAX_QUEUE`                   | `20`                                 | 排队上限，超过返回 `BUSY`                           |
-| `DOWNLOAD_CONNECTIONS`        | `4`                                  | 分块下载并发数，`1` 关闭分块                        |
-| `DOWNLOAD_CHUNK_MIN_MB`       | `4`                                  | 小于该大小直接单流                                  |
-| `DOWNLOAD_RETRIES`            | `2`                                  | 单段重试次数                                        |
-| `RESOLVE_CACHE_TTL_SECONDS`   | `300`                                | 解析缓存 TTL，`0` 关闭                              |
-| `RESOLVE_CACHE_MAX`           | `50`                                 | 解析缓存最大条目数                                  |
-| `RATE_LIMIT_PER_MINUTE`       | `0`                                  | 每 IP 每分钟请求上限，`0` 关闭                      |
-| `RESOLVE_TIMEOUT_MS`          | `25000`                              | 解析（非直链）超时                                  |
-| `DIRECT_TIMEOUT_MS`           | `45000`                              | 直链解析超时                                        |
-| `DOWNLOAD_TIMEOUT_MS`         | `600000`                             | 单次媒体下载超时                                    |
-| `DIRECT_PROBE_ORIGIN`         | `http://127.0.0.1:5173`              | 探测 CORS 时发送的 Origin                           |
-| `ALLOW_SERVER_DOWNLOAD`       | 开启                                 | `0` 关闭完整下载，只留直链                          |
-| `FFMPEG_PATH`                 | `ffmpeg`                             | Node 宿主使用的 ffmpeg 路径                         |
-| `FFPROBE_PATH`                | `ffprobe`                            | 读取实际分辨率                                      |
-| `APP_DOWNLOAD_URL`            | 空                                   | Web「下载完整版 App」按钮链接                       |
-| `ALLOWED_ORIGINS`             | 4173 / 4174 / 5173 / 5174 的本地地址 | CORS 白名单；App WebView 为 18787                   |
-| `DOUYIN_COOKIE`               | 空                                   | 抖音实况动图凭据，覆盖文件                          |
-| `KUAISHOU_COOKIE`             | 空                                   | 快手实况动图凭据，覆盖文件                          |
-| `BILIBILI_COOKIE`             | 空                                   | B 站 1080p 凭据，覆盖文件                           |
-| `THIRD_PARTY_API_URL`         | 空                                   | 第三方兜底地址，启用时覆盖文件                      |
-| `THIRD_PARTY_API_KEY`         | 空                                   | 第三方兜底密钥，覆盖文件                            |
-| `THIRD_PARTY_ENABLED`         | 空                                   | `1` / `true` 启用第三方兜底                         |
+| 变量                          | 默认                    | 说明                                                |
+| ----------------------------- | ----------------------- | --------------------------------------------------- |
+| `HOST`                        | `127.0.0.1`             | 本机默认；云端容器按 `docs/deploy.md` 配 `0.0.0.0`  |
+| `PORT`                        | `8787`                  |                                                     |
+| `RESOLVER_TOKEN`              | 空                      | 固定 Bearer Token，优先于 `token.txt`；云端机器调用 |
+| `AUTH_ENABLED`                | 关                      | `1` 开启账号；本机 / App 本地模式保持关闭           |
+| `TURSO_DATABASE_URL`          | 空                      | `libsql://...` 或测试用 `file:`                     |
+| `TURSO_AUTH_TOKEN`            | 空                      | Turso 访问令牌                                      |
+| `INVITE_CODES`                | 空                      | 逗号分隔的注册邀请码                                |
+| `SESSION_TTL_DAYS`            | `30`                    | 会话有效期                                          |
+| `SESSION_COOKIE`              | `toolbox_sid`           | 会话 Cookie 名                                      |
+| `COOKIE_SECURE`               | 开                      | `0` 时允许 http 调试                                |
+| `SYNC_ENCRYPTION_KEY`         | 空                      | 32 字节 base64，Cookie 同步用的 AES-256-GCM 密钥    |
+| `TRUST_PROXY`                 | 关                      | `1` 时信任 `CF-Connecting-IP` / `X-Forwarded-For`   |
+| `LOGIN_RATE_LIMIT_PER_MINUTE` | `10`                    | 登录 / 注册每 IP 每分钟尝试次数                     |
+| `DATA_DIR`                    | `apps/services/data/`   | 临时文件、Token、会话状态                           |
+| `MAX_FILE_MB`                 | `512`                   | 单个文件上限                                        |
+| `JOB_TTL_MINUTES`             | `60`                    | 完成后保留时长                                      |
+| `MAX_QUEUE`                   | `20`                    | 排队上限，超过返回 `BUSY`                           |
+| `DOWNLOAD_CONNECTIONS`        | `4`                     | 分块下载并发数，`1` 关闭分块                        |
+| `DOWNLOAD_CHUNK_MIN_MB`       | `4`                     | 小于该大小直接单流                                  |
+| `DOWNLOAD_RETRIES`            | `2`                     | 单段重试次数                                        |
+| `RESOLVE_CACHE_TTL_SECONDS`   | `300`                   | 解析缓存 TTL，`0` 关闭                              |
+| `RESOLVE_CACHE_MAX`           | `50`                    | 解析缓存最大条目数                                  |
+| `RATE_LIMIT_PER_MINUTE`       | `0`                     | 每 IP 每分钟请求上限，`0` 关闭                      |
+| `RESOLVE_TIMEOUT_MS`          | `25000`                 | 解析（非直链）超时                                  |
+| `DIRECT_TIMEOUT_MS`           | `45000`                 | 直链解析超时                                        |
+| `DOWNLOAD_TIMEOUT_MS`         | `600000`                | 单次媒体下载超时                                    |
+| `DIRECT_PROBE_ORIGIN`         | `http://127.0.0.1:5173` | 探测 CORS 时发送的 Origin                           |
+| `ALLOW_SERVER_DOWNLOAD`       | 开启                    | `0` 关闭完整下载，只留直链                          |
+| `FFMPEG_PATH`                 | `ffmpeg`                | Node 宿主使用的 ffmpeg 路径                         |
+| `FFPROBE_PATH`                | `ffprobe`               | 读取实际分辨率                                      |
+| `APP_DOWNLOAD_URL`            | 空                      | Web「下载完整版 App」按钮链接                       |
+| `ALLOWED_ORIGINS`             | 4173 / 5173 的本地地址  | CORS 白名单；只列实际 Web 域名                      |
+| `DOUYIN_COOKIE`               | 空                      | 抖音实况动图凭据，覆盖文件                          |
+| `KUAISHOU_COOKIE`             | 空                      | 快手实况动图凭据，覆盖文件                          |
+| `BILIBILI_COOKIE`             | 空                      | B 站 1080p 凭据，覆盖文件                           |
+| `THIRD_PARTY_API_URL`         | 空                      | 第三方兜底地址，启用时覆盖文件                      |
+| `THIRD_PARTY_API_KEY`         | 空                      | 第三方兜底密钥，覆盖文件                            |
+| `THIRD_PARTY_ENABLED`         | 空                      | `1` / `true` 启用第三方兜底                         |
 
 ## 运行
 

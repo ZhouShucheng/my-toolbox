@@ -75,6 +75,8 @@ export interface NamedMediaAssets {
   names: Map<number, string>
   /** 图文压缩包的公共文件名；非图文为 null */
   archiveBase: string | null
+  /** 封面文件名；没有封面时为 null */
+  coverFileName: string | null
 }
 
 /**
@@ -128,15 +130,29 @@ export function nameMediaAssets(
       ? renderFileNameBase(templates.images, namingFields(context, firstItem, undefined)) || null
       : null
 
-  return { names, archiveBase }
+  const coverFileName = resolved.cover
+    ? resolved.kind === 'images' && archiveBase
+      ? `${truncateUtf8(`${archiveBase}_封面`, MAX_FILE_BASE_BYTES - imageExtension(resolved.cover).length)}${imageExtension(resolved.cover)}`
+      : coverNameFor(context, resolved)
+    : null
+
+  return { names, archiveBase, coverFileName }
+}
+
+/** 视频 / 实况的封面名，使用与服务端下载一致的模板。 */
+function coverNameFor(context: NamingContext, resolved: ResolvedMedia): string | null {
+  if (!resolved.cover) return null
+  const source = resolved.items.find((media) => media.kind === 'video') ?? resolved.items[0]
+  if (!source) return null
+  const base = renderCoverFileNameBase(namingFields(context, source, 1))
+  if (!base) return null
+  const extension = imageExtension(resolved.cover)
+  return `${truncateUtf8(`${base}_封面`, MAX_FILE_BASE_BYTES - extension.length)}${extension}`
 }
 
 /** 封面文件名；纯视频 / 实况结果才有，图文返回 null。 */
 export function nameCoverFileName(resolved: ResolvedMedia): string | null {
   if (resolved.kind === 'images' || !resolved.cover) return null
-  const source = resolved.items.find((media) => media.kind === 'video') ?? resolved.items[0]
-  if (!source) return null
-
   const context: NamingContext = {
     now: dateTimeParts(Date.now()),
     published: resolved.publishedAt ? dateTimeParts(resolved.publishedAt) : null,
@@ -145,8 +161,5 @@ export function nameCoverFileName(resolved: ResolvedMedia): string | null {
     title: resolved.title,
     author: resolved.author
   }
-  const base = renderCoverFileNameBase(namingFields(context, source, 1))
-  if (!base) return null
-  const extension = imageExtension(resolved.cover)
-  return `${truncateUtf8(`${base}_封面`, MAX_FILE_BASE_BYTES - extension.length)}${extension}`
+  return coverNameFor(context, resolved)
 }

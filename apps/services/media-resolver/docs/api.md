@@ -41,7 +41,7 @@ Token 首次启动生成到 `apps/services/data/token.txt`，权限 `600`。
 }
 ```
 
-`appMode` 在解析服务里固定为 false；Android 的本地接口层有自己的 `/api/config`，不会调用这里。`appDownloadUrl` 是 Web 上「下载完整版 App」按钮的链接。
+`appMode` 在解析服务里固定为 false；Flutter Android / iOS 在设备本地解析，不调用这里。`appDownloadUrl` 是旧 Web 上「下载完整版 App」按钮的链接。
 
 `serverDownload` 为 `false` 时，`/api/resolve` 和 `/api/jobs/*` 全部返回 `403 SERVER_DOWNLOAD_DISABLED`，部署只提供直链解析；由 `ALLOW_SERVER_DOWNLOAD=0` 控制。
 
@@ -177,7 +177,7 @@ ALLOW_SERVER_DOWNLOAD=0
 
 ## POST /api/plan
 
-给 Web / Android / iOS 共用的媒体下载计划。请求体与 `/api/direct` 相同：`text` 必填，可选 `maxHeight` 和 `fileNameTemplate`。
+给 Flutter Android / iOS 与 Web 客户端共用的媒体下载计划。请求体与 `/api/direct` 相同：`text` 必填，可选 `maxHeight` 和 `fileNameTemplate`。
 
 与 `/api/direct` 的区别：
 
@@ -196,6 +196,8 @@ ALLOW_SERVER_DOWNLOAD=0
     "kind": "video",
     "title": "示例视频",
     "author": "示例作者",
+    "cover": "https://i0.hdslb.com/...jpg",
+    "coverFileName": "B站_示例作者_示例视频_20261206_封面.jpg",
     "format": "dash",
     "requiresMerge": true,
     "authRequired": false,
@@ -237,6 +239,8 @@ ALLOW_SERVER_DOWNLOAD=0
 - `dash`：视频和音频分开，`requiresMerge` 为 `true`；客户端合流后再保存。
 - `image`：图文，`archiveBase` 可用于 ZIP 命名。
 - `live`：实况动图，`assets` 里每个动图是一段视频，后面跟一个抽轨音频项。
+
+`coverFileName`：封面文件名，与视频 / 音频使用同一套模板；图文为 `<archiveBase>_封面.<ext>`。客户端直接使用，不自己拼命名。
 
 `assets[]` 约定：
 

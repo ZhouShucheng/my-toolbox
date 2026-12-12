@@ -1,5 +1,7 @@
 # 旧版主题 token 参考
 
+> **历史参考，不是当前规则**：本文记录旧实现的事实，只用于迁移 / 对齐。Flutter 现役实现以 `AGENTS.md` 和 `docs/plan.md` 为准，**不使用 WebView**。
+
 `theme-tokens.json` 是从旧实现里导出的 8 套内置主题的全部 token，**只作为设计参考**。
 
 | 包 id         | 名称           | token 数 | 说明                         |

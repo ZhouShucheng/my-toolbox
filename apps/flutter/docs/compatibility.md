@@ -1,6 +1,8 @@
-# Phase 0 兼容性结论
+# Phase 0 兼容性结论（基线）
 
-记录 Spike 的环境、已验证项和仍然存在的风险。后续阶段以本文为基线。
+记录 Spike 的环境、已验证项和仍然存在的风险。这些是**历史基线**，当前阶段与剩余任务见 `plan.md`；能力是否可用以 `capabilities.md` 为准。
+
+当前：Phase 2 进行中；Android 自检三段（引擎 / 固定样本 / ffmpeg）已实现；golden 7 张。
 
 ## 环境
 
@@ -50,7 +52,7 @@ AbortSignal                              2
 - flutter_js 在 Linux 上用的是 `DynamicLibrary.process()`，`flutter test` 的进程里没有链接 QuickJS，**不能用 Linux 单测验证它**；所以用 `qjs` 做引擎关卡
 - Android 的原生库是 JitPack AAR，不需要 NDK
 
-### 3. 工具链
+### 4. 工具链
 
 - `flutter analyze`：0 issue
 - `flutter build web`：通过；`main.dart.js` 2.0 MB，gzip 后 **0.57 MB**（在预算内）
@@ -62,13 +64,13 @@ AbortSignal                              2
 
 因此：
 
-- Web 的 `ParseEngine` 实现是 **HTTP 客户端**，调同源 `/api/direct`
+- Web 的 `ParseEngine` 计划是 **HTTP 客户端**，调同源 `/api/direct`；当前仍是「不支持」桩，Phase 7 接入
 - Android / iOS 才是本地引擎（QuickJS / JSC）
 - 不再需要 `dart:js_interop` 加载 bundle，Web 产物也不会多出 100 KB 脚本
 
 Spike A 的浏览器验证仍然有效：它证明 bundle 在非 Node 引擎下行为一致，但**不作为 Web 的生产实现**。
 
-### 4. 视觉验证（Spike C）
+### 5. 视觉验证（Spike C）
 
 headless Chromium 在本机跑 Flutter Web 会反复丢 WebGL 上下文（`CONTEXT_LOST_WEBGL`），截图全白，**浏览器截图这条路不可用**。改用 `flutter test` 的 golden：
 
@@ -96,12 +98,12 @@ Dart 侧泵循环：`executePendingJob()` → 读 `__toolbox.status()` → `take
 
 ## 仍未验证
 
-| 项                      | 为什么没验                                        | 计划                   |
-| ----------------------- | ------------------------------------------------- | ---------------------- |
-| ~~QuickJS 执行 bundle~~ | 已用 `qjs` 验证（CI 每次提交）                    | 完成                   |
-| 异步桥真实网络          | 已实现并用固定样本在设备自检；真实平台回归待补    | Phase 2 真机           |
-| ffmpeg 合流 / 抽轨      | 已实现（nativeLibraryDir 执行），设置页自检可验证 | 真机回归               |
-| 像素主题渲染            | Spike C 未做                                      | Phase 1 用 golden 对比 |
+| 项                      | 为什么没验                                        | 计划         |
+| ----------------------- | ------------------------------------------------- | ------------ |
+| ~~QuickJS 执行 bundle~~ | 已用 `qjs` 验证（CI 每次提交）                    | 完成         |
+| 异步桥真实网络          | 已实现并用固定样本在设备自检；真实平台回归待补    | Phase 2 真机 |
+| ffmpeg 合流 / 抽轨      | 已实现（nativeLibraryDir 执行），设置页自检可验证 | 真机回归     |
+| ~~像素主题渲染~~        | 已由 7 张 golden 覆盖                             | 完成         |
 
 ## 已知约束
 
@@ -116,7 +118,7 @@ Dart 侧泵循环：`executePendingJob()` → 读 `__toolbox.status()` → `take
 6. `flutter_js` 的 `android/build.gradle` 把 Kotlin 固定为 1.8，与 AGP 给库模块的 Java 11 冲突；已在 `android/gradle.properties` 把 JVM target 校验降级为 warning（两者字节码都低于 App 的 17，运行时无影响）。
 7. Android 最低支持 **API 29（Android 10）**，与旧版一致；Android 7–9 不安装。存储只走 MediaStore，因此没有传统外部存储分支。
 
-## 对计划的影响
+## 对当时计划的影响（已落实）
 
 - Phase 0 的 Gate 需要拆成两段：**Web 侧已过**；native 侧（QuickJS + 异步桥 + ffmpeg）等 CI 与真机
 - Phase 7（Web）的解析方案改为 `/api/direct`，不再实现浏览器内解析

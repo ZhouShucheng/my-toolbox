@@ -17,7 +17,7 @@ DIRECT_TIMEOUT_MS=45000
 `ALLOW_SERVER_DOWNLOAD=0` 时仍可用：
 
 - `POST /api/direct`：Web 直链
-- `POST /api/plan`：App / iOS 共用的 `MediaPlan`
+- `POST /api/plan`：Flutter 客户端共用的 `MediaPlan`
 - `/health`、`/api/config`
 
 被关闭：
@@ -29,7 +29,7 @@ DIRECT_TIMEOUT_MS=45000
 
 首次启动会在 `$DATA_DIR/token.txt` 生成 Token（权限 600）。所有 `/api/*` 都需要 `Authorization: Bearer <token>`；`/health` 不需要。不要把 Token 提交到 git 或写进前端仓库。
 
-Web 在「视频直链 → 设置」里手填 Token；Android 本地模式不调用这个服务；iOS 存 Keychain。
+旧 Web 在「视频直链 → 设置」里手填 Token；Flutter Android / iOS 默认在设备本地解析，不调用这个服务；Flutter Web 走同源 `/api/direct`。
 
 ## CORS
 
@@ -140,4 +140,4 @@ LOGIN_RATE_LIMIT_PER_MINUTE=10
 - 改环境变量后仍要手动触发一次部署才会生效。
 - 当前状态：Render 已开启 `AUTH_ENABLED`，数据库为 Turso（Singapore）；邀请码与 `SYNC_ENCRYPTION_KEY` 只放在 Render 环境变量。
 - 线上已验证：邀请码注册、Cookie 会话、`/api/auth/me`、书签 PUT / GET 与 409、App Bearer 下的 Cookie 加密存取与删除。
-- 开发预览的 `4174` / `5174` 与 App WebView 的 `18787` 都在 `ALLOWED_ORIGINS` 里。
+- 只把实际 Web 域名加进 `ALLOWED_ORIGINS`；旧 App 的 `18787` 已移除，不要再加。

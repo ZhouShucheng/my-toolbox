@@ -1,29 +1,42 @@
 # 文档索引
 
-## 架构与计划
+## 现役客户端：Flutter
 
-- [roadmap.md](roadmap.md)：长期架构、阶段任务、风险与验收标准
-- [accounts-sync.md](accounts-sync.md)：账号、会话、邀请码、书签与 Cookie 同步的实现与使用方式
-- [../packages/contract/README.md](../packages/contract/README.md)：`MediaPlan` 契约
-- [../packages/media-core/README.md](../packages/media-core/README.md)：跨端共享核心
-- [../packages/toolbox-core/README.md](../packages/toolbox-core/README.md)：书签 / 回收站 / JSON 纯函数
-- [../apps/services/README.md](../apps/services/README.md)：解析服务集合与依赖
-- [../apps/ios/README.md](../apps/ios/README.md)：iOS 方案与前置条件
-- [../apps/flutter/README.md](../apps/flutter/README.md)：Flutter 重写版客户端
+- [`apps/flutter/AGENTS.md`](../apps/flutter/AGENTS.md)：硬约束、依赖策略、目录、完成标准
+- [`apps/flutter/README.md`](../apps/flutter/README.md)：现状与本机开发
+- [`apps/flutter/docs/plan.md`](../apps/flutter/docs/plan.md)：阶段、验收、风险
+- [`apps/flutter/docs/architecture.md`](../apps/flutter/docs/architecture.md)：分层、解析桥、状态、存储、任务
+- [`apps/flutter/docs/capabilities.md`](../apps/flutter/docs/capabilities.md)：三端能力矩阵与降级
+- [`apps/flutter/docs/theming.md`](../apps/flutter/docs/theming.md)：主题 token、主题包格式、迁移
+- [`apps/flutter/docs/testing.md`](../apps/flutter/docs/testing.md)：单测、golden、CI、真机验收
+- [`apps/flutter/docs/decisions.md`](../apps/flutter/docs/decisions.md)：关键决策记录
+- [`apps/flutter/docs/compatibility.md`](../apps/flutter/docs/compatibility.md)：Phase 0 兼容性基线
+- [`apps/flutter/docs/reference/`](../apps/flutter/docs/reference/README.md)：旧实现的事实参考（只读，不是规则）
+- [`apps/flutter/third_party/ffmpeg/README.md`](../apps/flutter/third_party/ffmpeg/README.md)：ffmpeg 构建、体积、运行时
 
-## 前端（`apps/web/docs/`）
+## 服务与共享包
 
-- [architecture.md](../apps/web/docs/architecture.md)：启动流程、路由、加工具、PWA、主题和样式约定
-- [bookmarks.md](../apps/web/docs/bookmarks.md)：书签数据模型、导入导出、排序记忆、拖动和批量操作
-- [json-tool.md](../apps/web/docs/json-tool.md)：JSON 校验器、草稿、动作按钮和状态提示
-- [media.md](../apps/web/docs/media.md)：视频直链页面、服务设置、错误映射、隐私边界
-- [testing.md](../apps/web/docs/testing.md)：单元测试、UI 冒烟、截图和验收清单
+- [`apps/services/README.md`](../apps/services/README.md)：解析服务集合与依赖
+- [`apps/services/media-resolver/AGENTS.md`](../apps/services/media-resolver/AGENTS.md)：三个平台的解析实现要点
+- [`apps/services/docs/ports.md`](../apps/services/docs/ports.md)：端口分配
+- [`apps/services/media-resolver/docs/api.md`](../apps/services/media-resolver/docs/api.md)：解析服务接口契约
+- [`apps/services/media-resolver/docs/deploy.md`](../apps/services/media-resolver/docs/deploy.md)：云端部署、限流、CORS
+- [`packages/contract/README.md`](../packages/contract/README.md)：`MediaPlan` 契约
+- [`packages/media-core/README.md`](../packages/media-core/README.md)：TypeScript 共享核心（Dart 语义参考）
+- [`packages/toolbox-core/README.md`](../packages/toolbox-core/README.md)：书签 / 回收站 / JSON 纯函数
 
-## 服务（`apps/services/`）
+## 服务端专题
 
-- [ports.md](../apps/services/docs/ports.md)：端口分配
-- [media-resolver/docs/api.md](../apps/services/media-resolver/docs/api.md)：解析服务接口契约
-- [media-resolver/docs/deploy.md](../apps/services/media-resolver/docs/deploy.md)：云端部署、限流、CORS 与 B 站 IP 验证
-- [media-resolver/docs/probe-douyin.md](../apps/services/media-resolver/docs/probe-douyin.md)：抖音接口探测记录
-- [media-resolver/docs/probe-kuaishou.md](../apps/services/media-resolver/docs/probe-kuaishou.md)：快手接口探测记录
-- [media-resolver/docs/probe-bilibili.md](../apps/services/media-resolver/docs/probe-bilibili.md)：B 站接口探测记录
+- [`accounts-sync.md`](accounts-sync.md)：账号、会话、邀请码、书签与 Cookie 同步（后端已上线；Flutter 客户端待接入）
+- [`roadmap.md`](roadmap.md)：当前架构与长期方向
+
+## 冻结的旧 Web（只作历史参考）
+
+这些文档描述的是 `apps/web` 的 Vue 实现，只用于发版级维护；新功能不要照这里做。
+
+- [`apps/web/AGENTS.md`](../apps/web/AGENTS.md)：冻结说明与发版级检查
+- [`apps/web/docs/architecture.md`](../apps/web/docs/architecture.md)：旧 Web 启动流程、路由、PWA、样式
+- [`apps/web/docs/bookmarks.md`](../apps/web/docs/bookmarks.md)：旧 Web 书签
+- [`apps/web/docs/json-tool.md`](../apps/web/docs/json-tool.md)：旧 Web JSON 工具
+- [`apps/web/docs/media.md`](../apps/web/docs/media.md)：旧 Web 视频直链
+- [`apps/web/docs/testing.md`](../apps/web/docs/testing.md)：旧 Web 测试与 Playwright 冒烟

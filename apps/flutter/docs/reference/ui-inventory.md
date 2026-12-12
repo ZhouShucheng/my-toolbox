@@ -1,5 +1,7 @@
 # 旧版页面清单
 
+> **历史参考，不是当前规则**：本文记录旧实现的事实，只用于迁移 / 对齐。Flutter 现役实现以 `AGENTS.md` 和 `docs/plan.md` 为准，**不使用 WebView**。
+
 Phase 5 做功能对齐（parity）时逐项打勾的清单。
 
 ## 1. 解析（`/media`）

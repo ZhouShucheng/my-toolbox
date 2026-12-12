@@ -1,6 +1,6 @@
 # AGENTS.md
 
-面向接手本仓库的 AI agent。这是**解析服务集合**（单仓的 `apps/services/`），当前有抖音 / 快手 / B 站媒体解析（`media-resolver`）。配套前端：`apps/web`（Web 直链）和 `apps/flutter`（Android / iOS / Web 完整功能，重写中）。
+面向接手本仓库的 AI agent。这是**解析服务集合**（单仓的 `apps/services/`），当前有抖音 / 快手 / B 站媒体解析（`media-resolver`）。现役客户端是 `apps/flutter`（Android / iOS / Web，Phase 2），旧 Web `apps/web` 已冻结、只做直链。
 
 ## 维护规则
 
@@ -9,7 +9,7 @@
 - 文档只在任务收尾更新一次；记录当前状态，不写变更日志。
 - 提交前在仓库根跑：`pnpm format:check`、`pnpm lint`、`pnpm typecheck`、`pnpm test`。
 - 远程仓库为 GitHub `ZhouShucheng/my-toolbox`；只在用户明确要求时 push。
-- 解析与下载分离：适配器只做解析，网络、哈希、小状态读写通过 `src/host.ts` 的 `MediaHost` 注入；不要在新代码里直接 `import 'node:*'`。下载、合流、临时文件留在宿主侧（Node 或 Android Java），方便同一份解析代码在 WebView / JSC 上运行。
+- 解析与下载分离：适配器只做解析，网络、哈希、小状态读写通过 `src/host.ts` 的 `MediaHost` 注入；不要在新代码里直接 `import 'node:*'`。下载、合流、临时文件留在宿主侧（Node 或 Flutter 能力层），同一份解析代码由 QuickJS / JSC 运行；**不使用 WebView**。
 
 ## 关键规则
 
@@ -63,12 +63,12 @@ NODE_OPTIONS="--dns-result-order=ipv4first --no-network-family-autoselection" \
 
 ## 服务清单
 
-| 服务           | 目录                           | 端口 | 说明                                                                  |
-| -------------- | ------------------------------ | ---- | --------------------------------------------------------------------- |
-| media-resolver | `apps/services/media-resolver` | 8787 | 抖音 / 快手 / B 站视频与图文解析、直链、计划、下载，供 Web / App 调用 |
+| 服务           | 目录                           | 端口 | 说明                                                                         |
+| -------------- | ------------------------------ | ---- | ---------------------------------------------------------------------------- |
+| media-resolver | `apps/services/media-resolver` | 8787 | 抖音 / 快手 / B 站视频与图文解析、直链、计划、下载，供 Flutter / 旧 Web 调用 |
 
 ## 前端对接
 
-- Web 目录：`apps/web`；App 客户端：`apps/flutter`。
-- 接口契约在 `apps/services/media-resolver/docs/api.md`；前端摘要会同步到 `apps/web/docs/media.md`，改接口时两边一起改。
-- 前端只拿到任务状态和下载链接，不接触平台 Cookie 或临时文件路径。
+- 客户端目录：`apps/flutter`（现役）；旧 Web：`apps/web`（冻结）。
+- 接口契约在 `apps/services/media-resolver/docs/api.md`；影响 `/api/direct` 的改动才同步 `apps/web/docs/media.md`。
+- 客户端只拿到任务状态和下载链接，不接触平台 Cookie 或临时文件路径。

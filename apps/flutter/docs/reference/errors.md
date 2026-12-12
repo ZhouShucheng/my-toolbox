@@ -1,11 +1,13 @@
 # 错误码与用户动作
 
+> **历史参考，不是当前规则**：本文记录旧实现的事实，只用于迁移 / 对齐。Flutter 现役实现以 `AGENTS.md` 和 `docs/plan.md` 为准，**不使用 WebView**。
+
 服务端与共享客户端**仍然保留**，直接以代码为准：
 
 - 错误码与动作：`apps/services/media-resolver/src/errors.ts`
 - 前端映射：`packages/media-core/src/media.ts`（`ErrorAction`）
 
-Dart 侧按同样的字段建模（`AppFailure`），UI 只认 `action`，不解析文案。
+Dart 侧按同样的字段建模（`MediaFailure`），UI 只认 `action`，不解析文案。
 
 | action                   | UI 行为                  |
 | ------------------------ | ------------------------ |

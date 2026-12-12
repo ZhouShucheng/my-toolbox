@@ -21,6 +21,7 @@ test('渐进式视频生成视频项和抽轨音频项', () => {
     title: '计划视频',
     author: '作者',
     publishedAt: Date.UTC(2026, 11, 6),
+    cover: 'https://cdn.example.com/cover.jpg',
     items: [
       {
         index: 0,
@@ -65,6 +66,8 @@ test('渐进式视频生成视频项和抽轨音频项', () => {
   assert.equal(audio?.extractFromIndex, 0)
   assert.equal(audio?.unavailableReason, undefined)
   assert.ok(audio?.fileName.endsWith('_音频.m4a'))
+  assert.ok(plan.coverFileName?.startsWith('抖音_作者_计划视频_'))
+  assert.ok(plan.coverFileName?.endsWith('_封面.jpg'))
 })
 
 test('DASH 视频和音频分开，标记合流并带 B 站 Referer', () => {
@@ -156,6 +159,7 @@ test('图文生成图片项和 archiveBase', () => {
     platform: 'douyin',
     kind: 'images',
     title: '图文作品',
+    cover: 'https://cdn.example.com/cover.jpg',
     items: [1, 2].map((index) => ({
       index: index - 1,
       kind: 'image' as const,
@@ -179,6 +183,7 @@ test('图文生成图片项和 archiveBase', () => {
   assert.equal(plan.assets[0]?.height, 1920)
   assert.equal(plan.assets[0]?.size, 4096)
   assert.ok(plan.assets[0]?.fileName.startsWith(`${plan.archiveBase}_1`))
+  assert.equal(plan.coverFileName, `${plan.archiveBase}_封面.jpg`)
 })
 
 test('实况计划保留格式、动图时长和可用性', () => {

@@ -11,6 +11,8 @@ const _valid = {
   'authRequired': false,
   'archiveBase': null,
   'notices': ['匿名最高 720P'],
+  'cover': 'https://example.com/cover.jpg',
+  'coverFileName': 'B站_作者_固定样本_20231114_封面.jpg',
   'assets': [
     {
       'index': 0,
@@ -42,6 +44,7 @@ void main() {
     expect(plan.kind, MediaPlanKind.video);
     expect(plan.requiresMerge, isTrue);
     expect(plan.assets, hasLength(2));
+    expect(plan.coverFileName, 'B站_作者_固定样本_20231114_封面.jpg');
     expect(plan.assets.first.headers['referer'], contains('bilibili'));
 
     final audio = plan.assets.last;

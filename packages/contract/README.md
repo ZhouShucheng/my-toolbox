@@ -1,6 +1,6 @@
 # MediaPlan 契约
 
-解析服务与三个客户端（Web、Android、iOS）之间的唯一数据契约。服务端只返回 JSON 和直链，不转发媒体字节。
+解析服务与客户端（Flutter Android / iOS / Web、旧 Web）之间的唯一数据契约。服务端只返回 JSON 和直链，不转发媒体字节。
 
 ## 文件
 
@@ -12,7 +12,7 @@ test/media-plan.test.mjs        样例校验
 
 ## 约定
 
-- 文件名、`archiveBase` 由服务端生成，客户端不再实现模板。
+- 文件名、`coverFileName`、`archiveBase` 由服务端生成，客户端不再实现模板。
 - 轨道用 `assets[]` 表达：`video` / `audio` / `image`。
 - `format`：`progressive` / `dash` / `image` / `live`。
 - `requiresMerge` 为 `true` 时，客户端要把视频和音频合流成一个文件。
@@ -33,4 +33,5 @@ pnpm -C packages/contract test
 
 - 接口说明：`apps/services/media-resolver/docs/api.md`
 - TypeScript 类型：`packages/media-core`
-- 阶段计划：`docs/roadmap.md`
+- Dart 模型：`apps/flutter/lib/core/media/plan.dart`
+- Flutter 阶段计划：`apps/flutter/docs/plan.md`

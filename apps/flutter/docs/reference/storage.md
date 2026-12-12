@@ -1,5 +1,7 @@
 # 旧版本机存储结构
 
+> **历史参考，不是当前规则**：本文记录旧实现的事实，只用于迁移 / 对齐。Flutter 现役实现以 `AGENTS.md` 和 `docs/plan.md` 为准，**不使用 WebView**。
+
 Phase 5 数据迁移的依据。旧数据全部在 WebView 的 localStorage 与 IndexedDB 里。
 
 > 书签 / 回收站 / JSON 的纯结构定义仍保留在 `packages/toolbox-core`，以那里为准；本文只记键名与容器形状。

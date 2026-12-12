@@ -1,6 +1,6 @@
 # toolbox-core
 
-Web 与 App 共用的小工具纯函数：书签树、回收站、JSON 校验 / 格式化。
+小工具纯函数：书签树、回收站、JSON 校验 / 格式化。当前由旧 Web 使用；Flutter 侧计划 Phase 3 移植。
 
 ## 导出
 
@@ -11,9 +11,9 @@ Web 与 App 共用的小工具纯函数：书签树、回收站、JSON 校验 / 
 
 ## 边界
 
-只放平台无关的纯函数和类型；不读写 localStorage、不访问 DOM、不发请求。Web / App 各自负责存储、界面和同步客户端。
+只放平台无关的纯函数和类型；不读写 localStorage、不访问 DOM、不发请求。旧 Web 与 Flutter 各自负责存储、界面和同步客户端。
 
-书签同步文档固定为 `{ version: 1, root }`，Web 与 App 必须共用同一个结构。
+书签同步文档固定为 `{ version: 1, root }`，旧 Web 与 Flutter（Phase 4）必须共用同一个结构。
 
 ## 命令
 

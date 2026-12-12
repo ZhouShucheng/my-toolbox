@@ -149,11 +149,17 @@ MediaAsset? coverAssetFor(MediaPlan plan, {CoverInfo? info}) {
       break;
     }
   }
+  // 文件名由服务端按与视频 / 音频相同的模板生成；旧服务没有该字段时，
+  // 用 archiveBase（图文）或标题兜底。
+  final generated = plan.coverFileName?.trim();
+  final fileName = generated != null && generated.isNotEmpty
+      ? generated
+      : '${safeFileBase(plan.archiveBase ?? plan.title)}_封面.$extension';
   return MediaAsset(
     index: -1,
     role: MediaAssetRole.image,
     label: '封面',
-    fileName: '${safeFileBase(plan.title)}_封面.$extension',
+    fileName: fileName,
     url: url,
     headers: imageHeadersFor(plan),
     size: matched?.size ?? info?.bytes,

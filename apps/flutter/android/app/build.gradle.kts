@@ -45,10 +45,20 @@ android {
         }
     }
 
+    signingConfigs {
+        getByName("debug") {
+            // 仓库内的固定调试 key：本地与 CI 签名一致，release 包才能直接覆盖安装。
+            // 只用于侧载，不用于应用商店；`debug.keystore` 由 .gitignore 单独放行。
+            storeFile = file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
+            // 侧载 release 沿用固定调试签名，避免每次 CI 生成新 key 导致覆盖安装失败。
             signingConfig = signingConfigs.getByName("debug")
         }
     }

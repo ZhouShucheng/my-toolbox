@@ -4,8 +4,8 @@ Flutter 重写版客户端，Android 优先，随后 iOS 与 Web。**不承载�
 
 ## 当前状态
 
-- Flutter 3.50.3 工程已生成（android / ios / web）。Phase 0 已过（解析 Spike A / A2、视觉 Spike C）；Phase 2 进行中：错误模型、MediaPlan、下载器、解析宿主与异步桥、解析先出信息再由用户选择下载、任务（暂停 / 恢复）与解析历史页、保存到系统下载、主题 token 接口、ffmpeg 合流 / 抽轨、下载项选择（全选 / 图片分组 / >2 项 ZIP）已落地；通知与前台服务待做。
-- 旧 Android 客户端已移除，源码在 `backup/2026-12-11`；`apps/web` 与 `apps/services` 冻结，只做发版级修复。
+- Flutter 3.50.3 工程已生成（android / ios / web）。Phase 0 已过；Phase 2 进行中（Android 优先）：错误模型、MediaPlan、下载器、解析宿主与异步桥、解析先出信息再由用户选择下载、任务（暂停 / 恢复）与解析历史页、保存到系统下载、主题 token 接口、ffmpeg 合流 / 抽轨、下载项选择（全选 / 图片分组 / >2 项 ZIP）、固定签名 APK 已落地；通知与前台服务、任务持久化、解析设置、更多主题待做。iOS / Web 在 Phase 6 / 7。
+- 旧 Android 客户端已移除，源码在 `backup/2026-12-11`；`apps/web` 冻结、只做发版级修复；`apps/services` 仍是现役解析后端。
 
 ## 硬约束（不可协商）
 
@@ -14,7 +14,7 @@ Flutter 重写版客户端，Android 优先，随后 iOS 与 Web。**不承载�
 不引入 `webview_flutter` / `flutter_inappwebview`；不用隐藏 WebView 执行 JS；不嵌 HTML 渲染任何界面。
 
 - Android / iOS：解析走 `flutter_js`（Android 内嵌 QuickJS，约 1 MB；iOS 用系统 JavaScriptCore，体积增量 0）
-- Web：平台接口没有 CORS，**不跑本地 bundle**；解析走同源 `/api/direct`，由 `ParseEngine` 的能力实现吸收（详见 `docs/compatibility.md`）
+- Web（Phase 7 计划）：平台接口没有 CORS，**不跑本地 bundle**；解析走同源 `/api/direct`。当前 `ParseEngine` 是「不支持」桩，Web 只用于 UI 预览与构建护栏
 - 某个平台 flutter_js 跑不通时先停下来问用户，不要临时换方案
 
 ### 2. 依赖要报批
@@ -59,7 +59,7 @@ lib/
   features/        # media / bookmarks / json / settings / themes（禁止平台判断）
   capabilities/    # download / merge / notify / vault / files / parse / probe
 third_party/
-  ffmpeg/          # 精简 ffmpeg：版本 / 裁剪 / 构建 / 产物（README 为唯一说明）
+  ffmpeg/          # ffmpeg：版本 / 组件配置 / 构建 / 产物（README 为唯一说明）
 assets/
   js/              # parse-bundle.js（构建产物，不提交）
   fonts/           # 点阵字体与授权
@@ -131,11 +131,13 @@ docs/              # 计划、架构、能力矩阵、主题、测试、决策
 - 其它 ABI 按需命名 `my-toolbox-flutter-<abi>.apk`
 - **不要覆盖旧的 `my-toolbox.apk`**（Vue 版回退包）
 - CI 产物在 Actions 的 `flutter-apk` artifact 里；下载后复制，不要把 APK 提交进仓库
-- 覆盖安装前确认 `applicationId` 与签名一致（当前 `com.mytoolbox.toolbox_app`，debug 签名）
+- 覆盖安装前确认 `applicationId` 与签名一致（当前 `com.mytoolbox.toolbox_app`）
+- release 侧载包固定用仓库内 `android/app/debug.keystore` 签名：本地与 CI 同一把 key，后续版本可直接覆盖安装
+- 这把 key 只用于侧载，不用于应用商店；不要换成每次临时生成的新 key
 
 ## 常用命令
 
-Phase 0 生成工程后可用：
+常用命令：
 
 ```bash
 ./scripts/sync_parse_bundle.sh   # 构建前同步 bundle（产物不提交）
@@ -161,7 +163,7 @@ APK 由 CI 构建，**不在手机上跑 Gradle**。
 | 单元 / golden / 集成测试、CI、基线更新 | `docs/testing.md`              |
 | 关键决策记录（为什么这么选）           | `docs/decisions.md`            |
 | Phase 0 兼容性结论、已知约束           | `docs/compatibility.md`        |
-| ffmpeg 裁剪范围、构建、许可            | `third_party/ffmpeg/README.md` |
+| ffmpeg 组件、构建、体积、许可          | `third_party/ffmpeg/README.md` |
 
 ## 完成标准
 

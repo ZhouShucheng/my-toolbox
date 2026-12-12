@@ -1,5 +1,5 @@
-# Launch Screen Assets
+# iOS 启动图资源
 
-You can customize the launch screen with your own desired assets by replacing the image files in this directory.
+Flutter 的 iOS 启动图素材目录。需要改启动图时替换这里的图片，或按 Flutter 官方说明配置 `LaunchScreen.storyboard`。
 
-You can also do it by opening your Flutter project's Xcode project with `open ios/Runner.xcworkspace`, selecting `Runner/Assets.xcassets` in the Project Navigator and dropping in the desired images.
+iOS 工程由 `apps/flutter` 统一维护（Phase 6 才做真机验证）；`apps/ios/` 只是归档占位，不要在这里另建 Xcode 工程。

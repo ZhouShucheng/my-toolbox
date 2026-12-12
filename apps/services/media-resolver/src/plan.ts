@@ -139,6 +139,7 @@ export function toMediaPlan(
   if (resolved.desc) plan.desc = resolved.desc
   if (resolved.author) plan.author = resolved.author
   if (resolved.cover) plan.cover = resolved.cover
+  if (named.coverFileName) plan.coverFileName = named.coverFileName
   if (resolved.durationMs) plan.durationMs = resolved.durationMs
   if (resolved.publishedAt) plan.publishedAt = resolved.publishedAt
   if (resolved.qualityFallback) plan.qualityFallback = true

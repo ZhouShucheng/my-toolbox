@@ -1,6 +1,6 @@
 # Flutter 重写执行计划
 
-> 状态：Phase 0 已过（Spike A / A2 / C）。Phase 2 进行中：错误模型、MediaPlan、下载器、解析宿主与异步桥、解析信息与选择下载、任务队列（暂停 / 恢复）、解析历史、保存到系统下载、主题 token 接口、ffmpeg 合流 / 抽轨、下载项选择与 >2 项 ZIP 打包已完成；通知与前台服务待做。
+> 状态：Phase 0 已过（Spike A / A2 / C）。Phase 2 进行中（Android 优先）：错误模型、MediaPlan、下载器、解析宿主与异步桥、解析信息与选择下载、任务队列（暂停 / 恢复）、解析历史、保存到系统下载、主题 token 接口、ffmpeg 合流 / 抽轨、下载项选择与 >2 项 ZIP、固定签名 APK 已完成；通知与前台服务、任务持久化、解析设置、更多主题待做。iOS / Web 分别在 Phase 6 / 7。
 > 相关：`architecture.md`（怎么搭）、`capabilities.md`（三端差异）、`theming.md`（主题降级）、`decisions.md`（为什么这么选）。
 
 ## 1. 目标
@@ -13,9 +13,9 @@
 ## 2. 非目标
 
 - 不重写抖音 / 快手 / B 站适配器
-- 不改造 Node 服务的接口与云端部署
+- 不改造 Node 服务的部署形态；接口只做向后兼容的小增补（例如可选的 `coverFileName`）
 - 不做桌面端（只保留能力层结构）
-- 不在重构期间增加新功能
+- 不为了重写而冻结用户明确要求的新功能；新功能只落在 `apps/flutter`，不回填旧 Web / 旧 App
 - 不追求「三端能力完全一致」：Web 天然没有后台下载与本地合流
 
 ## 3. 不可协商的约束
@@ -43,16 +43,16 @@
 
 **Gate**：0.2 / 0.3 / 0.4 / 0.5 任一不过就停下来找用户，**不许换回 WebView**。可选调整：追加 `es2020` bundle 变体、把 `state`/`hash` 改为纯 JS 实现、用后台 isolate 跑解析。
 
-### Phase 1 · 骨架与设计系统（1–2 周）
+### Phase 1 · 骨架与设计系统（部分完成，主题扩到后续阶段）
 
-- 目录骨架、路由、四 tab Shell（`IndexedStack` 保活）
-- `ThemeTokens`（38 个变量）与 8 套内置主题的 Dart 定义；点阵字体资源接入
-- 通用组件：`AppDialog` / `AppToast` / `AppEmpty` / `AppLoading` / 按钮 / 输入框 / 列表行
-- `lib/capabilities/` 全部接口定义与桩实现（Android 先落地，iOS/Web 留空返回「不支持」）
-- 存储层：JSON 文件读写、目录规划、原子写
-- 主题包模型与本地存储（先不做 zip）
+- 目录骨架、路由、四 tab Shell（`IndexedStack` 保活）已完成
+- `ThemeTokens`（四组：colors / type / metrics / patterns）与像素主题已完成；**8 套内置主题只剩像素（深）**，其余并入 Phase 4
+- 通用组件：按钮、输入框、面板、复选框、分段控件、背景纹理已落地；弹窗 / Toast / 空状态 / 加载态按页面需要补
+- `lib/capabilities/` 接口与 Android 实现已落地（download / merge / files / parse / probe）；iOS / Web 桩实现按 Phase 6 / 7 补
+- 存储层：JSON 文件读写、目录规划、原子写已完成
+- 主题包模型与 `.tooltheme` 安装 / 导出未开始（Phase 4）
 
-**退出标准**：四个页面可切换；8 套主题可切且 golden 通过；`flutter build web` 在 CI 绿。
+**退出标准（调整后）**：四个页面可切换；像素主题 golden 通过；`flutter build web` 在 CI 绿。8 套主题改由 Phase 4 验收。
 
 ### Phase 2 · 解析与下载（2–3 周）· 价值核心
 
@@ -62,14 +62,22 @@
 - ~~任务状态机（含暂停 / 恢复）~~、并发 1 的分块下载、`.part` 清理、内容类型校验
 - `MediaMerger` 接口 + ffmpeg 实现（合流 / 抽轨；封面与分辨率用 `MediaMetadataRetriever`）。ffmpeg 保留默认组件，不再逐个裁剪 API
 - 解析结果选择面板：一行式下载项、全选 / 全不选、图片分组选择；超过 2 个下载项打包为 ZIP
-- Android 原生层：前台服务、通知进度与完成通知、保存到 Downloads、文件选择
-- 历史记录
+- Android 原生层：保存到 Downloads 已完成；**前台服务、通知进度与完成通知待做**
+- 历史记录：解析历史与下载历史已完成；**进行中 / 暂停任务尚未持久化**
 
-**退出标准**：三个平台的视频 / 图文 / 实况都能完整下载；音频抽轨可用；杀进程后临时文件能清理；`MediaMerger` 的 iOS 实现留空且接口稳定。
+**Phase 2 剩余任务（按优先级）**：
+
+1. 下载通知 + Android 前台服务（离开页面不被系统杀掉，完成后可点开文件）
+2. 进行中 / 已暂停任务落盘，重启后恢复；清理任务临时目录
+3. 解析设置：画质上限、文件名模板、平台 Cookie、第三方兜底
+4. B 站 DASH 真实场景验证（配 `SESSDATA` 后合流）
+5. 下载项选择与 ZIP 的真机回归（图文多图、抽轨、封面）
+
+**退出标准（Android）**：Android 上视频 / 图文 / 实况都能完整下载；音频抽轨可用；杀进程后临时文件能清理；后台下载有通知；`MediaMerger` 的 iOS 实现留空且接口稳定。
 
 ### Phase 3 · 书签 / JSON / 工具（1–2 周）
 
-- `flux-toolbox` 移植：书签树、回收站、拖拽排序、排序记忆、批量操作、搜索
+- 把 `packages/toolbox-core` 的书签树 / 回收站 / JSON 语义移植到 Dart：拖拽排序、排序记忆、批量操作、搜索
 - 导入导出（浏览器 HTML / 自有 JSON）、云同步客户端
 - JSON 校验 / 格式化 / 压缩 / 草稿
 
@@ -86,12 +94,12 @@
 
 ### Phase 5 · 数据迁移 + Android 验收（1 周）· 发布点
 
-- 旧 App 加「一键导出备份」，Flutter 端导入（书签 / 设置 / 历史 / 主题包）
+- 迁移输入：旧 Web 的 localStorage（书签 / JSON / 设置）与用户已导出的旧数据文件；旧 App 源码已移除，不再为它新增导出功能
 - parity 清单逐项打勾（见第 8 节）
 - 重出 golden 基线
-- CI 出 `--split-per-abi` APK，同签名覆盖安装，并复制到 `/storage/emulated/0/Download/OpenCode/`
+- CI 出 `--split-per-abi` APK，固定 `android/app/debug.keystore` 签名以支持覆盖安装，并复制到 `/storage/emulated/0/Download/OpenCode/`
 
-**退出标准**：覆盖安装成功、数据不丢、视觉与旧版等价、体积达标。**此后才允许解冻旧工程并讨论删除。**
+**退出标准**：覆盖安装成功、可迁移的数据不丢、视觉与旧版等价、体积达标。**此后才允许讨论删除旧 Web。**
 
 ### Phase 6 · iOS（2–3 周，需 macOS runner）
 
@@ -135,14 +143,14 @@
 | 同步接口（`state` / `hash`）无法桥接 | 解析逻辑要改    | 二者改为纯 JS + 快照注入，不改 bundle 语义     |
 | 异步桥在 JS↔Dart 间卡 UI             | 体验崩          | 请求 id + isolate 兜底，Phase 0 做真实网络压测 |
 | 手机跑 Gradle                        | 构建不可用      | APK 全部交 CI                                  |
-| 包体积 3.7 MB → 15 MB+               | 体验退化        | split-per-abi、图标 tree-shaking、字体子集     |
+| 包体积 3.7 MB → 17 MB                | 体验退化        | split-per-abi、图标 tree-shaking、字体子集     |
 | 主题 CSS 沙箱降级                    | 功能缩水        | 提前确认；旧包导入给出明确提示                 |
 | iOS 不能带 ffmpeg                    | 与 Android 分叉 | `MediaMerger` 从 Phase 2 就是接口              |
 
-## 8. Parity 验收清单（Phase 5 逐项打勾）
+## 8. Parity 验收清单（Phase 5 目标，当前未全部完成）
 
 - 解析：3 平台 × 视频 / 图文 / 实况（含 Cookie 增强路径与匿名降级）
-- 下载：单流 + 分块、断点清理、并发 1、>64 MB 不进内存
+- 下载：单流 + 分块、断点清理、并发 1、流式写盘不整包进内存
 - 媒体：合流、抽音频（含抽轨降级）、封面三级候选、实况音频、实测分辨率命名
 - 数据：书签树 / 回收站 / 排序记忆 / 导入导出 / 搜索 / 批量操作
 - 工具：JSON 校验 / 格式化 / 压缩 / 草稿

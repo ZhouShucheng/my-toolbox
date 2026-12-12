@@ -89,6 +89,24 @@
 
 **后果**
 
-- `http` 取代 `dart:io HttpClient` 作为跨端 HTTP（Web 没有 `dart:io`）
+- 跨端 HTTP 目前用 `dart:io HttpClient`；Web 解析接入（Phase 7）时再按需引入 `http`（Web 没有 `dart:io`）
 - 通知、文件选择这类插件到 Phase 2 / 4 再引入并量体积
 - 每个引入依赖的提交附 APK 前后体积对比
+
+---
+
+## ADR-0006 侧载包固定使用仓库内调试 key 签名
+
+**背景**
+Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/debug.keystore` 每次 runner 重建，导致每个 APK 的签名都不同；手机上只能先卸载旧包，数据也随之丢失。
+
+**决定**
+在 `apps/flutter/android/app/debug.keystore` 放一把固定调试 key，并在 `android/app/build.gradle.kts` 里把 debug signingConfig 指向它；release 继续使用这个 config。`.gitignore` 只放行这一个 keystore。
+
+**后果**
+
+- 本地与 CI 签名一致，后续 APK 可以直接覆盖安装
+- 这把 key 是公开的调试 key，不能用于应用商店；将来上架需要另建 release key 和签名流程
+- 第一个使用固定 key 的 APK 仍然与历史临时 key 不兼容，需要卸载旧包一次
+
+---
